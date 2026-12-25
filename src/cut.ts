@@ -2,6 +2,10 @@ import Manufacturer from "headbreaker/src/manufacturer";
 import { flipflop } from "headbreaker/src/sequence";
 
 type Point = [number, number];
+export type GeometryVersion = 1 | 2;
+export const geometryPadding = (version: GeometryVersion) =>
+  version === 1 ? 0.33 : 0.38;
+
 // One chain of cubic Béziers per seam. Reversing all points also swaps
 // the two control points of every segment for the neighbouring piece.
 export function cut(
@@ -10,6 +14,7 @@ export function cut(
   w: number,
   h: number,
   seed: number,
+  geometry: GeometryVersion = 2,
 ) {
   const u = Math.min(w, h);
   function random() {
@@ -23,8 +28,8 @@ export function cut(
   const pieces = factory.build().pieces;
   const vertices = Array.from({ length: rows + 1 }, (_, r) =>
     Array.from({ length: cols + 1 }, (_, c): Point => [
-      c * w + (c && c < cols ? vary(0.04) * u : 0),
-      r * h + (r && r < rows ? vary(0.04) * u : 0),
+      c * w + (c && c < cols ? vary(geometry === 1 ? 0.04 : 0.052) * u : 0),
+      r * h + (r && r < rows ? vary(geometry === 1 ? 0.04 : 0.052) * u : 0),
     ]),
   );
   function seam(
@@ -37,6 +42,51 @@ export function cut(
       dy = b[1] - a[1],
       length = Math.hypot(dx, dy);
     const sign = (edge.isTab() ? 1 : -1) * (random() < 0.5 ? 1 : -1);
+    if (geometry === 2) {
+      // A smoothly bowed shoulder leads into a broad neck and a rounded head.
+      // All shape dimensions are based on the shorter side, so elongated pieces
+      // retain usable joints. Adjacent pieces use the exact same reversed curve.
+      const center = 0.5 + vary(0.04);
+      const neck = 0.104 + vary(0.012);
+      const head = 0.174 + vary(0.017);
+      const shoulder = -0.075 + vary(0.022);
+      const depth = 0.292 + vary(0.022);
+      const lean = vary(0.025);
+      const leftBow = shoulder + vary(0.024),
+        rightBow = shoulder + vary(0.024);
+      const leftEndSlope = vary(0.036),
+        rightEndSlope = vary(0.036);
+      const halfHeight = depth * 0.59;
+      const pt = (t: number, d: number): Point => {
+        const k = (sign * d * u) / length;
+        return [a[0] + t * dx - dy * k, a[1] + t * dy + dx * k];
+      };
+      const local = (x: number, y: number) =>
+        pt(center + (x * u) / length, shoulder + y);
+      // Tangents agree at every join. The two outer segments form continuously
+      // curved shoulders, with no rectangular step at the base of the tab.
+      return [
+        a,
+        pt(0.13, leftEndSlope),
+        pt(center - ((neck + 0.14) * u) / length, leftBow),
+        local(-neck, 0),
+        local(-neck + 0.065, (shoulder - leftBow) * 0.46),
+        local(lean - head, halfHeight - 0.085),
+        local(lean - head, halfHeight),
+        local(lean - head, halfHeight + 0.09),
+        local(lean - head * 0.55, depth),
+        local(lean, depth),
+        local(lean + head * 0.55, depth),
+        local(lean + head, halfHeight + 0.09),
+        local(lean + head, halfHeight),
+        local(lean + head, halfHeight - 0.085),
+        local(neck - 0.065, (shoulder - rightBow) * 0.46),
+        local(neck, 0),
+        pt(center + ((neck + 0.14) * u) / length, rightBow),
+        pt(0.87, rightEndSlope),
+        b,
+      ];
+    }
     const center = 0.5 + vary(0.072),
       bow = vary(0.053);
     const radius = 0.126 + vary(0.018),
@@ -124,6 +174,7 @@ export function bevel(
   path: Path2D,
   u: number,
   pad: number,
+  geometry: GeometryVersion = 2,
 ) {
   const outside = new Path2D(path);
   outside.rect(
@@ -135,11 +186,20 @@ export function bevel(
   ctx.globalCompositeOperation = "source-atop";
   for (const direction of [1, -1]) {
     ctx.fillStyle = direction === 1 ? "white" : "#111825";
-    for (const [width, opacity] of [
-      [0.016, 0.055],
-      [0.01, 0.08],
-      [0.005, 0.13],
-    ]) {
+    const passes =
+      geometry === 1
+        ? [
+            [0.016, 0.055],
+            [0.01, 0.08],
+            [0.005, 0.13],
+          ]
+        : [
+            [0.026, 0.065],
+            [0.017, 0.09],
+            [0.01, 0.13],
+            [0.004, 0.17],
+          ];
+    for (const [width, opacity] of passes) {
       const offset = direction * width * u;
       ctx.save();
       ctx.translate(offset, offset);

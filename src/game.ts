@@ -1,4 +1,4 @@
-import { cut, bevel } from "./cut";
+import { cut, bevel, geometryPadding, type GeometryVersion } from "./cut";
 import { connect, initializeAnchors } from "./assembly";
 import { boardPalette, defaultBackground } from "./colors";
 import { createWorkspace, type Group } from "./workspace";
@@ -15,47 +15,51 @@ export function game(
   update: (groups: Group[], frameComplete: boolean, edgesOnly: boolean) => void,
   initialEdgesOnly = false,
   background = defaultBackground,
+  geometry: GeometryVersion = 2,
 ) {
   const w = image.width / cols,
     h = image.height / rows,
     u = Math.min(w, h),
-    pad = Math.ceil(0.33 * u) + 2;
+    margin = geometryPadding(geometry) * u,
+    pad = Math.ceil(margin) + 2;
   // A group stores a single offset relative to solved coordinates.
-  const tiles = cut(cols, rows, w, h, seed).map(({ x, y, path }, i) => {
-    const sprite = document.createElement("canvas");
-    sprite.width = Math.ceil(w + 2 * pad);
-    sprite.height = Math.ceil(h + 2 * pad);
-    const ctx = sprite.getContext("2d")!;
-    ctx.translate(pad, pad);
-    ctx.clip(path);
-    ctx.drawImage(
-      image,
-      x - pad,
-      y - pad,
-      sprite.width,
-      sprite.height,
-      -pad,
-      -pad,
-      sprite.width,
-      sprite.height,
-    );
-    bevel(ctx, path, u, pad);
-    return {
-      x,
-      y,
-      path,
-      sprite,
-      neighbors: [
-        i % cols ? i - 1 : -1,
-        i % cols < cols - 1 ? i + 1 : -1,
-        i - cols,
-        i + cols,
-      ],
-    };
-  });
+  const tiles = cut(cols, rows, w, h, seed, geometry).map(
+    ({ x, y, path }, i) => {
+      const sprite = document.createElement("canvas");
+      sprite.width = Math.ceil(w + 2 * pad);
+      sprite.height = Math.ceil(h + 2 * pad);
+      const ctx = sprite.getContext("2d")!;
+      ctx.translate(pad, pad);
+      ctx.clip(path);
+      ctx.drawImage(
+        image,
+        x - pad,
+        y - pad,
+        sprite.width,
+        sprite.height,
+        -pad,
+        -pad,
+        sprite.width,
+        sprite.height,
+      );
+      bevel(ctx, path, u, pad, geometry);
+      return {
+        x,
+        y,
+        path,
+        sprite,
+        neighbors: [
+          i % cols ? i - 1 : -1,
+          i % cols < cols - 1 ? i + 1 : -1,
+          i - cols,
+          i + cols,
+        ],
+      };
+    },
+  );
   const width = image.width,
     height = image.height;
-  const workspace = createWorkspace(width, height, cols, rows, 0.33 * u);
+  const workspace = createWorkspace(width, height, cols, rows, margin);
   const groups = saved ?? workspace.scatter();
   initializeAnchors(groups, cols, rows);
   groups.forEach(workspace.clamp);

@@ -6,9 +6,16 @@ import { landscape } from "./scene";
 import "./style.css";
 import { gridsFor, nearestGrid } from "./grid";
 import { boardPalette, defaultBackground, validBackground } from "./colors";
+import type { GeometryVersion } from "./cut";
 import { version } from "../package.json";
 
-type Config = { cols: number; rows: number; file?: File; seed?: number };
+type Config = {
+  cols: number;
+  rows: number;
+  file?: File;
+  seed?: number;
+  geometry?: GeometryVersion;
+};
 type Session = Config & {
   image: Picture;
   groups?: Group[];
@@ -128,9 +135,9 @@ function App() {
         setEdgesOnly(filtered);
         count(Math.max(...groups.map((g) => g.ids.length)));
         if (first && !session.groups) {
-          const { file, cols, rows, seed } = session;
+          const { file, cols, rows, seed, geometry } = session;
           setMany([
-            ["config", { file, cols, rows, seed }],
+            ["config", { file, cols, rows, seed, geometry }],
             ["groups", groups],
             ["edgesOnly", filtered],
           ]).catch(storageError);
@@ -143,6 +150,7 @@ function App() {
       },
       session.edgesOnly,
       background,
+      session.geometry ?? 1,
     );
     board.current = instance;
     return () => instance.destroy();
@@ -307,6 +315,7 @@ function App() {
                     cols,
                     rows,
                     seed: Math.floor(Math.random() * 2 ** 32),
+                    geometry: 2,
                   });
                   show(false);
                 }

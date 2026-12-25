@@ -78,7 +78,7 @@ export function createWorkspace(
       maxX = Math.max(maxX, x + w);
       maxY = Math.max(maxY, y + h);
     }
-    const margin = Math.min(pad, Math.min(w, h) * 0.33);
+    const margin = pad;
     group.x = Math.max(
       left - minX + (cols > 1 ? margin : 0),
       Math.min(right - maxX - (cols > 1 ? margin : 0), group.x),

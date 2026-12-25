@@ -19,7 +19,7 @@ for (const [w, h] of [
     assert(grid.count === grid.cols * grid.rows);
     const pw = w / grid.cols,
       ph = h / grid.rows,
-      pad = 0.33 * Math.min(pw, ph);
+      pad = 0.38 * Math.min(pw, ph);
     const padX = grid.cols > 1 ? pad : 0,
       padY = grid.rows > 1 ? pad : 0;
     const space = createWorkspace(w, h, grid.cols, grid.rows, pad);
