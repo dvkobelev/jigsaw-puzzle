@@ -1,5 +1,6 @@
 import { cut, bevel } from "./cut";
-export type Group = { x: number; y: number; ids: number[] };
+import { createWorkspace, type Group } from "./workspace";
+export type { Group } from "./workspace";
 export type Picture = HTMLCanvasElement | ImageBitmap;
 export function game(
   base: HTMLCanvasElement,
@@ -9,7 +10,8 @@ export function game(
   rows: number,
   seed: number,
   saved: Group[] | undefined,
-  update: (groups: Group[]) => void,
+  update: (groups: Group[], frameComplete: boolean, edgesOnly: boolean) => void,
+  initialEdgesOnly = false,
 ) {
   const w = image.width / cols,
     h = image.height / rows,
@@ -48,18 +50,19 @@ export function game(
       ],
     };
   });
-  const slots = tiles.map((_, i) => i);
-  for (let i = slots.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [slots[i], slots[j]] = [slots[j], slots[i]];
+  const width = image.width,
+    height = image.height;
+  const workspace = createWorkspace(width, height, cols, rows, 0.33 * u);
+  const groups = saved ?? workspace.scatter();
+  groups.forEach(workspace.clamp);
+  let frameComplete = workspace.frameComplete(groups);
+  let edgesOnly = initialEdgesOnly && !frameComplete;
+  const visible = (g: Group) => !edgesOnly || workspace.hasEdge(g);
+  function report() {
+    frameComplete = workspace.frameComplete(groups);
+    if (frameComplete) edgesOnly = false;
+    update(groups, frameComplete, edgesOnly);
   }
-  const groups =
-    saved ??
-    tiles.map(({ x, y }, i) => ({
-      x: ((slots[i] % cols) + 0.5) * w * 1.52 - w / 2 - x,
-      y: (Math.floor(slots[i] / cols) + 0.5) * h * 1.52 - h / 2 - y,
-      ids: [i],
-    }));
   const owner: Group[] = [];
   groups.forEach((g) => g.ids.forEach((id) => (owner[id] = g)));
   let scale = 1,
@@ -73,25 +76,36 @@ export function game(
     ctx.resetTransform();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(scale, 0, 0, scale, ox, oy);
+    if (canvas === base) {
+      ctx.fillStyle = "#eceeeb";
+      ctx.fillRect(workspace.left, workspace.top, width * 3, height * 3);
+      ctx.strokeStyle = "#bec5c0";
+      ctx.lineWidth = 1 / scale;
+      ctx.strokeRect(workspace.left, workspace.top, width * 3, height * 3);
+      ctx.fillStyle = "#d5dad6";
+      ctx.fillRect(0, 0, width, height);
+      ctx.strokeRect(0, 0, width, height);
+    }
     if (list.length === 1 && list[0].ids.length === tiles.length) {
       ctx.drawImage(image, list[0].x, list[0].y);
       ctx.resetTransform();
       return;
     }
     for (const group of list)
-      for (const id of group.ids) {
-        const t = tiles[id],
-          x = t.x + group.x - pad,
-          y = t.y + group.y - pad;
-        if (
-          x * scale + ox > canvas.width ||
-          y * scale + oy > canvas.height ||
-          (x + t.sprite.width) * scale + ox < 0 ||
-          (y + t.sprite.height) * scale + oy < 0
-        )
-          continue;
-        ctx.drawImage(t.sprite, x, y);
-      }
+      if (visible(group))
+        for (const id of group.ids) {
+          const t = tiles[id],
+            x = t.x + group.x - pad,
+            y = t.y + group.y - pad;
+          if (
+            x * scale + ox > canvas.width ||
+            y * scale + oy > canvas.height ||
+            (x + t.sprite.width) * scale + ox < 0 ||
+            (y + t.sprite.height) * scale + oy < 0
+          )
+            continue;
+          ctx.drawImage(t.sprite, x, y);
+        }
     ctx.resetTransform();
   }
   function paint() {
@@ -103,40 +117,40 @@ export function game(
     if (!frame) frame = requestAnimationFrame(paint);
   }
   const ratio = Math.min(devicePixelRatio, 2);
+  const usableHeight = () => Math.max(1, base.height - 70 * ratio);
+  const minScale = () =>
+    0.96 * Math.min(base.width / (3 * width), usableHeight() / (3 * height));
+  function clampCamera() {
+    const clampAxis = (
+      offset: number,
+      viewport: number,
+      start: number,
+      end: number,
+    ) => {
+      const size = (end - start) * scale;
+      return size <= viewport
+        ? (viewport - size) / 2 - start * scale
+        : Math.max(viewport - end * scale, Math.min(-start * scale, offset));
+    };
+    ox = clampAxis(ox, base.width, workspace.left, workspace.right);
+    oy = clampAxis(oy, usableHeight(), workspace.top, workspace.bottom);
+  }
   function fit() {
-    let left = Infinity,
-      right = -Infinity,
-      t = Infinity,
-      b = -Infinity;
-    for (const g of groups)
-      for (const id of g.ids) {
-        const x = g.x + tiles[id].x,
-          y = g.y + tiles[id].y;
-        left = Math.min(left, x);
-        right = Math.max(right, x + w);
-        t = Math.min(t, y);
-        b = Math.max(b, y + h);
-      }
-    scale =
-      0.94 *
-      Math.min(
-        base.width / (right - left + 2 * pad),
-        (base.height - 70 * ratio) / (b - t + 2 * pad),
-      );
-    ox = (base.width - (left + right) * scale) / 2;
-    oy = (base.height - 70 * ratio - (t + b) * scale) / 2;
+    scale = Math.max(Number.EPSILON, minScale());
+    clampCamera();
     request();
   }
-  function zoom(f: number, x = base.width / 2, y = base.height / 2) {
+  function zoom(f: number, x = base.width / 2, y = usableHeight() / 2) {
     if (prev) return;
-    if (
-      (scale * u > 800 * ratio && f > 1) ||
-      (scale * Math.max(image.width, image.height) < 120 && f < 1)
-    )
-      return;
+    const next = Math.max(
+      minScale(),
+      Math.min(Math.max(minScale(), (800 * ratio) / u), scale * f),
+    );
+    f = next / scale;
     ox = x + (ox - x) * f;
     oy = y + (oy - y) * f;
-    scale *= f;
+    scale = next;
+    clampCamera();
     request();
   }
   top.onwheel = (e) => {
@@ -155,19 +169,21 @@ export function game(
       y = (e.offsetY * ratio - oy) / scale;
     const ctx = top.getContext("2d")!;
     if (e.button === 0)
-      drag = groups.findLast((g) =>
-        g.ids.some((id) => {
-          const t = tiles[id],
-            a = x - g.x - t.x,
-            b = y - g.y - t.y;
-          return (
-            a >= -pad &&
-            a <= w + pad &&
-            b >= -pad &&
-            b <= h + pad &&
-            ctx.isPointInPath(t.path, a, b)
-          );
-        }),
+      drag = groups.findLast(
+        (g) =>
+          visible(g) &&
+          g.ids.some((id) => {
+            const t = tiles[id],
+              a = x - g.x - t.x,
+              b = y - g.y - t.y;
+            return (
+              a >= -pad &&
+              a <= w + pad &&
+              b >= -pad &&
+              b <= h + pad &&
+              ctx.isPointInPath(t.path, a, b)
+            );
+          }),
       );
     if (drag) {
       render(
@@ -185,9 +201,11 @@ export function game(
     if (drag) {
       drag.x += dx / scale;
       drag.y += dy / scale;
+      workspace.clamp(drag);
     } else {
       ox += dx;
       oy += dy;
+      clampCamera();
     }
     request();
   };
@@ -197,12 +215,21 @@ export function game(
     const a = drag;
     drag = undefined;
     groups.splice(groups.indexOf(a), 1);
-    let snapped = false;
+    let snapped = Math.hypot(a.x, a.y) <= u * 0.24;
+    if (snapped) {
+      a.x = 0;
+      a.y = 0;
+    }
     // Only true neighbours can join. Grow the queue as groups merge.
     for (const id of a.ids)
       for (const n of tiles[id].neighbors) {
         const b = owner[n];
-        if (!b || b === a || Math.hypot(a.x - b.x, a.y - b.y) > u * 0.24)
+        if (
+          !b ||
+          b === a ||
+          !visible(b) ||
+          Math.hypot(a.x - b.x, a.y - b.y) > u * 0.24
+        )
           continue;
         if (!snapped) {
           a.x = b.x;
@@ -215,10 +242,11 @@ export function game(
           a.ids.push(j);
         }
       }
+    workspace.clamp(a);
     groups.push(a);
+    report();
     render(top, []);
     request();
-    update(groups);
   }
   top.onlostpointercapture = (e) => {
     if (prev?.pointerId === e.pointerId) finish();
@@ -232,8 +260,14 @@ export function game(
     fit();
   });
   observer.observe(top);
-  update(groups);
+  report();
   return {
+    setEdgesOnly(value: boolean) {
+      if (prev) finish();
+      edgesOnly = value && !frameComplete;
+      report();
+      request();
+    },
     zoom,
     fit,
     destroy() {

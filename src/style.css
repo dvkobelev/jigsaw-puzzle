@@ -141,7 +141,7 @@ aside {
   gap: 0;
   border-radius: 14px;
 }
-nav button:not(:nth-child(2)) {
+nav button.zoom-step {
   font-size: 21px;
   padding: 5px 14px;
 }
@@ -181,5 +181,50 @@ aside {
   }
   article {
     padding: 16px;
+  }
+}
+
+.version {
+  font-weight: 500;
+  font-size: 12px;
+  color: #7a827d;
+  align-self: center;
+}
+main {
+  background: #dfe3df;
+}
+.edge-filter {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 12px;
+}
+.edge-filter[aria-pressed="true"] {
+  background: #326657;
+  color: #fff;
+}
+.frame-icon {
+  width: 17px;
+  height: 17px;
+  border: 2px solid currentColor;
+  border-radius: 3px;
+  display: inline-block;
+}
+.nav-divider {
+  height: 24px;
+  width: 1px;
+  background: #d8dddb;
+  margin: 0 6px;
+}
+@media (max-width: 540px) {
+  strong .version {
+    font-size: 10px;
+    margin-left: 4px;
+  }
+  header {
+    padding: 0 8px;
+  }
+  header strong img {
+    width: 24px;
   }
 }

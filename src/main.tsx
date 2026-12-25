@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { get, setMany, set } from "idb-keyval";
+import { get, setMany } from "idb-keyval";
 import { game, type Group, type Picture } from "./game";
 import { landscape } from "./scene";
 import "./style.css";
+import { version } from "../package.json";
 
 type Config = { cols: number; rows: number; file?: File; seed?: number };
-type Session = Config & { image: Picture; groups?: Group[] };
+type Session = Config & {
+  image: Picture;
+  groups?: Group[];
+  edgesOnly?: boolean;
+};
 async function decode(file?: File) {
   if (!file) return landscape();
   const raw = await createImageBitmap(file);
@@ -40,6 +45,8 @@ function App() {
     [grid, select] = useState("6×4"),
     [error, warn] = useState(""),
     [progress, count] = useState(0),
+    [edgesOnly, setEdgesOnly] = useState(false),
+    [frameComplete, setFrameComplete] = useState(false),
     [busy, wait] = useState(true);
   const base = useRef<HTMLCanvasElement>(null),
     top = useRef<HTMLCanvasElement>(null),
@@ -51,12 +58,13 @@ function App() {
     (async () => {
       try {
         const cfg = await get<Config>("config"),
-          groups = await get<Group[]>("groups");
+          groups = await get<Group[]>("groups"),
+          savedEdgesOnly = await get<boolean>("edgesOnly");
         if (cfg && groups) {
           const image = await decode(cfg.file);
           choose({ image, file: cfg.file });
           select(cfg.cols + "×" + cfg.rows);
-          play({ ...cfg, image, groups });
+          play({ ...cfg, image, groups, edgesOnly: savedEdgesOnly });
           show(false);
         } else choose({ image: landscape() });
       } catch {
@@ -78,17 +86,25 @@ function App() {
       session.rows,
       session.seed ?? 17,
       session.groups,
-      (groups) => {
+      (groups, complete, filtered) => {
+        setFrameComplete(complete);
+        setEdgesOnly(filtered);
         count(Math.max(...groups.map((g) => g.ids.length)));
         if (first && !session.groups) {
           const { file, cols, rows, seed } = session;
           setMany([
             ["config", { file, cols, rows, seed }],
             ["groups", groups],
+            ["edgesOnly", filtered],
           ]).catch(storageError);
-        } else if (!first) set("groups", groups).catch(storageError);
+        } else
+          setMany([
+            ["groups", groups],
+            ["edgesOnly", filtered],
+          ]).catch(storageError);
         first = false;
       },
+      session.edgesOnly,
     );
     board.current = instance;
     return () => instance.destroy();
@@ -118,6 +134,7 @@ function App() {
         <strong>
           <img src="./icon.svg" width="32" />
           Пазлы
+          <small className="version">v{version}</small>
         </strong>
         {session && !setup && (
           <>
@@ -143,12 +160,36 @@ function App() {
         <main>
           <canvas ref={base} />
           <canvas ref={top} />
-          <nav>
-            <button title="Уменьшить" onClick={() => board.current?.zoom(0.8)}>
+          <nav aria-label="Действия и масштаб">
+            <button
+              type="button"
+              className="edge-filter"
+              aria-pressed={edgesOnly}
+              disabled={frameComplete}
+              title={
+                frameComplete
+                  ? "Рамка собрана"
+                  : "Показать только крайние детали"
+              }
+              onClick={() => board.current?.setEdgesOnly(!edgesOnly)}
+            >
+              <span className="frame-icon" aria-hidden="true" />
+              <span>Края</span>
+            </button>
+            <span className="nav-divider" aria-hidden="true" />
+            <button
+              className="zoom-step"
+              title="Уменьшить"
+              onClick={() => board.current?.zoom(0.8)}
+            >
               −
             </button>
             <button onClick={() => board.current?.fit()}>Вместить</button>
-            <button title="Увеличить" onClick={() => board.current?.zoom(1.25)}>
+            <button
+              className="zoom-step"
+              title="Увеличить"
+              onClick={() => board.current?.zoom(1.25)}
+            >
               +
             </button>
           </nav>
