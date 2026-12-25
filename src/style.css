@@ -1,0 +1,185 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  background: #eeefed;
+  color: #242c29;
+  font:
+    15px system-ui,
+    sans-serif;
+}
+header,
+strong,
+nav,
+.line,
+.heading,
+label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header {
+  height: 64px;
+  background: white;
+  padding: 0 3vw;
+  border-bottom: 1px solid #ddd;
+}
+strong {
+  font-size: 20px;
+  margin-right: auto;
+}
+button,
+select {
+  font: 600 14px system-ui;
+  border: 1px solid #d8dddb;
+  border-radius: 10px;
+  background: white;
+  color: inherit;
+  padding: 10px 15px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:hover {
+  background: #f1f4f2;
+}
+.primary {
+  background: #326657;
+  color: white;
+  border-color: transparent;
+}
+.primary:hover {
+  background: #224d41;
+}
+button:disabled {
+  opacity: 0.55;
+}
+main,
+section {
+  position: fixed;
+  inset: 64px 0 0;
+}
+main > canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+main > canvas:active {
+  cursor: grabbing;
+}
+section {
+  display: flex;
+  overflow: auto;
+  background: #eeefed;
+  padding: 18px;
+}
+article,
+nav,
+dialog {
+  background: white;
+  border-radius: 20px;
+  border: 1px solid #0001;
+  box-shadow: 0 6px 26px #18271b0b;
+}
+article {
+  width: min(440px, 100%);
+  margin: auto;
+  padding: 24px;
+}
+h1 {
+  font-size: 24px;
+  margin: 0;
+  letter-spacing: -0.6px;
+}
+.heading,
+.line,
+label {
+  justify-content: space-between;
+}
+.heading button,
+nav button {
+  border: none;
+}
+.preview {
+  margin: 18px 0 12px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #e8eae8;
+}
+.preview canvas {
+  display: block;
+  width: 100%;
+  height: clamp(150px, 34dvh, 294px);
+  object-fit: contain;
+}
+small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #56615c;
+  line-height: 1.55;
+}
+label {
+  border-top: 1px solid #eee;
+  margin: 20px 0;
+  padding-top: 20px;
+  font-weight: 600;
+}
+.start {
+  width: 100%;
+  padding: 13px;
+  font-size: 16px;
+}
+nav,
+aside {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px;
+  gap: 0;
+  border-radius: 14px;
+}
+nav button:not(:nth-child(2)) {
+  font-size: 21px;
+  padding: 5px 14px;
+}
+dialog canvas {
+  display: block;
+  max-width: 80vw;
+  max-height: 78dvh;
+}
+dialog::backdrop {
+  background: #0007;
+}
+footer {
+  text-align: center;
+  color: #666;
+  font-size: 13px;
+  margin-top: 12px;
+}
+aside {
+  background: #502e28;
+  color: white;
+  padding: 12px;
+  cursor: pointer;
+}
+@media (max-width: 540px) {
+  header {
+    gap: 7px;
+    font-size: 12px;
+  }
+  strong {
+    font-size: 0;
+    gap: 0;
+  }
+  button,
+  select {
+    padding: 9px;
+    font-size: 13px;
+  }
+  article {
+    padding: 16px;
+  }
+}

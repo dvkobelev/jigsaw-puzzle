@@ -1,0 +1,21 @@
+import { defineConfig } from "vite";
+import { VitePWA } from "vite-plugin-pwa";
+export default defineConfig({
+  base: "/jigsaw-puzzle/",
+  plugins: [
+    VitePWA({
+      manifest: {
+        name: "Пазлы",
+        short_name: "Пазлы",
+        theme_color: "#eeefed",
+        background_color: "#eeefed",
+        icons: [192, 512].map((n) => ({
+          src: "icon-" + n + ".png",
+          sizes: n + "x" + n,
+          type: "image/png",
+        })),
+      },
+      workbox: { globPatterns: ["**/*.{html,js,css,svg,png}"] },
+    }),
+  ],
+});
