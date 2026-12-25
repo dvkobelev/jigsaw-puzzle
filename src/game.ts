@@ -1,5 +1,6 @@
 import { cut, bevel, geometryPadding, type GeometryVersion } from "./cut";
 import { connect, initializeAnchors } from "./assembly";
+import { pickGroup, validTouchTolerance } from "./hit";
 import { boardPalette, defaultBackground } from "./colors";
 import { createWorkspace, type Group } from "./workspace";
 import {
@@ -19,10 +20,21 @@ export function game(
   rows: number,
   seed: number,
   saved: Group[] | undefined,
-  update: (groups: Group[], frameComplete: boolean, edgesOnly: boolean) => void,
+  update: (
+    groups: Group[],
+    frameComplete: boolean,
+    edgesOnly: boolean,
+    visiblePocketCount: number,
+  ) => void,
   initialEdgesOnly = false,
   background = defaultBackground,
   geometry: GeometryVersion = 4,
+  options: {
+    pocket?: HTMLCanvasElement;
+    pocketArea?: HTMLElement;
+    pocketEnabled?: boolean;
+    touchTolerance?: number;
+  } = {},
 ) {
   const w = image.width / cols,
     h = image.height / rows,
@@ -80,17 +92,46 @@ export function game(
     height = image.height;
   const workspace = createWorkspace(width, height, cols, rows, margin);
   const groups = saved ?? workspace.scatter();
+  const pocket = options.pocket;
+  let pocketEnabled = !!pocket && !!options.pocketEnabled;
+  let touchTolerance = validTouchTolerance(options.touchTolerance);
   initializeAnchors(groups, cols, rows);
-  groups.forEach(workspace.clamp);
+  const canPocket = (g: Group) => !g.locked && g.ids.length === 1;
+  for (const g of groups) {
+    workspace.clamp(g);
+    if (!pocketEnabled || !canPocket(g)) delete g.inPocket;
+    else if (!saved) g.inPocket = true;
+  }
   const neighbors = tiles.map((t) => t.neighbors);
   let palette = boardPalette(background);
   let frameComplete = workspace.frameComplete(groups);
   let edgesOnly = initialEdgesOnly && !frameComplete;
   const visible = (g: Group) => !edgesOnly || workspace.hasEdge(g);
+  const onBoard = (g: Group) => !g.inPocket && visible(g);
+  let pocketDirty = true,
+    pocketScroll = 0;
+  let pocketItems: Group[] = [];
+  const slot = 82;
+  let pocketGesture:
+    | {
+        id: number;
+        start: Point;
+        last: Point;
+        mode: "pending" | "scroll" | "drag";
+        group?: Group;
+      }
+    | undefined;
+  function refreshPocket() {
+    pocketItems = pocketEnabled
+      ? groups.filter((g) => g.inPocket && visible(g))
+      : [];
+    pocketDirty = true;
+  }
   function report() {
     frameComplete = workspace.frameComplete(groups);
     if (frameComplete) edgesOnly = false;
-    update(groups, frameComplete, edgesOnly);
+    refreshPocket();
+    update(groups, frameComplete, edgesOnly, pocketItems.length);
   }
   const owner: Group[] = [];
   groups.forEach((g) => g.ids.forEach((id) => (owner[id] = g)));
@@ -99,6 +140,7 @@ export function game(
     oy = 0,
     drag: Group | undefined,
     dragStart: Point | undefined,
+    dragOrigin: "board" | "pocket" | undefined,
     viewport: Viewport | undefined,
     ratio = Math.min(devicePixelRatio || 1, 2),
     frame = 0;
@@ -121,7 +163,11 @@ export function game(
       ctx.fillRect(0, 0, width, height);
       ctx.strokeRect(0, 0, width, height);
     }
-    if (list.length === 1 && list[0].ids.length === tiles.length) {
+    if (
+      list.length === 1 &&
+      !list[0].inPocket &&
+      list[0].ids.length === tiles.length
+    ) {
       ctx.drawImage(image, list[0].x, list[0].y);
       ctx.resetTransform();
       return;
@@ -131,7 +177,7 @@ export function game(
         ? [...list.filter((g) => g.locked), ...list.filter((g) => !g.locked)]
         : list;
     for (const group of ordered)
-      if (visible(group))
+      if (canvas === top ? visible(group) : onBoard(group))
         for (const id of group.ids) {
           const t = tiles[id],
             x = t.x + group.x - pad,
@@ -154,6 +200,7 @@ export function game(
       baseDirty = false;
     }
     render(top, drag ? [drag] : []);
+    if (pocketDirty) paintPocket();
     if (now < flashUntil) {
       const ctx = top.getContext("2d")!;
       const alpha = 0.32 * Math.pow((flashUntil - now) / 420, 1.5);
@@ -163,7 +210,7 @@ export function game(
       for (const id of flashes) {
         const t = tiles[id],
           g = owner[id];
-        if (!visible(g)) continue;
+        if (!onBoard(g)) continue;
         ctx.save();
         ctx.translate(t.x + g.x, t.y + g.y);
         ctx.fill(t.path);
@@ -177,6 +224,78 @@ export function game(
   function request(redrawBase = true) {
     baseDirty ||= redrawBase;
     if (!frame) frame = requestAnimationFrame(paint);
+  }
+  function pocketRect() {
+    return pocketEnabled ? pocket?.getBoundingClientRect() : undefined;
+  }
+  function pocketDropRect() {
+    return pocketEnabled
+      ? (options.pocketArea?.getBoundingClientRect() ?? pocketRect())
+      : undefined;
+  }
+  function inside(e: MouseEvent, rect: DOMRect | undefined) {
+    return (
+      !!rect &&
+      rect.width > 0 &&
+      rect.height > 0 &&
+      e.clientX >= rect.left &&
+      e.clientX < rect.left + rect.width &&
+      e.clientY >= rect.top &&
+      e.clientY < rect.top + rect.height
+    );
+  }
+  function clampPocketScroll(value: number, viewportWidth: number) {
+    return Math.max(
+      0,
+      Math.min(Math.max(0, pocketItems.length * slot - viewportWidth), value),
+    );
+  }
+  function paintPocket() {
+    pocketDirty = false;
+    const rect = pocketRect();
+    if (!pocket || !rect?.width || !rect.height) return;
+    const pw = Math.max(1, Math.round(rect.width * ratio));
+    const ph = Math.max(1, Math.round(rect.height * ratio));
+    if (pocket.width !== pw) pocket.width = pw;
+    if (pocket.height !== ph) pocket.height = ph;
+    const ctx = pocket.getContext("2d")!;
+    ctx.resetTransform();
+    ctx.clearRect(0, 0, pw, ph);
+    ctx.setTransform(pw / rect.width, 0, 0, ph / rect.height, 0, 0);
+    pocketScroll = clampPocketScroll(pocketScroll, rect.width);
+    const thumbnailScale = Math.max(
+      0,
+      Math.min((slot - 8) / spriteWidth, (rect.height - 4) / spriteHeight),
+    );
+    const first = Math.floor(pocketScroll / slot);
+    const end = Math.min(
+      pocketItems.length,
+      Math.ceil((pocketScroll + rect.width) / slot),
+    );
+    for (let i = first; i < end; i++) {
+      const group = pocketItems[i],
+        tile = tiles[group.ids[0]];
+      ctx.globalAlpha = group === drag ? 0.25 : 1;
+      ctx.drawImage(
+        tile.sprite,
+        i * slot - pocketScroll + (slot - spriteWidth * thumbnailScale) / 2,
+        (rect.height - spriteHeight * thumbnailScale) / 2,
+        spriteWidth * thumbnailScale,
+        spriteHeight * thumbnailScale,
+      );
+    }
+    ctx.globalAlpha = 1;
+    ctx.resetTransform();
+  }
+  function requestPocket() {
+    pocketDirty = true;
+    request(false);
+  }
+  function scrollPocket(delta: number) {
+    const rect = pocketRect();
+    if (!rect?.width) return;
+    pocketScroll = clampPocketScroll(pocketScroll + delta, rect.width);
+    requestPocket();
   }
   const pointers = new Map<number, Point & { type: string }>();
   const camera = () => ({ scale, x: ox, y: oy });
@@ -214,7 +333,7 @@ export function game(
     );
   }
   function zoom(factor: number, x = base.width / 2, y = base.height / 2) {
-    if (pointers.size) return;
+    if (pointers.size || pocketGesture) return;
     const at = { x, y };
     setCamera(transformCamera(camera(), at, at, boundedScale(factor)));
     clampCamera();
@@ -241,6 +360,9 @@ export function game(
     }
     drag = undefined;
     dragStart = undefined;
+    dragOrigin = undefined;
+    if (pocket) pocket.dataset.dropActive = "false";
+    requestPocket();
     request();
   }
   function clearPointers() {
@@ -248,9 +370,19 @@ export function game(
     pointers.clear();
     for (const id of ids)
       if (top.hasPointerCapture(id)) top.releasePointerCapture(id);
+    const gesture = pocketGesture;
+    pocketGesture = undefined;
+    if (gesture && pocket?.hasPointerCapture(gesture.id))
+      pocket.releasePointerCapture(gesture.id);
   }
   top.onpointerdown = (e) => {
-    if (e.button > 1 || pointers.size >= 2 || pointers.has(e.pointerId)) return;
+    if (
+      pocketGesture ||
+      e.button > 1 ||
+      pointers.size >= 2 ||
+      pointers.has(e.pointerId)
+    )
+      return;
     if (
       pointers.size &&
       (e.pointerType !== "touch" ||
@@ -269,25 +401,21 @@ export function game(
       y = (point.y - oy) / scale;
     const ctx = top.getContext("2d")!;
     if (e.button === 0)
-      drag = groups.findLast(
-        (g) =>
-          !g.locked &&
-          visible(g) &&
-          g.ids.some((id) => {
-            const t = tiles[id],
-              a = x - g.x - t.x,
-              b = y - g.y - t.y;
-            return (
-              a >= -pad &&
-              a <= w + pad &&
-              b >= -pad &&
-              b <= h + pad &&
-              ctx.isPointInPath(t.path, a, b)
-            );
-          }),
+      drag = pickGroup(
+        ctx,
+        groups,
+        tiles,
+        onBoard,
+        x,
+        y,
+        w,
+        h,
+        pad,
+        e.pointerType === "touch" ? (touchTolerance * ratio) / scale : 0,
       );
     if (drag) {
       dragStart = { x: drag.x, y: drag.y };
+      dragOrigin = "board";
       request();
     }
   };
@@ -319,6 +447,10 @@ export function game(
         drag.x += dx / scale;
         drag.y += dy / scale;
         workspace.clamp(drag);
+        if (pocket)
+          pocket.dataset.dropActive = String(
+            canPocket(drag) && inside(e, pocketDropRect()),
+          );
       } else {
         ox += dx;
         oy += dy;
@@ -333,6 +465,9 @@ export function game(
     const a = drag;
     drag = undefined;
     dragStart = undefined;
+    dragOrigin = undefined;
+    delete a.inPocket;
+    if (pocket) pocket.dataset.dropActive = "false";
     groups.splice(groups.indexOf(a), 1);
     const joined = connect(
       a,
@@ -342,7 +477,7 @@ export function game(
       cols,
       rows,
       u * 0.24,
-      visible,
+      onBoard,
     );
     if (joined.length && !reducedMotion) {
       flashes = joined;
@@ -358,7 +493,23 @@ export function game(
     if (!pointers.delete(e.pointerId)) return;
     if (top.hasPointerCapture(e.pointerId))
       top.releasePointerCapture(e.pointerId);
-    if (!pointers.size) finish();
+    if (!pointers.size) {
+      if (drag && inside(e, pocketDropRect())) {
+        if (canPocket(drag)) {
+          const g = drag;
+          cancelDrag();
+          g.inPocket = true;
+          // Return it to the currently visible part of the strip without
+          // losing the player's working position among hundreds of pieces.
+          groups.splice(groups.indexOf(g), 1);
+          const next = pocketItems[Math.floor(pocketScroll / slot)];
+          const index = next ? groups.indexOf(next) : groups.length;
+          groups.splice(Math.max(0, index), 0, g);
+          report();
+          request();
+        } else cancelDrag();
+      } else finish();
+    }
   };
   function cancelPointer(e: PointerEvent) {
     if (!pointers.has(e.pointerId)) return;
@@ -366,6 +517,85 @@ export function game(
     clearPointers();
   }
   top.onpointercancel = top.onlostpointercapture = cancelPointer;
+  function placePocketDrag(e: PointerEvent) {
+    if (!drag) return;
+    const at = localPoint(e),
+      tile = tiles[drag.ids[0]];
+    drag.x = (at.x - ox) / scale - tile.x - w / 2;
+    drag.y = (at.y - oy) / scale - tile.y - h / 2;
+    workspace.clamp(drag);
+    request(false);
+  }
+  if (pocket) {
+    pocket.oncontextmenu = (e) => e.preventDefault();
+    pocket.onwheel = (e) => {
+      e.preventDefault();
+      if (!pocketGesture && !pointers.size) {
+        const unit =
+          e.deltaMode === 1
+            ? 32
+            : e.deltaMode === 2
+              ? (pocketRect()?.width ?? slot)
+              : 1;
+        scrollPocket(
+          unit *
+            (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY),
+        );
+      }
+    };
+    pocket.onpointerdown = (e) => {
+      if (!pocketEnabled || pocketGesture || pointers.size || e.button !== 0)
+        return;
+      const rect = pocketRect();
+      if (!rect) return;
+      const point = { x: e.clientX, y: e.clientY };
+      const index = Math.floor((point.x - rect.left + pocketScroll) / slot);
+      pocketGesture = {
+        id: e.pointerId,
+        start: point,
+        last: point,
+        mode: "pending",
+        group: pocketItems[index],
+      };
+      pocket.setPointerCapture(e.pointerId);
+    };
+    pocket.onpointermove = (e) => {
+      const g = pocketGesture;
+      if (!g || g.id !== e.pointerId) return;
+      const dx = e.clientX - g.start.x,
+        dy = e.clientY - g.start.y;
+      if (g.mode === "pending") {
+        if (g.group && dy < -8 && -dy >= Math.abs(dx) * 0.7) {
+          g.mode = "drag";
+          drag = g.group;
+          dragStart = { x: drag.x, y: drag.y };
+          dragOrigin = "pocket";
+          requestPocket();
+        } else if (Math.abs(dx) > 8) g.mode = "scroll";
+      }
+      if (g.mode === "drag") placePocketDrag(e);
+      else if (g.mode === "scroll") scrollPocket(g.last.x - e.clientX);
+      g.last = { x: e.clientX, y: e.clientY };
+    };
+    pocket.onpointerup = (e) => {
+      const g = pocketGesture;
+      if (!g || g.id !== e.pointerId) return;
+      pocketGesture = undefined;
+      if (pocket.hasPointerCapture(e.pointerId))
+        pocket.releasePointerCapture(e.pointerId);
+      if (dragOrigin === "pocket") {
+        if (inside(e, top.getBoundingClientRect())) {
+          placePocketDrag(e);
+          finish();
+        } else cancelDrag();
+      }
+    };
+    pocket.onpointercancel = pocket.onlostpointercapture = (e) => {
+      if (pocketGesture?.id !== e.pointerId) return;
+      cancelDrag();
+      clearPointers();
+    };
+  }
   function resize() {
     const nextRatio = Math.min(devicePixelRatio || 1, 2);
     const rect = top.getBoundingClientRect();
@@ -375,6 +605,7 @@ export function game(
       ratio: nextRatio,
     };
     if (!next.width || !next.height) return;
+    requestPocket();
     if (
       viewport &&
       next.width === viewport.width &&
@@ -392,11 +623,19 @@ export function game(
     if (viewport) {
       setCamera(resizeCamera(camera(), viewport, next));
       request();
+    } else if (pocketEnabled && groups.every((g) => g.inPocket)) {
+      // If the entire puzzle lives in the pocket, start with the actual
+      // assembly rectangle filling the viewport, not the empty 3× workspace.
+      scale = 0.94 * Math.min(base.width / width, base.height / height);
+      ox = (base.width - width * scale) / 2;
+      oy = (base.height - height * scale) / 2;
+      request();
     } else fit();
     viewport = next;
   }
   const observer = new ResizeObserver(resize);
   observer.observe(top);
+  if (pocket) observer.observe(pocket);
   window.addEventListener("resize", resize);
   // A monitor change can update DPR without changing the CSS dimensions.
   let dprQuery: MediaQueryList;
@@ -409,6 +648,34 @@ export function game(
   watchDpr();
   report();
   return {
+    setTouchTolerance(value: number) {
+      touchTolerance = validTouchTolerance(value);
+    },
+    setPocketEnabled(value: boolean) {
+      cancelDrag();
+      clearPointers();
+      pocketEnabled = !!pocket && value;
+      if (!pocketEnabled) {
+        for (const group of groups) delete group.inPocket;
+        pocketScroll = 0;
+      }
+      report();
+      request();
+    },
+    collectPocket() {
+      if (!pocketEnabled) return;
+      cancelDrag();
+      clearPointers();
+      for (const group of groups) if (canPocket(group)) group.inPocket = true;
+      pocketScroll = 0;
+      report();
+      request();
+    },
+    pagePocket(direction: number) {
+      scrollPocket(
+        direction * Math.max(slot, (pocketRect()?.width ?? slot) - slot),
+      );
+    },
     setBackground(color: string) {
       palette = boardPalette(color);
       request();
@@ -429,6 +696,18 @@ export function game(
       clearPointers();
       cancelAnimationFrame(frame);
       for (const { sprite } of tiles) sprite.width = sprite.height = 0;
+      if (pocket) {
+        pocket.oncontextmenu =
+          pocket.onwheel =
+          pocket.onpointerdown =
+          pocket.onpointermove =
+          pocket.onpointerup =
+          pocket.onpointercancel =
+          pocket.onlostpointercapture =
+            null;
+        pocket.width = pocket.height = 0;
+        pocket.dataset.dropActive = "false";
+      }
       top.oncontextmenu = null;
       top.onwheel =
         top.onpointerdown =

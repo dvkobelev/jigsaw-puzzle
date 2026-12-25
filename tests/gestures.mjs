@@ -243,3 +243,151 @@ assert.ok(
 mobile.destroy();
 assert.ok(sprites.every((s) => s.width === 0 && s.height === 0));
 console.log("1000-piece mobile sprite budget and cleanup passed");
+
+// Pocket resources belong to the same groups and cached sprites as the board.
+const pBase = new Canvas(),
+  pTop = new Canvas(),
+  tray = new Canvas();
+tray.cssWidth = 320;
+tray.cssHeight = 75;
+tray.dataset = {};
+tray.getBoundingClientRect = () => ({
+  width: tray.cssWidth,
+  height: tray.cssHeight,
+  left: 10,
+  top: 700,
+});
+let savedPocket, shownPocket;
+let boardDraws = 0,
+  trayDraws = 0;
+pBase.ctx.drawImage = () => boardDraws++;
+tray.ctx.drawImage = () => trayDraws++;
+const pocketGame = game(
+  pBase,
+  pTop,
+  { width: 600, height: 400 },
+  3,
+  3,
+  123,
+  undefined,
+  (groups, _complete, _filtered, count) => {
+    savedPocket = groups;
+    shownPocket = count;
+  },
+  false,
+  undefined,
+  4,
+  { pocket: tray, pocketEnabled: true, touchTolerance: 0 },
+);
+flush();
+assert.equal(shownPocket, 9);
+assert.equal(savedPocket.filter((g) => g.inPocket).length, 9);
+assert.equal(boardDraws, 0, "pocket pieces are not rendered on field");
+assert.ok(trayDraws <= 5, "only visible pocket slots rendered");
+pocketGame.setEdgesOnly(true);
+flush();
+assert.equal(shownPocket, 8);
+pocketGame.setEdgesOnly(false);
+flush();
+assert.equal(shownPocket, 9);
+const dispatch = (canvas, event, id, x, y) =>
+  canvas["onpointer" + event]({
+    pointerId: id,
+    button: 0,
+    pointerType: "touch",
+    clientX: x,
+    clientY: y,
+    preventDefault() {},
+  });
+// Pure horizontal swipe scrolls the strip without moving any groups.
+dispatch(tray, "down", 10, 230, 735);
+dispatch(tray, "move", 10, 100, 735);
+dispatch(tray, "up", 10, 100, 735);
+flush();
+assert.equal(shownPocket, 9);
+pocketGame.pagePocket(-10);
+flush();
+const first = savedPocket[0],
+  previousPocketPosition = { x: first.x, y: first.y };
+dispatch(tray, "down", 11, 51, 735);
+dispatch(tray, "move", 11, 51, 640);
+dispatch(tray, "cancel", 11, 51, 640);
+flush();
+assert.equal(shownPocket, 9);
+equal(first.x, previousPocketPosition.x);
+equal(first.y, previousPocketPosition.y);
+// Drop in the workspace.
+dispatch(tray, "down", 12, 51, 735);
+dispatch(tray, "move", 12, 51, 640);
+dispatch(tray, "move", 12, 140, 130);
+dispatch(tray, "up", 12, 140, 130);
+flush();
+assert.equal(shownPocket, 8);
+assert.ok(!first.inPocket);
+assert.equal(first.ids.length, 1, "cannot connect to pieces stored in pocket");
+const cam = pBase.ctx.transform;
+const centerOfFirst = screen(cam, first.x + 100, first.y + 400 / 6);
+// Return the same single piece to the pocket, preserving its last board position.
+const onBoardPosition = { x: first.x, y: first.y };
+dispatch(pTop, "down", 13, centerOfFirst.x + 10, centerOfFirst.y + 50);
+dispatch(pTop, "move", 13, 51, 735);
+dispatch(pTop, "up", 13, 51, 735);
+flush();
+assert.equal(shownPocket, 9);
+assert.ok(first.inPocket);
+equal(first.x, onBoardPosition.x);
+equal(first.y, onBoardPosition.y);
+pocketGame.setPocketEnabled(false);
+flush();
+assert.equal(shownPocket, 0);
+assert.ok(
+  savedPocket.every((g) => !g.inPocket),
+  "disable returns all pieces to board",
+);
+pocketGame.setPocketEnabled(true);
+pocketGame.collectPocket();
+flush();
+assert.equal(shownPocket, 9);
+pocketGame.destroy();
+console.log(
+  "Pocket scrolling, filter, drag both ways, cancellation, toggle and restoration passed",
+);
+
+// Saved pockets reopen with the same membership; joined/anchored groups
+// are never collected, even if an old or malformed save marks them stored.
+const restoredGroups = structuredClone(savedPocket);
+const locked = restoredGroups.find((g) => g.ids[0] === 0);
+locked.locked = true;
+locked.x = locked.y = 0;
+const merged = restoredGroups.find((g) => g.ids[0] === 1);
+const other = restoredGroups.find((g) => g.ids[0] === 2);
+merged.ids.push(...other.ids);
+restoredGroups.splice(restoredGroups.indexOf(other), 1);
+const restoredBoard = game(
+  new Canvas(),
+  new Canvas(),
+  { width: 600, height: 400 },
+  3,
+  3,
+  123,
+  restoredGroups,
+  (groups, _complete, _filtered, count) => {
+    savedPocket = groups;
+    shownPocket = count;
+  },
+  false,
+  undefined,
+  4,
+  { pocket: tray, pocketEnabled: true },
+);
+flush();
+assert.equal(shownPocket, 6);
+assert.ok(!locked.inPocket);
+assert.ok(!merged.inPocket);
+restoredBoard.collectPocket();
+flush();
+assert.equal(shownPocket, 6);
+restoredBoard.destroy();
+console.log(
+  "Restored pocket membership, locked pieces and joined groups passed",
+);

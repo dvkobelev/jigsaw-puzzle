@@ -1,4 +1,10 @@
-export type Group = { x: number; y: number; ids: number[]; locked?: boolean };
+export type Group = {
+  x: number;
+  y: number;
+  ids: number[];
+  locked?: boolean;
+  inPocket?: boolean;
+};
 
 export function createWorkspace(
   width: number,

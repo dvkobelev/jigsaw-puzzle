@@ -7,6 +7,7 @@ import "./style.css";
 import { gridsFor, nearestGrid } from "./grid";
 import { boardPalette, defaultBackground, validBackground } from "./colors";
 import type { GeometryVersion } from "./cut";
+import { defaultTouchTolerance, validTouchTolerance } from "./hit";
 import { version } from "../package.json";
 
 type Config = {
@@ -61,6 +62,25 @@ function App() {
         return defaultBackground;
       }
     }),
+    [touchTolerance, setTouchTolerance] = useState(() => {
+      try {
+        const saved = localStorage.getItem("touchTolerance");
+        return saved === null
+          ? defaultTouchTolerance
+          : validTouchTolerance(Number(saved));
+      } catch {
+        return defaultTouchTolerance;
+      }
+    }),
+    [pocketEnabled, setPocketEnabled] = useState(() => {
+      try {
+        return localStorage.getItem("pocketEnabled") === "true";
+      } catch {
+        return false;
+      }
+    }),
+    [pocketCount, setPocketCount] = useState(0),
+    [freeCount, setFreeCount] = useState(0),
     [error, warn] = useState(""),
     [progress, count] = useState(0),
     [edgesOnly, setEdgesOnly] = useState(false),
@@ -68,6 +88,8 @@ function App() {
     [busy, wait] = useState(true);
   const base = useRef<HTMLCanvasElement>(null),
     top = useRef<HTMLCanvasElement>(null),
+    pocket = useRef<HTMLCanvasElement>(null),
+    pocketArea = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null),
     board = useRef<ReturnType<typeof game> | null>(null),
     preview = useRef<HTMLDialogElement>(null),
@@ -96,6 +118,23 @@ function App() {
       warn("Не удалось сохранить настройки.");
     }
     board.current?.setBackground(color);
+  }
+  function storeSetting(key: string, value: string) {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      warn("Не удалось сохранить настройки.");
+    }
+  }
+  function changeTouchTolerance(value: number) {
+    setTouchTolerance(value);
+    storeSetting("touchTolerance", String(value));
+    board.current?.setTouchTolerance(value);
+  }
+  function changePocket(value: boolean) {
+    setPocketEnabled(value);
+    storeSetting("pocketEnabled", String(value));
+    board.current?.setPocketEnabled(value);
   }
   const storageError = () => warn("Браузер не смог сохранить партию.");
   useEffect(() => {
@@ -130,10 +169,15 @@ function App() {
       session.rows,
       session.seed ?? 17,
       session.groups,
-      (groups, complete, filtered) => {
+      (groups, complete, filtered, visiblePocketCount) => {
         setFrameComplete(complete);
         setEdgesOnly(filtered);
         count(Math.max(...groups.map((g) => g.ids.length)));
+        setPocketCount(visiblePocketCount);
+        setFreeCount(
+          groups.filter((g) => !g.locked && !g.inPocket && g.ids.length === 1)
+            .length,
+        );
         if (first && !session.groups) {
           const { file, cols, rows, seed, geometry } = session;
           setMany([
@@ -151,9 +195,18 @@ function App() {
       session.edgesOnly,
       background,
       session.geometry ?? 1,
+      {
+        pocket: pocket.current!,
+        pocketArea: pocketArea.current!,
+        pocketEnabled,
+        touchTolerance,
+      },
     );
     board.current = instance;
-    return () => instance.destroy();
+    return () => {
+      instance.destroy();
+      board.current = null;
+    };
   }, [session]);
   async function upload(file?: File) {
     if (!file || busy) return;
@@ -223,9 +276,64 @@ function App() {
         )}
       </header>
       {session && (
-        <main style={{ background: boardPalette(background).outside }}>
+        <main
+          className={pocketEnabled ? "with-pocket" : ""}
+          style={{ background: boardPalette(background).outside }}
+        >
           <canvas ref={base} aria-hidden="true" />
           <canvas ref={top} aria-label="Игровое поле" />
+          <div
+            ref={pocketArea}
+            className="piece-pocket"
+            hidden={!pocketEnabled}
+            role="region"
+            aria-label="Карман деталей"
+          >
+            <div className="pocket-header">
+              <span className="pocket-title">
+                Карман <small>{pocketCount}</small>
+              </span>
+              <button
+                type="button"
+                className="pocket-page"
+                aria-label="Предыдущие детали"
+                disabled={!pocketCount}
+                onClick={() => board.current?.pagePocket(-1)}
+              >
+                ‹
+              </button>
+              <button
+                type="button"
+                className="pocket-page"
+                aria-label="Следующие детали"
+                disabled={!pocketCount}
+                onClick={() => board.current?.pagePocket(1)}
+              >
+                ›
+              </button>
+              <button
+                type="button"
+                className="pocket-collect"
+                title="Переместить все одиночные незакреплённые детали в карман"
+                aria-label="Убрать одиночные детали в карман"
+                disabled={!freeCount}
+                onClick={() => board.current?.collectPocket()}
+              >
+                Убрать
+              </button>
+            </div>
+            <div
+              className="pocket-track"
+              style={{ background: boardPalette(background).field }}
+            >
+              <canvas ref={pocket} aria-label="Детали в кармане" />
+              {!pocketCount && (
+                <span className="pocket-empty">
+                  Перетащите сюда одиночные детали
+                </span>
+              )}
+            </div>
+          </div>
           <nav aria-label="Действия и масштаб">
             <button
               type="button"
@@ -416,6 +524,35 @@ function App() {
         >
           Сбросить цвет
         </button>
+        <div className="touch-setting">
+          <label htmlFor="touch-tolerance">
+            Допуск касания
+            <output htmlFor="touch-tolerance">
+              {touchTolerance ? touchTolerance + " px" : "Выкл."}
+            </output>
+          </label>
+          <input
+            id="touch-tolerance"
+            type="range"
+            min="0"
+            max="24"
+            step="1"
+            value={touchTolerance}
+            aria-valuetext={
+              touchTolerance ? touchTolerance + " пикселей" : "Выключен"
+            }
+            onChange={(e) => changeTouchTolerance(Number(e.target.value))}
+          />
+          <small>Только для сенсорного управления</small>
+        </div>
+        <label className="pocket-setting">
+          Карман для деталей
+          <input
+            type="checkbox"
+            checked={pocketEnabled}
+            onChange={(e) => changePocket(e.target.checked)}
+          />
+        </label>
       </dialog>
       {error && (
         <aside role="alert" onClick={() => warn("")}>
