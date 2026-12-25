@@ -620,14 +620,25 @@ export function game(
       if (!g || g.id !== e.pointerId) return;
       const dx = e.clientX - g.start.x,
         dy = e.clientY - g.start.y;
-      if (g.mode === "pending") {
-        if (g.group && dy < -8 && -dy >= Math.abs(dx) * 0.7) {
-          g.mode = "drag";
-          drag = g.group;
-          dragStart = { x: drag.x, y: drag.y };
-          dragOrigin = "pocket";
-          requestPocket();
-        } else if (Math.abs(dx) > 8) g.mode = "scroll";
+      const rect = pocketRect();
+      // A mouse or pen grabs the selected piece in any direction. A finger
+      // can scroll horizontally, then lift that same piece out of the tray.
+      const exitsUp = !!rect && dy < -8 && e.clientY < rect.top;
+      const wantsDrag =
+        g.group &&
+        ((g.mode === "pending" &&
+          (e.pointerType === "touch"
+            ? dy < -8 && -dy >= Math.abs(dx) * 0.7
+            : Math.hypot(dx, dy) > 4)) ||
+          (g.mode !== "drag" && exitsUp));
+      if (wantsDrag) {
+        g.mode = "drag";
+        drag = g.group!;
+        dragStart = { x: drag.x, y: drag.y };
+        dragOrigin = "pocket";
+        requestPocket();
+      } else if (g.mode === "pending" && Math.abs(dx) > 8) {
+        g.mode = "scroll";
       }
       if (g.mode === "drag") placePocketDrag(e);
       else if (g.mode === "scroll") scrollPocket(g.last.x - e.clientX);

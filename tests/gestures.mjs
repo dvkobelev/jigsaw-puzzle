@@ -298,11 +298,11 @@ assert.equal(shownPocket, 8);
 pocketGame.setEdgesOnly(false);
 flush();
 assert.equal(shownPocket, 9);
-const dispatch = (canvas, event, id, x, y) =>
+const dispatch = (canvas, event, id, x, y, pointerType = "touch") =>
   canvas["onpointer" + event]({
     pointerId: id,
     button: 0,
-    pointerType: "touch",
+    pointerType,
     clientX: x,
     clientY: y,
     preventDefault() {},
@@ -331,9 +331,22 @@ flush();
 assert.equal(shownPocket, 9);
 equal(first.x, previousPocketPosition.x);
 equal(first.y, previousPocketPosition.y);
-// Drop in the workspace.
+// Mouse lateral movement grabs the original piece instead of scrolling.
+dispatch(tray, "down", 20, 51, 735, "mouse");
+dispatch(tray, "move", 20, 160, 735, "mouse");
+assert.notDeepEqual({ x: first.x, y: first.y }, previousPocketPosition);
+dispatch(tray, "cancel", 20, 160, 735, "mouse");
+flush();
+assert.equal(shownPocket, 9);
+equal(first.x, previousPocketPosition.x);
+equal(first.y, previousPocketPosition.y);
+// A touch swipe can turn upward after starting horizontal scrolling.
 dispatch(tray, "down", 12, 51, 735);
-dispatch(tray, "move", 12, 51, 640);
+dispatch(tray, "move", 12, 20, 735);
+equal(first.x, previousPocketPosition.x);
+equal(first.y, previousPocketPosition.y);
+dispatch(tray, "move", 12, 20, 640);
+assert.notDeepEqual({ x: first.x, y: first.y }, previousPocketPosition);
 dispatch(tray, "move", 12, 140, 130);
 dispatch(tray, "up", 12, 140, 130);
 flush();
@@ -369,7 +382,7 @@ flush();
 assert.equal(shownPocket, 9);
 pocketGame.destroy();
 console.log(
-  "Pocket scrolling, filter, drag both ways, cancellation, toggle and restoration passed",
+  "Pocket scrolling, mouse lateral drag, touch swipe-to-drag, filter, cancellation, toggle and restoration passed",
 );
 
 // Saved pockets reopen with the same membership; joined/anchored groups
