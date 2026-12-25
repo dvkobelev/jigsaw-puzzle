@@ -1,6 +1,4 @@
-import Manufacturer from "headbreaker/src/manufacturer";
-import { flipflop } from "headbreaker/src/sequence";
-
+import { cut, bevel } from "./cut";
 export type Group = { x: number; y: number; ids: number[] };
 export type Picture = HTMLCanvasElement | ImageBitmap;
 export function game(
@@ -9,57 +7,16 @@ export function game(
   image: Picture,
   cols: number,
   rows: number,
+  seed: number,
   saved: Group[] | undefined,
   update: (groups: Group[]) => void,
 ) {
-  const factory = new Manufacturer();
-  factory.withDimensions(cols, rows);
-  factory.withInsertsGenerator(flipflop);
   const w = image.width / cols,
     h = image.height / rows,
     u = Math.min(w, h),
-    pad = Math.ceil(0.25 * u) + 2;
+    pad = Math.ceil(0.33 * u) + 2;
   // A group stores a single offset relative to solved coordinates.
-  const tiles = factory.build().pieces.map((piece, i) => {
-    const x = (i % cols) * w,
-      y = Math.floor(i / cols) * h;
-    const path = new Path2D();
-    path.moveTo(0, 0);
-    function edge(
-      x: number,
-      y: number,
-      dx: number,
-      dy: number,
-      length: number,
-      insert: typeof piece.up,
-    ) {
-      if (!insert.isNone()) {
-        const sign = insert.isTab() ? 1 : -1;
-        function pt(t: number, d: number): [number, number] {
-          const a = length / 2 + t * u,
-            b = d * u * sign;
-          return [x + dx * a + dy * b, y + dy * a - dx * b];
-        }
-        path.lineTo(...pt(-0.13, 0));
-        path.bezierCurveTo(
-          ...pt(-0.01, 0),
-          ...pt(-0.135, 0.08),
-          ...pt(-0.135, 0.125),
-        );
-        path.bezierCurveTo(
-          ...pt(-0.135, 0.28),
-          ...pt(0.135, 0.28),
-          ...pt(0.135, 0.125),
-        );
-        path.bezierCurveTo(...pt(0.135, 0.08), ...pt(0.01, 0), ...pt(0.13, 0));
-      }
-      path.lineTo(x + dx * length, y + dy * length);
-    }
-    edge(0, 0, 1, 0, w, piece.up);
-    edge(w, 0, 0, 1, h, piece.right);
-    edge(w, h, -1, 0, w, piece.down);
-    edge(0, h, 0, -1, h, piece.left);
-    path.closePath();
+  const tiles = cut(cols, rows, w, h, seed).map(({ x, y, path }, i) => {
     const sprite = document.createElement("canvas");
     sprite.width = Math.ceil(w + 2 * pad);
     sprite.height = Math.ceil(h + 2 * pad);
@@ -77,9 +34,7 @@ export function game(
       sprite.width,
       sprite.height,
     );
-    ctx.lineWidth = Math.max(1, u * 0.014);
-    ctx.strokeStyle = "#131b2599";
-    ctx.stroke(path);
+    bevel(ctx, path, u, pad);
     return {
       x,
       y,
@@ -118,6 +73,11 @@ export function game(
     ctx.resetTransform();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(scale, 0, 0, scale, ox, oy);
+    if (list.length === 1 && list[0].ids.length === tiles.length) {
+      ctx.drawImage(image, list[0].x, list[0].y);
+      ctx.resetTransform();
+      return;
+    }
     for (const group of list)
       for (const id of group.ids) {
         const t = tiles[id],

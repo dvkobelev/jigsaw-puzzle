@@ -1,0 +1,151 @@
+import Manufacturer from "headbreaker/src/manufacturer";
+import { flipflop } from "headbreaker/src/sequence";
+
+type Point = [number, number];
+// One chain of cubic Béziers per seam. Reversing all points also swaps
+// the two control points of every segment for the neighbouring piece.
+export function cut(
+  cols: number,
+  rows: number,
+  w: number,
+  h: number,
+  seed: number,
+) {
+  const u = Math.min(w, h);
+  function random() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  const vary = (amplitude: number) => (random() * 2 - 1) * amplitude;
+  const factory = new Manufacturer();
+  factory.withDimensions(cols, rows);
+  factory.withInsertsGenerator(flipflop);
+  const pieces = factory.build().pieces;
+  const vertices = Array.from({ length: rows + 1 }, (_, r) =>
+    Array.from({ length: cols + 1 }, (_, c): Point => [
+      c * w + (c && c < cols ? vary(0.04) * u : 0),
+      r * h + (r && r < rows ? vary(0.04) * u : 0),
+    ]),
+  );
+  function seam(
+    a: Point,
+    b: Point,
+    edge: (typeof pieces)[number]["right"],
+  ): Point[] {
+    if (edge.isNone()) return [a, b];
+    const dx = b[0] - a[0],
+      dy = b[1] - a[1],
+      length = Math.hypot(dx, dy);
+    const sign = (edge.isTab() ? 1 : -1) * (random() < 0.5 ? 1 : -1);
+    const center = 0.5 + vary(0.072),
+      bow = vary(0.053);
+    const radius = 0.126 + vary(0.018),
+      neck = 0.075 + vary(0.014),
+      depth = 0.195 + vary(0.023),
+      lean = vary(0.036);
+    function pt(t: number, d: number): Point {
+      const k = (sign * d * u) / length;
+      return [a[0] + t * dx - dy * k, a[1] + t * dy + dx * k];
+    }
+    const local = (x: number, y: number) =>
+      pt(center + (x * u) / length, bow + y);
+    const left = bow + vary(0.055),
+      right = bow + vary(0.055);
+    const mid = depth * 0.57;
+    return [
+      a,
+      pt(0.15, left),
+      local(-neck - 0.09, 0),
+      local(-neck, 0),
+      local(-neck + 0.062, 0),
+      local(lean - radius, mid * 0.56),
+      local(lean - radius, mid),
+      local(lean - radius, depth * 1.14),
+      local(lean + radius, depth * 1.14),
+      local(lean + radius, mid),
+      local(lean + radius, mid * 0.56),
+      local(neck - 0.062, 0),
+      local(neck, 0),
+      local(neck + 0.09, 0),
+      pt(0.85, right),
+      b,
+    ];
+  }
+  const horizontal = vertices.map((row, r) =>
+    row
+      .slice(0, cols)
+      .map((a, c) =>
+        seam(a, row[c + 1], r ? pieces[(r - 1) * cols + c].down : pieces[c].up),
+      ),
+  );
+  const vertical = vertices
+    .slice(0, rows)
+    .map((row, r) =>
+      row.map((a, c) =>
+        seam(
+          a,
+          vertices[r + 1][c],
+          c ? pieces[r * cols + c - 1].right : pieces[r * cols].left,
+        ),
+      ),
+    );
+  return pieces.map((_, i) => {
+    const c = i % cols,
+      r = Math.floor(i / cols),
+      x = c * w,
+      y = r * h;
+    const path = new Path2D();
+    function relative([px, py]: Point): Point {
+      return [px - x, py - y];
+    }
+    path.moveTo(...relative(vertices[r][c]));
+    function append(points: Point[]) {
+      if (points.length === 2) path.lineTo(...relative(points[1]));
+      for (let j = 1; j + 2 < points.length; j += 3)
+        path.bezierCurveTo(
+          ...relative(points[j]),
+          ...relative(points[j + 1]),
+          ...relative(points[j + 2]),
+        );
+    }
+    append(horizontal[r][c]);
+    append(vertical[r][c + 1]);
+    append(horizontal[r + 1][c].slice().reverse());
+    append(vertical[r][c].slice().reverse());
+    path.closePath();
+    return { path, x, y };
+  });
+}
+
+// Shade only the sliver inside the clip exposed by a shifted silhouette.
+// Nested passes give the bevel a soft falloff without per-frame filters.
+export function bevel(
+  ctx: CanvasRenderingContext2D,
+  path: Path2D,
+  u: number,
+  pad: number,
+) {
+  const outside = new Path2D(path);
+  outside.rect(
+    -2 * pad,
+    -2 * pad,
+    ctx.canvas.width + 2 * pad,
+    ctx.canvas.height + 2 * pad,
+  );
+  ctx.globalCompositeOperation = "source-atop";
+  for (const direction of [1, -1]) {
+    ctx.fillStyle = direction === 1 ? "white" : "#111825";
+    for (const [width, opacity] of [
+      [0.016, 0.055],
+      [0.01, 0.08],
+      [0.005, 0.13],
+    ]) {
+      const offset = direction * width * u;
+      ctx.save();
+      ctx.translate(offset, offset);
+      ctx.globalAlpha = opacity;
+      ctx.fill(outside, "evenodd");
+      ctx.restore();
+    }
+  }
+}

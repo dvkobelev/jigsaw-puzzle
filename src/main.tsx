@@ -5,7 +5,7 @@ import { game, type Group, type Picture } from "./game";
 import { landscape } from "./scene";
 import "./style.css";
 
-type Config = { cols: number; rows: number; file?: File };
+type Config = { cols: number; rows: number; file?: File; seed?: number };
 type Session = Config & { image: Picture; groups?: Group[] };
 async function decode(file?: File) {
   if (!file) return landscape();
@@ -76,13 +76,14 @@ function App() {
       session.image,
       session.cols,
       session.rows,
+      session.seed ?? 17,
       session.groups,
       (groups) => {
         count(Math.max(...groups.map((g) => g.ids.length)));
         if (first && !session.groups) {
-          const { file, cols, rows } = session;
+          const { file, cols, rows, seed } = session;
           setMany([
-            ["config", { file, cols, rows }],
+            ["config", { file, cols, rows, seed }],
             ["groups", groups],
           ]).catch(storageError);
         } else if (!first) set("groups", groups).catch(storageError);
@@ -227,7 +228,12 @@ function App() {
               className="primary start"
               onClick={() => {
                 if (picture) {
-                  play({ ...picture, cols, rows });
+                  play({
+                    ...picture,
+                    cols,
+                    rows,
+                    seed: Math.floor(Math.random() * 2 ** 32),
+                  });
                   show(false);
                 }
               }}
