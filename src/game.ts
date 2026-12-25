@@ -1,4 +1,6 @@
 import { cut, bevel } from "./cut";
+import { connect, initializeAnchors } from "./assembly";
+import { boardPalette, defaultBackground } from "./colors";
 import { createWorkspace, type Group } from "./workspace";
 export type { Group } from "./workspace";
 export type Picture = HTMLCanvasElement | ImageBitmap;
@@ -12,6 +14,7 @@ export function game(
   saved: Group[] | undefined,
   update: (groups: Group[], frameComplete: boolean, edgesOnly: boolean) => void,
   initialEdgesOnly = false,
+  background = defaultBackground,
 ) {
   const w = image.width / cols,
     h = image.height / rows,
@@ -54,7 +57,10 @@ export function game(
     height = image.height;
   const workspace = createWorkspace(width, height, cols, rows, 0.33 * u);
   const groups = saved ?? workspace.scatter();
+  initializeAnchors(groups, cols, rows);
   groups.forEach(workspace.clamp);
+  const neighbors = tiles.map((t) => t.neighbors);
+  let palette = boardPalette(background);
   let frameComplete = workspace.frameComplete(groups);
   let edgesOnly = initialEdgesOnly && !frameComplete;
   const visible = (g: Group) => !edgesOnly || workspace.hasEdge(g);
@@ -71,18 +77,22 @@ export function game(
     drag: Group | undefined,
     prev: PointerEvent | undefined,
     frame = 0;
+  let baseDirty = true;
+  let flashes: number[] = [];
+  let flashUntil = 0;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   function render(canvas: HTMLCanvasElement, list: Group[]) {
     const ctx = canvas.getContext("2d")!;
     ctx.resetTransform();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(scale, 0, 0, scale, ox, oy);
     if (canvas === base) {
-      ctx.fillStyle = "#eceeeb";
+      ctx.fillStyle = palette.surface;
       ctx.fillRect(workspace.left, workspace.top, width * 3, height * 3);
-      ctx.strokeStyle = "#bec5c0";
+      ctx.strokeStyle = palette.border;
       ctx.lineWidth = 1 / scale;
       ctx.strokeRect(workspace.left, workspace.top, width * 3, height * 3);
-      ctx.fillStyle = "#d5dad6";
+      ctx.fillStyle = palette.field;
       ctx.fillRect(0, 0, width, height);
       ctx.strokeRect(0, 0, width, height);
     }
@@ -91,7 +101,11 @@ export function game(
       ctx.resetTransform();
       return;
     }
-    for (const group of list)
+    const ordered =
+      canvas === base
+        ? [...list.filter((g) => g.locked), ...list.filter((g) => !g.locked)]
+        : list;
+    for (const group of ordered)
       if (visible(group))
         for (const id of group.ids) {
           const t = tiles[id],
@@ -108,12 +122,35 @@ export function game(
         }
     ctx.resetTransform();
   }
-  function paint() {
+  function paint(now: number) {
     frame = 0;
-    if (drag) render(top, [drag]);
-    else render(base, groups);
+    if (baseDirty) {
+      render(base, drag ? groups.filter((g) => g !== drag) : groups);
+      baseDirty = false;
+    }
+    render(top, drag ? [drag] : []);
+    if (now < flashUntil) {
+      const ctx = top.getContext("2d")!;
+      const alpha = 0.32 * Math.pow((flashUntil - now) / 420, 1.5);
+      ctx.setTransform(scale, 0, 0, scale, ox, oy);
+      ctx.fillStyle = "#fff6d5";
+      ctx.globalAlpha = alpha;
+      for (const id of flashes) {
+        const t = tiles[id],
+          g = owner[id];
+        if (!visible(g)) continue;
+        ctx.save();
+        ctx.translate(t.x + g.x, t.y + g.y);
+        ctx.fill(t.path);
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+      ctx.resetTransform();
+      request(false);
+    }
   }
-  function request() {
+  function request(redrawBase = true) {
+    baseDirty ||= redrawBase;
     if (!frame) frame = requestAnimationFrame(paint);
   }
   const ratio = Math.min(devicePixelRatio, 2);
@@ -171,6 +208,7 @@ export function game(
     if (e.button === 0)
       drag = groups.findLast(
         (g) =>
+          !g.locked &&
           visible(g) &&
           g.ids.some((id) => {
             const t = tiles[id],
@@ -186,10 +224,7 @@ export function game(
           }),
       );
     if (drag) {
-      render(
-        base,
-        groups.filter((g) => g !== drag),
-      );
+      baseDirty = true;
       request();
     }
   };
@@ -207,7 +242,7 @@ export function game(
       oy += dy;
       clampCamera();
     }
-    request();
+    request(!drag);
   };
   function finish() {
     prev = undefined;
@@ -215,33 +250,20 @@ export function game(
     const a = drag;
     drag = undefined;
     groups.splice(groups.indexOf(a), 1);
-    let snapped = Math.hypot(a.x, a.y) <= u * 0.24;
-    if (snapped) {
-      a.x = 0;
-      a.y = 0;
+    const joined = connect(
+      a,
+      groups,
+      owner,
+      neighbors,
+      cols,
+      rows,
+      u * 0.24,
+      visible,
+    );
+    if (joined.length && !reducedMotion) {
+      flashes = joined;
+      flashUntil = performance.now() + 420;
     }
-    // Only true neighbours can join. Grow the queue as groups merge.
-    for (const id of a.ids)
-      for (const n of tiles[id].neighbors) {
-        const b = owner[n];
-        if (
-          !b ||
-          b === a ||
-          !visible(b) ||
-          Math.hypot(a.x - b.x, a.y - b.y) > u * 0.24
-        )
-          continue;
-        if (!snapped) {
-          a.x = b.x;
-          a.y = b.y;
-          snapped = true;
-        }
-        groups.splice(groups.indexOf(b), 1);
-        for (const j of b.ids) {
-          owner[j] = a;
-          a.ids.push(j);
-        }
-      }
     workspace.clamp(a);
     groups.push(a);
     report();
@@ -262,6 +284,10 @@ export function game(
   observer.observe(top);
   report();
   return {
+    setBackground(color: string) {
+      palette = boardPalette(color);
+      request();
+    },
     setEdgesOnly(value: boolean) {
       if (prev) finish();
       edgesOnly = value && !frameComplete;

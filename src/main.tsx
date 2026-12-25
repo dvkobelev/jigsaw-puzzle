@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { get, setMany } from "idb-keyval";
 import { game, type Group, type Picture } from "./game";
 import { landscape } from "./scene";
 import "./style.css";
+import { gridsFor, nearestGrid } from "./grid";
+import { boardPalette, defaultBackground, validBackground } from "./colors";
 import { version } from "../package.json";
 
 type Config = { cols: number; rows: number; file?: File; seed?: number };
@@ -32,8 +34,9 @@ function Preview({ image }: { image: Picture }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current!;
-    c.width = 960;
-    c.height = Math.max(1, (960 * image.height) / image.width);
+    const scale = Math.min(1, 960 / Math.max(image.width, image.height));
+    c.width = Math.max(1, Math.round(image.width * scale));
+    c.height = Math.max(1, Math.round(image.height * scale));
     c.getContext("2d")!.drawImage(image, 0, 0, c.width, c.height);
   }, [image]);
   return <canvas ref={ref} />;
@@ -43,6 +46,14 @@ function App() {
     [setup, show] = useState(true),
     [picture, choose] = useState<{ image: Picture; file?: File }>(),
     [grid, select] = useState("6×4"),
+    [background, setBackground] = useState(() => {
+      try {
+        const saved = localStorage.getItem("background");
+        return validBackground(saved) ? saved : defaultBackground;
+      } catch {
+        return defaultBackground;
+      }
+    }),
     [error, warn] = useState(""),
     [progress, count] = useState(0),
     [edgesOnly, setEdgesOnly] = useState(false),
@@ -52,7 +63,33 @@ function App() {
     top = useRef<HTMLCanvasElement>(null),
     input = useRef<HTMLInputElement>(null),
     board = useRef<ReturnType<typeof game> | null>(null),
-    preview = useRef<HTMLDialogElement>(null);
+    preview = useRef<HTMLDialogElement>(null),
+    settings = useRef<HTMLDialogElement>(null);
+  const grids = useMemo(
+    () => (picture ? gridsFor(picture.image.width, picture.image.height) : []),
+    [picture],
+  );
+  const chosen =
+    grids.find((g) => g.value === grid) ??
+    (grids.length
+      ? nearestGrid(
+          grids,
+          grid
+            .split("×")
+            .map(Number)
+            .reduce((a, b) => a * b),
+        )
+      : undefined);
+  function changeBackground(color: string) {
+    if (!validBackground(color)) return;
+    setBackground(color);
+    try {
+      localStorage.setItem("background", color);
+    } catch {
+      warn("Не удалось сохранить настройки.");
+    }
+    board.current?.setBackground(color);
+  }
   const storageError = () => warn("Браузер не смог сохранить партию.");
   useEffect(() => {
     (async () => {
@@ -105,6 +142,7 @@ function App() {
         first = false;
       },
       session.edgesOnly,
+      background,
     );
     board.current = instance;
     return () => instance.destroy();
@@ -115,18 +153,17 @@ function App() {
     warn("");
     try {
       const image = await decode(file);
-      if (Math.max(image.width / image.height, image.height / image.width) > 10)
-        throw Error();
       choose({ file, image });
     } catch {
       warn(
-        "Не удалось открыть изображение. Выберите JPG, PNG или WebP с пропорциями до 10 к 1.",
+        "Не удалось открыть изображение. Выберите поддерживаемый браузером формат, например JPG, PNG или WebP.",
       );
     } finally {
       wait(false);
     }
   }
-  const [cols, rows] = grid.split("×").map(Number);
+  const cols = chosen?.cols ?? 1,
+    rows = chosen?.rows ?? 1;
   const total = session ? session.cols * session.rows : 0;
   return (
     <>
@@ -136,6 +173,14 @@ function App() {
           Пазлы
           <small className="version">v{version}</small>
         </strong>
+        <button
+          className="settings-button"
+          aria-label="Настройки"
+          title="Настройки"
+          onClick={() => settings.current?.showModal()}
+        >
+          ⚙
+        </button>
         {session && !setup && (
           <>
             <span title="Деталей в крупнейшей группе">
@@ -157,7 +202,7 @@ function App() {
         )}
       </header>
       {session && (
-        <main>
+        <main style={{ background: boardPalette(background).outside }}>
           <canvas ref={base} />
           <canvas ref={top} />
           <nav aria-label="Действия и масштаб">
@@ -240,28 +285,15 @@ function App() {
             </div>
             <label>
               Размер сетки
-              <select value={grid} onChange={(e) => select(e.target.value)}>
-                {[
-                  "2×2",
-                  "3×2",
-                  "4×3",
-                  "6×4",
-                  "8×6",
-                  "10×10",
-                  "16×12",
-                  "20×15",
-                  "25×20",
-                  "35×20",
-                  "32×25",
-                  "40×25",
-                ].map((s) => {
-                  const [a, b] = s.split("×").map(Number);
-                  return (
-                    <option key={s} value={s}>
-                      {a} × {b} · {a * b} шт.
-                    </option>
-                  );
-                })}
+              <select
+                value={chosen?.value ?? ""}
+                onChange={(e) => select(e.target.value)}
+              >
+                {grids.map((g) => (
+                  <option key={g.value} value={g.value}>
+                    {g.cols} × {g.rows} · {g.count} шт.
+                  </option>
+                ))}
               </select>
             </label>
             <button
@@ -269,6 +301,7 @@ function App() {
               className="primary start"
               onClick={() => {
                 if (picture) {
+                  select(chosen!.value);
                   play({
                     ...picture,
                     cols,
@@ -287,6 +320,66 @@ function App() {
           </article>
         </section>
       )}
+      <dialog
+        className="settings-dialog"
+        ref={settings}
+        aria-labelledby="settings-title"
+      >
+        <div className="heading">
+          <h1 id="settings-title">Настройки</h1>
+          <button
+            aria-label="Закрыть настройки"
+            onClick={() => settings.current?.close()}
+          >
+            ×
+          </button>
+        </div>
+        <label className="background-setting">
+          Цвет фона
+          <span className="color-control">
+            <span>{background.toUpperCase()}</span>
+            <input
+              aria-label="Цвет фона"
+              type="color"
+              value={background}
+              onChange={(e) => changeBackground(e.target.value)}
+            />
+          </span>
+        </label>
+        <div className="swatches" aria-label="Готовые цвета">
+          {[
+            "#eceeeb",
+            "#d4d7da",
+            "#8b959f",
+            "#3c444b",
+            "#273b35",
+            "#baa98d",
+          ].map((color) => (
+            <button
+              key={color}
+              type="button"
+              aria-label={color}
+              aria-pressed={background === color}
+              style={{ background: color }}
+              onClick={() => changeBackground(color)}
+            />
+          ))}
+        </div>
+        <div className="color-preview" style={{ background }}>
+          <div
+            style={{
+              background: boardPalette(background).field,
+              borderColor: boardPalette(background).border,
+            }}
+          />
+        </div>
+        <button
+          className="start"
+          onClick={() => changeBackground(defaultBackground)}
+        >
+          Сбросить цвет
+        </button>
+      </dialog>
       {error && (
         <aside role="alert" onClick={() => warn("")}>
           {error}

@@ -228,3 +228,77 @@ main {
     width: 24px;
   }
 }
+.settings-button {
+  font-size: 20px;
+  line-height: 20px;
+  padding: 8px 11px;
+}
+.settings-dialog {
+  width: min(420px, calc(100% - 32px));
+  padding: 24px;
+  color: inherit;
+}
+.settings-dialog .background-setting {
+  margin-bottom: 12px;
+}
+.color-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #56615c;
+  font: 13px system-ui;
+}
+.color-control input {
+  width: 44px;
+  height: 36px;
+  border: 1px solid #d8dddb;
+  background: white;
+  border-radius: 8px;
+  cursor: pointer;
+  padding: 3px;
+}
+.swatches {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.swatches button {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #0002;
+}
+.swatches button[aria-pressed="true"] {
+  outline: 2px solid #326657;
+  outline-offset: 3px;
+}
+.color-preview {
+  height: 118px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 16px;
+  border: 1px solid #0001;
+}
+.color-preview div {
+  width: 40%;
+  height: 64%;
+  border: 1px solid;
+}
+@media (max-width: 540px) {
+  header .settings-button {
+    padding: 7px;
+    font-size: 17px;
+  }
+  header button {
+    padding: 8px;
+  }
+  header strong img {
+    width: 22px;
+  }
+  header strong .version {
+    font-size: 9px;
+  }
+}

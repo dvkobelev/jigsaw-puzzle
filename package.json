@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "node tests/workspace.mjs"
+    "test": "node tests/workspace.mjs && node tests/assembly.mjs && node tests/grid.mjs"
   },
   "dependencies": {
     "headbreaker": "^3.0.0",
@@ -22,5 +22,5 @@
     "vite": "^7.3.8",
     "vite-plugin-pwa": "^2.0.0"
   },
-  "version": "0.3.0"
+  "version": "0.4.0"
 }

@@ -1,4 +1,4 @@
-export type Group = { x: number; y: number; ids: number[] };
+export type Group = { x: number; y: number; ids: number[]; locked?: boolean };
 
 export function createWorkspace(
   width: number,
@@ -19,7 +19,7 @@ export function createWorkspace(
     id < cols ||
     id >= cols * (rows - 1);
   const hasEdge = (group: Group) => group.ids.some(isEdge);
-  const edgeCount = cols * 2 + (rows - 2) * 2;
+  const edgeCount = cols * rows - Math.max(0, cols - 2) * Math.max(0, rows - 2);
   const frameComplete = (groups: Group[]) =>
     groups.some((group) => group.ids.filter(isEdge).length === edgeCount);
 
@@ -27,14 +27,16 @@ export function createWorkspace(
     const slots: { x: number; y: number }[] = [];
     // Four non-overlapping strips form the ring surrounding the assembly area.
     // Allocate cells large enough for each silhouette, including its padding.
+    const padX = cols > 1 ? pad : 0,
+      padY = rows > 1 ? pad : 0;
     for (const [x0, y0, areaW, areaH] of [
       [left, top, 3 * width, height],
       [left, height, 3 * width, height],
       [left, 0, width, height],
       [width, 0, width, height],
     ]) {
-      const nx = Math.floor(areaW / (w + 2 * pad)),
-        ny = Math.floor(areaH / (h + 2 * pad));
+      const nx = Math.floor(areaW / (w + 2 * padX) + 1e-8),
+        ny = Math.floor(areaH / (h + 2 * padY) + 1e-8);
       for (let y = 0; y < ny; y++)
         for (let x = 0; x < nx; x++) {
           const cellW = areaW / nx,
@@ -43,13 +45,13 @@ export function createWorkspace(
             x:
               x0 +
               x * cellW +
-              pad +
-              Math.random() * Math.max(0, cellW - w - 2 * pad),
+              padX +
+              Math.random() * Math.max(0, cellW - w - 2 * padX),
             y:
               y0 +
               y * cellH +
-              pad +
-              Math.random() * Math.max(0, cellH - h - 2 * pad),
+              padY +
+              Math.random() * Math.max(0, cellH - h - 2 * padY),
           });
         }
     }
@@ -78,12 +80,12 @@ export function createWorkspace(
     }
     const margin = Math.min(pad, Math.min(w, h) * 0.33);
     group.x = Math.max(
-      left - minX + margin,
-      Math.min(right - maxX - margin, group.x),
+      left - minX + (cols > 1 ? margin : 0),
+      Math.min(right - maxX - (cols > 1 ? margin : 0), group.x),
     );
     group.y = Math.max(
-      top - minY + margin,
-      Math.min(bottom - maxY - margin, group.y),
+      top - minY + (rows > 1 ? margin : 0),
+      Math.min(bottom - maxY - (rows > 1 ? margin : 0), group.y),
     );
   }
   return {
