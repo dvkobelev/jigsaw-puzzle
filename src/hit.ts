@@ -1,6 +1,12 @@
 import type { Group } from "./workspace";
 
 export const defaultTouchTolerance = 8;
+export const defaultMouseTolerance = 3;
+export function validMouseTolerance(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(0, Math.min(24, Math.round(value)))
+    : defaultMouseTolerance;
+}
 export function validTouchTolerance(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value)
     ? Math.max(0, Math.min(24, Math.round(value)))

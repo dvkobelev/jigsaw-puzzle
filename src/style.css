@@ -80,10 +80,6 @@ canvas:focus-visible {
   border-bottom: 1px solid #0003;
   user-select: none;
 }
-.game-menu {
-  position: relative;
-  flex: 0 0 auto;
-}
 .game-icon {
   width: 22px;
   height: 22px;
@@ -95,18 +91,15 @@ canvas:focus-visible {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-width: 44px;
-  height: 44px;
-  padding: 0 12px;
-  color: var(--game-ink);
-  background: #ffffff09;
-  border: 1px solid #ffffff20;
-  border-radius: 12px;
-}
-.menu-trigger {
-  width: 44px;
+  width: 46px;
+  height: 46px;
   padding: 0;
+  color: var(--game-ink);
+  background: #17232680;
+  border: 1px solid #ffffff36;
+  border-radius: 50%;
 }
+
 .toolbar-button[aria-expanded="true"],
 .toolbar-button[aria-pressed="true"] {
   background: var(--game-accent);
@@ -150,54 +143,38 @@ canvas:focus-visible {
   order: 2;
   flex-shrink: 0;
 }
-.action-label {
-  font-size: 13px;
-  font-weight: 600;
-}
-.game-progress {
-  order: 3;
-  margin-left: auto;
-  min-width: 74px;
-  text-align: center;
-  flex-shrink: 0;
-}
-.progress {
-  display: block;
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 .progress-track {
-  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
   height: 3px;
-  width: 100%;
-  max-width: 88px;
-  margin: 5px auto 0;
-  border-radius: 4px;
-  background: #ffffff26;
+  background: #ffffff18;
   overflow: hidden;
 }
 .progress-track > span {
   display: block;
-  min-width: 2px;
   height: 100%;
-  border-radius: inherit;
   background: var(--game-accent);
+  transition: width 180ms ease-out;
 }
-.menu-backdrop {
+@media (prefers-reduced-motion: reduce) {
+  .progress-track > span {
+    transition: none;
+  }
+}
+body:has(.game-menu-panel)::before {
+  content: "";
   position: fixed;
-  inset: var(--header-total) 0 0;
-  z-index: 11;
-  background: #0002;
+  inset: 0;
+  z-index: 20;
+  background: #0004;
+  pointer-events: none;
 }
 .game-menu-panel {
-  position: absolute;
-  z-index: 12;
-  top: calc(100% + 17px);
-  left: 0;
+  z-index: 21;
   width: min(250px, calc(100vw - 24px));
-  max-height: calc(100dvh - var(--header-total) - 12px);
+  max-height: var(--radix-dropdown-menu-content-available-height);
   overflow: auto;
   padding: 6px;
   border: 1px solid #d8dddb;
@@ -205,6 +182,18 @@ canvas:focus-visible {
   background: #fafbf9;
   color: #242c29;
   box-shadow: 0 12px 32px #0003;
+}
+.menu-status {
+  padding: 8px 10px 10px;
+  font-size: 12px;
+  color: #687670;
+  font-variant-numeric: tabular-nums;
+}
+.menu-status strong {
+  display: block;
+  margin-top: 3px;
+  color: #242c29;
+  font-size: 14px;
 }
 .menu-app {
   display: flex;
@@ -220,7 +209,7 @@ canvas:focus-visible {
   font-size: 11px;
   color: #687670;
 }
-.game-menu-panel button {
+.game-menu-panel [role="menuitem"] {
   display: flex;
   align-items: center;
   text-align: left;
@@ -231,6 +220,18 @@ canvas:focus-visible {
   border: 0;
   border-radius: 8px;
   background: transparent;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  outline: none;
+  user-select: none;
+}
+.game-menu-panel [data-highlighted] {
+  background: #e6ece8;
+}
+.game-menu-panel [data-disabled] {
+  opacity: 0.48;
+  cursor: default;
 }
 .game-menu-panel .game-icon {
   color: #4a6b60;
@@ -336,7 +337,7 @@ section {
     max(18px, var(--safe-bottom)) max(18px, env(safe-area-inset-left, 0px));
 }
 article,
-dialog {
+.dialog {
   background: white;
   border-radius: 20px;
   border: 1px solid #0001;
@@ -400,31 +401,41 @@ footer {
   font-size: 13px;
   margin-top: 12px;
 }
-dialog canvas {
+.dialog canvas {
   display: block;
   max-width: min(90vw, calc(100vw - 52px));
-  max-height: 78dvh;
+  max-height: min(78dvh, calc(100dvh - 106px));
   width: auto;
   height: auto;
 }
-dialog::backdrop {
+.dialog-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
   background: #0008;
+}
+.dialog {
+  position: fixed;
+  z-index: 31;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  outline: none;
+}
+.dialog .heading {
+  margin-bottom: 12px;
+}
+.dialog .heading button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-size: 24px;
 }
 .image-dialog {
   position: fixed;
   max-width: calc(100% - 24px);
   max-height: calc(100% - 24px);
   padding: 12px;
-}
-.close-preview {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0;
-  font-size: 24px;
-  background: #fff;
 }
 .settings-dialog,
 .restart-dialog {
@@ -549,8 +560,7 @@ aside {
   .game-identity {
     gap: 0;
   }
-  .brand-name,
-  .action-label {
+  .brand-name {
     display: none;
   }
   .version {
@@ -561,20 +571,7 @@ aside {
   }
   .toolbar-button {
     width: 44px;
-    padding: 0;
-  }
-  .game-progress {
-    min-width: 46px;
-  }
-  .progress {
-    font-size: 12px;
-  }
-  .progress-track {
-    max-width: 60px;
-    margin-top: 4px;
-  }
-  .game-menu-panel {
-    top: calc(100% + 12px);
+    height: 44px;
   }
   main.with-pocket {
     --pocket-space: 86px;
@@ -637,7 +634,7 @@ aside {
   .preview canvas {
     height: 135px;
   }
-  .image-dialog canvas {
-    max-height: 76dvh;
+  .image-.dialog canvas {
+    max-height: calc(100dvh - 100px);
   }
 }

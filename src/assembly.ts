@@ -1,5 +1,33 @@
 import type { Group } from "./workspace";
 
+export const defaultSnapTolerance = 30;
+export function validSnapTolerance(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(0, Math.min(50, Math.round(value)))
+    : defaultSnapTolerance;
+}
+
+// Multi-source BFS: expand only across joined pieces, at most two edges.
+export function connectionWave(
+  contacts: number[],
+  group: Group,
+  neighbors: number[][],
+): { id: number; depth: number }[] {
+  const members = new Set(group.ids);
+  const visited = new Set<number>();
+  const wave: { id: number; depth: number }[] = [];
+  function add(id: number, depth: number) {
+    if (!members.has(id) || visited.has(id)) return;
+    visited.add(id);
+    wave.push({ id, depth });
+  }
+  contacts.forEach((id) => add(id, 0));
+  for (const { id, depth } of wave)
+    if (depth < 2)
+      for (const neighbor of neighbors[id]) add(neighbor, depth + 1);
+  return wave;
+}
+
 export function isCorner(id: number, cols: number, rows: number) {
   const x = id % cols,
     y = Math.floor(id / cols);

@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
-import { connect, initializeAnchors } from "../src/assembly.ts";
+import {
+  connect,
+  initializeAnchors,
+  connectionWave,
+  validSnapTolerance,
+} from "../src/assembly.ts";
 const cols = 4,
   rows = 3,
   n = cols * rows;
@@ -53,3 +58,29 @@ assert(old[0].locked);
 assert(!old[1].locked);
 assert(!old[2].locked);
 console.log("Anchors and dependent connections passed");
+
+const whole = { ids: [0, 1, 2, 3, 4, 5, 6, 8] };
+const wave = connectionWave([0, 1, 1], whole, neighbors);
+assert.deepEqual(
+  new Map(wave.map(({ id, depth }) => [id, depth])),
+  new Map([
+    [0, 0],
+    [1, 0],
+    [4, 1],
+    [2, 1],
+    [5, 1],
+    [8, 2],
+    [3, 2],
+    [6, 2],
+  ]),
+);
+assert.deepEqual(connectionWave([0], { ids: [0, 2] }, neighbors), [
+  { id: 0, depth: 0 },
+]);
+assert.equal(validSnapTolerance(undefined), 30);
+assert.equal(validSnapTolerance(0), 0);
+assert.equal(validSnapTolerance(100), 50);
+assert.equal(validSnapTolerance(-10), 0);
+console.log(
+  "Connection wave: nearest contact, two steps, no expansion across gaps; snap range passed",
+);

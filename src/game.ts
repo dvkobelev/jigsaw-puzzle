@@ -1,6 +1,11 @@
 import { cut, bevel, geometryPadding, type GeometryVersion } from "./cut";
-import { connect, initializeAnchors } from "./assembly";
-import { pickGroup, validTouchTolerance } from "./hit";
+import {
+  connect,
+  initializeAnchors,
+  connectionWave,
+  validSnapTolerance,
+} from "./assembly";
+import { pickGroup, validTouchTolerance, validMouseTolerance } from "./hit";
 import { boardPalette, defaultBackground } from "./colors";
 import { createWorkspace, type Group } from "./workspace";
 import {
@@ -34,6 +39,8 @@ export function game(
     pocketArea?: HTMLElement;
     pocketEnabled?: boolean;
     touchTolerance?: number;
+    mouseTolerance?: number;
+    snapTolerance?: number;
   } = {},
 ) {
   const w = image.width / cols,
@@ -101,6 +108,8 @@ export function game(
   const pocket = options.pocket;
   let pocketEnabled = !!pocket && !!options.pocketEnabled;
   let touchTolerance = validTouchTolerance(options.touchTolerance);
+  let mouseTolerance = validMouseTolerance(options.mouseTolerance);
+  let snapTolerance = validSnapTolerance(options.snapTolerance);
   initializeAnchors(groups, cols, rows);
   const canPocket = (g: Group) => !g.locked && g.ids.length === 1;
   for (const g of groups) {
@@ -152,8 +161,9 @@ export function game(
     ratio = Math.min(devicePixelRatio || 1, 2),
     frame = 0;
   let baseDirty = true;
-  let flashes: number[] = [];
-  let flashUntil = 0;
+  const flashes = new Map<number, { start: number; intensity: number }>();
+  const flashDuration = 420,
+    waveDelay = 65;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   function render(canvas: HTMLCanvasElement, list: Group[]) {
     const ctx = canvas.getContext("2d")!;
@@ -208,16 +218,22 @@ export function game(
     }
     render(top, drag ? [drag] : []);
     if (pocketDirty) paintPocket();
-    if (now < flashUntil) {
+    if (flashes.size) {
       const ctx = top.getContext("2d")!;
-      const alpha = 0.32 * Math.pow((flashUntil - now) / 420, 1.5);
       ctx.setTransform(scale, 0, 0, scale, ox, oy);
       ctx.fillStyle = "#fff6d5";
-      ctx.globalAlpha = alpha;
-      for (const id of flashes) {
+      for (const [id, flash] of flashes) {
+        const elapsed = now - flash.start;
+        if (elapsed >= flashDuration) {
+          flashes.delete(id);
+          continue;
+        }
+        if (elapsed < 0) continue;
         const t = tiles[id],
           g = owner[id];
         if (!onBoard(g)) continue;
+        ctx.globalAlpha =
+          0.32 * flash.intensity * Math.pow(1 - elapsed / flashDuration, 1.5);
         ctx.save();
         ctx.translate(t.x + g.x, t.y + g.y);
         ctx.fill(t.path);
@@ -225,7 +241,7 @@ export function game(
       }
       ctx.globalAlpha = 1;
       ctx.resetTransform();
-      request(false);
+      if (flashes.size) request(false);
     }
   }
   function request(redrawBase = true) {
@@ -418,7 +434,9 @@ export function game(
         w,
         h,
         pad,
-        e.pointerType === "touch" ? (touchTolerance * ratio) / scale : 0,
+        ((e.pointerType === "touch" ? touchTolerance : mouseTolerance) *
+          ratio) /
+          scale,
       );
     if (drag) {
       dragStart = { x: drag.x, y: drag.y };
@@ -483,12 +501,22 @@ export function game(
       neighbors,
       cols,
       rows,
-      u * 0.24,
+      (u * snapTolerance) / 100,
       onBoard,
     );
     if (joined.length && !reducedMotion) {
-      flashes = joined;
-      flashUntil = performance.now() + 420;
+      const now = performance.now();
+      for (const { id, depth } of connectionWave(joined, a, neighbors)) {
+        const next = { start: now + depth * waveDelay, intensity: 2 ** -depth };
+        const old = flashes.get(id);
+        // Keep a stronger still-active flash rather than cutting it short.
+        if (
+          !old ||
+          old.start + flashDuration <= now ||
+          next.intensity >= old.intensity
+        )
+          flashes.set(id, next);
+      }
     }
     workspace.clamp(a);
     groups.push(a);
@@ -678,6 +706,12 @@ export function game(
   return {
     setTouchTolerance(value: number) {
       touchTolerance = validTouchTolerance(value);
+    },
+    setMouseTolerance(value: number) {
+      mouseTolerance = validMouseTolerance(value);
+    },
+    setSnapTolerance(value: number) {
+      snapTolerance = validSnapTolerance(value);
     },
     setPocketEnabled(value: boolean) {
       cancelDrag();

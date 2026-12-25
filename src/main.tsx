@@ -7,7 +7,15 @@ import "./style.css";
 import { gridsFor, nearestGrid } from "./grid";
 import { boardPalette, defaultBackground, validBackground } from "./colors";
 import type { GeometryVersion } from "./cut";
-import { defaultTouchTolerance, validTouchTolerance } from "./hit";
+import {
+  defaultTouchTolerance,
+  validTouchTolerance,
+  defaultMouseTolerance,
+  validMouseTolerance,
+} from "./hit";
+import { defaultSnapTolerance, validSnapTolerance } from "./assembly";
+import * as Menu from "@radix-ui/react-dropdown-menu";
+import { Modal } from "./modal";
 import { version } from "../package.json";
 import { GameIcon } from "./icons";
 
@@ -50,6 +58,52 @@ function Preview({ image }: { image: Picture }) {
   }, [image]);
   return <canvas ref={ref} />;
 }
+function readNumberSetting(key: string, validate: (value: unknown) => number) {
+  try {
+    const saved = localStorage.getItem(key);
+    return validate(saved === null ? undefined : Number(saved));
+  } catch {
+    return validate(undefined);
+  }
+}
+function RangeSetting({
+  id,
+  label,
+  value,
+  max,
+  unit,
+  onChange,
+  hint,
+}: {
+  id: string;
+  label: string;
+  value: number;
+  max: number;
+  unit: string;
+  onChange: (value: number) => void;
+  hint?: string;
+}) {
+  const display = value || unit === "%" ? value + unit : "Выкл.";
+  return (
+    <div className="touch-setting">
+      <label htmlFor={id}>
+        {label}
+        <output htmlFor={id}>{display}</output>
+      </label>
+      <input
+        id={id}
+        type="range"
+        min="0"
+        max={max}
+        step="1"
+        value={value}
+        aria-valuetext={display}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+      {hint && <small>{hint}</small>}
+    </div>
+  );
+}
 function App() {
   const [session, play] = useState<Session>(),
     [setup, show] = useState(true),
@@ -63,16 +117,15 @@ function App() {
         return defaultBackground;
       }
     }),
-    [touchTolerance, setTouchTolerance] = useState(() => {
-      try {
-        const saved = localStorage.getItem("touchTolerance");
-        return saved === null
-          ? defaultTouchTolerance
-          : validTouchTolerance(Number(saved));
-      } catch {
-        return defaultTouchTolerance;
-      }
-    }),
+    [touchTolerance, setTouchTolerance] = useState(() =>
+      readNumberSetting("touchTolerance", validTouchTolerance),
+    ),
+    [mouseTolerance, setMouseTolerance] = useState(() =>
+      readNumberSetting("mouseTolerance", validMouseTolerance),
+    ),
+    [snapTolerance, setSnapTolerance] = useState(() =>
+      readNumberSetting("snapTolerance", validSnapTolerance),
+    ),
     [pocketEnabled, setPocketEnabled] = useState(() => {
       try {
         return localStorage.getItem("pocketEnabled") === "true";
@@ -80,7 +133,9 @@ function App() {
         return false;
       }
     }),
-    [menuOpen, setMenuOpen] = useState(false),
+    [modal, setModal] = useState<"settings" | "restart" | "preview" | null>(
+      null,
+    ),
     [pocketCount, setPocketCount] = useState(0),
     [freeCount, setFreeCount] = useState(0),
     [error, warn] = useState(""),
@@ -94,29 +149,13 @@ function App() {
     pocketArea = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null),
     board = useRef<ReturnType<typeof game> | null>(null),
-    preview = useRef<HTMLDialogElement>(null),
-    settings = useRef<HTMLDialogElement>(null),
-    restart = useRef<HTMLDialogElement>(null),
-    menu = useRef<HTMLDivElement>(null),
-    menuTrigger = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!menuOpen) return;
-    function closeOutside(event: PointerEvent) {
-      if (!menu.current?.contains(event.target as Node)) setMenuOpen(false);
-    }
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setMenuOpen(false);
-        menuTrigger.current?.focus();
-      }
-    }
-    document.addEventListener("pointerdown", closeOutside);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeOutside);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [menuOpen]);
+    previewTrigger = useRef<HTMLButtonElement>(null),
+    menuTrigger = useRef<HTMLButtonElement>(null),
+    openingModal = useRef(false);
+  function openMenuModal(value: "settings" | "restart") {
+    openingModal.current = true;
+    setModal(value);
+  }
   const grids = useMemo(
     () => (picture ? gridsFor(picture.image.width, picture.image.height) : []),
     [picture],
@@ -153,6 +192,16 @@ function App() {
     setTouchTolerance(value);
     storeSetting("touchTolerance", String(value));
     board.current?.setTouchTolerance(value);
+  }
+  function changeMouseTolerance(value: number) {
+    setMouseTolerance(value);
+    storeSetting("mouseTolerance", String(value));
+    board.current?.setMouseTolerance(value);
+  }
+  function changeSnapTolerance(value: number) {
+    setSnapTolerance(value);
+    storeSetting("snapTolerance", String(value));
+    board.current?.setSnapTolerance(value);
   }
   function changePocket(value: boolean) {
     setPocketEnabled(value);
@@ -223,6 +272,8 @@ function App() {
         pocketArea: pocketArea.current!,
         pocketEnabled,
         touchTolerance,
+        mouseTolerance,
+        snapTolerance,
       },
     );
     board.current = instance;
@@ -232,13 +283,12 @@ function App() {
     };
   }, [session]);
   function newGame() {
-    setMenuOpen(false);
     warn("");
     show(true);
   }
   function restartGame() {
     if (!session) return;
-    restart.current?.close();
+    setModal(null);
     warn("");
     choose({ image: session.image, file: session.file });
     select(session.cols + "×" + session.rows);
@@ -275,92 +325,93 @@ function App() {
   return (
     <>
       <header className="game-header">
-        <div className="game-menu" ref={menu}>
-          <button
-            ref={menuTrigger}
-            type="button"
-            className="toolbar-button menu-trigger"
-            aria-label="Меню игры"
-            aria-expanded={menuOpen}
-            aria-controls="game-menu-panel"
-            onClick={() => setMenuOpen(!menuOpen)}
-            title="Меню игры"
-          >
-            <GameIcon name="menu" />
-          </button>
-          {menuOpen && (
-            <>
-              <div
-                className="menu-backdrop"
-                aria-hidden="true"
-                onClick={() => setMenuOpen(false)}
-              />
-              <div
-                id="game-menu-panel"
-                className="game-menu-panel"
-                role="group"
-                aria-label="Действия с игрой"
-              >
-                <div className="menu-app">
-                  <img src="./icon.svg" width="28" alt="" />
-                  <span>
-                    Пазлы <small>v{version}</small>
-                  </span>
-                </div>
-                <button type="button" disabled={setup} onClick={newGame}>
-                  <GameIcon name="new" /> Новая игра
-                </button>
-                {session && (
-                  <button
-                    type="button"
+        <Menu.Root>
+          <Menu.Trigger asChild>
+            <button
+              ref={menuTrigger}
+              type="button"
+              className="toolbar-button menu-trigger"
+              aria-label="Меню игры"
+              title="Меню игры"
+            >
+              <GameIcon name="menu" />
+            </button>
+          </Menu.Trigger>
+          <Menu.Portal>
+            <Menu.Content
+              className="game-menu-panel"
+              align="start"
+              sideOffset={10}
+              collisionPadding={8}
+              onCloseAutoFocus={(event) => {
+                if (openingModal.current) {
+                  event.preventDefault();
+                  openingModal.current = false;
+                }
+              }}
+            >
+              <Menu.Label className="menu-app">
+                <img src="./icon.svg" width="28" alt="" />
+                <span>
+                  Пазлы <small>v{version}</small>
+                </span>
+              </Menu.Label>
+              <Menu.Item disabled={setup} onSelect={newGame}>
+                <GameIcon name="new" /> Новая игра
+              </Menu.Item>
+              {session && (
+                <>
+                  <Menu.Item
                     disabled={setup}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      restart.current?.showModal();
-                    }}
+                    onSelect={() => openMenuModal("restart")}
                   >
                     <GameIcon name="restart" /> Начать заново
-                  </button>
-                )}
-                {session && (
-                  <button
-                    type="button"
+                  </Menu.Item>
+                  <Menu.Item
                     disabled={setup}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      board.current?.fit();
-                    }}
+                    onSelect={() => board.current?.fit()}
                   >
                     <GameIcon name="fit" /> Вместить поле
-                  </button>
-                )}
-                <div className="menu-divider" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    settings.current?.showModal();
-                  }}
-                >
-                  <GameIcon name="settings" /> Настройки
-                </button>
-              </div>
-            </>
-          )}
-        </div>
+                  </Menu.Item>
+                </>
+              )}
+              <Menu.Separator className="menu-divider" />
+              <Menu.Item onSelect={() => openMenuModal("settings")}>
+                <GameIcon name="settings" /> Настройки
+              </Menu.Item>
+              {session && (
+                <>
+                  <Menu.Separator className="menu-divider" />
+                  <Menu.Label className="menu-status">
+                    {progress === total ? "Пазл собран!" : "Крупнейшая группа"}
+                    <strong>
+                      {progress} из {total} ·{" "}
+                      {new Intl.NumberFormat("ru-RU", {
+                        maximumFractionDigits: 1,
+                      }).format((progress / total) * 100)}
+                      %
+                    </strong>
+                  </Menu.Label>
+                </>
+              )}
+            </Menu.Content>
+          </Menu.Portal>
+        </Menu.Root>
         <div className="game-identity">
           <span className="brand-name">Пазлы</span>
           <small className="version">v{version}</small>
         </div>
         {session && !setup && (
           <>
-            <div className="game-progress" title="Деталей в крупнейшей группе">
-              <span className="progress">
-                {progress === total ? "Готово!" : progress + " / " + total}
-              </span>
-              <span className="progress-track" aria-hidden="true">
-                <span style={{ width: (progress / total) * 100 + "%" }} />
-              </span>
+            <div
+              className="progress-track"
+              role="progressbar"
+              aria-label="Деталей в крупнейшей группе"
+              aria-valuenow={progress}
+              aria-valuemin={0}
+              aria-valuemax={total}
+            >
+              <span style={{ width: (progress / total) * 100 + "%" }} />
             </div>
             <div
               className="game-actions"
@@ -381,7 +432,6 @@ function App() {
                 onClick={() => board.current?.setEdgesOnly(!edgesOnly)}
               >
                 <GameIcon name="edges" />
-                <span className="action-label">Края</span>
               </button>
               {pocketEnabled && (
                 <button
@@ -393,7 +443,6 @@ function App() {
                   onClick={() => board.current?.collectPocket()}
                 >
                   <GameIcon name="pocket" />
-                  <span className="action-label">В карман</span>
                 </button>
               )}
               <button
@@ -401,10 +450,10 @@ function App() {
                 className="toolbar-button"
                 aria-label="Образец"
                 title="Образец изображения"
-                onClick={() => preview.current?.showModal()}
+                ref={previewTrigger}
+                onClick={() => setModal("preview")}
               >
                 <GameIcon name="preview" />
-                <span className="action-label">Образец</span>
               </button>
             </div>
           </>
@@ -440,21 +489,6 @@ function App() {
               )}
             </div>
           </div>
-          <dialog
-            className="image-dialog"
-            ref={preview}
-            aria-label="Образец изображения"
-            onClick={() => preview.current?.close()}
-          >
-            <button
-              type="button"
-              className="close-preview"
-              aria-label="Закрыть образец"
-            >
-              ×
-            </button>
-            <Preview image={session.image} />
-          </dialog>
         </main>
       )}
       {setup && (
@@ -536,47 +570,41 @@ function App() {
           </article>
         </section>
       )}
-      <dialog
+      {session && (
+        <Modal
+          open={modal === "preview"}
+          onOpenChange={(open) => !open && setModal(null)}
+          title="Образец"
+          className="image-dialog"
+          returnFocus={previewTrigger}
+        >
+          <Preview image={session.image} />
+        </Modal>
+      )}
+      <Modal
+        open={modal === "restart"}
+        onOpenChange={(open) => !open && setModal(null)}
+        title="Начать заново?"
         className="restart-dialog"
-        ref={restart}
-        aria-labelledby="restart-title"
-        onClose={() => menuTrigger.current?.focus()}
+        returnFocus={menuTrigger}
+        description="Текущая сборка будет сброшена. Изображение и форма деталей останутся прежними."
       >
-        <div className="heading">
-          <h1 id="restart-title">Начать заново?</h1>
-        </div>
-        <p>
-          Текущая сборка будет сброшена. Изображение и форма деталей останутся
-          прежними.
-        </p>
         <div className="dialog-actions">
-          <button
-            type="button"
-            onClick={() => restart.current?.close()}
-            autoFocus
-          >
+          <button type="button" onClick={() => setModal(null)}>
             Отмена
           </button>
           <button type="button" className="primary" onClick={restartGame}>
             Начать заново
           </button>
         </div>
-      </dialog>
-      <dialog
+      </Modal>
+      <Modal
+        open={modal === "settings"}
+        onOpenChange={(open) => !open && setModal(null)}
+        title="Настройки"
         className="settings-dialog"
-        ref={settings}
-        aria-labelledby="settings-title"
-        onClose={() => menuTrigger.current?.focus()}
+        returnFocus={menuTrigger}
       >
-        <div className="heading">
-          <h1 id="settings-title">Настройки</h1>
-          <button
-            aria-label="Закрыть настройки"
-            onClick={() => settings.current?.close()}
-          >
-            ×
-          </button>
-        </div>
         <label className="background-setting">
           Цвет фона
           <span className="color-control">
@@ -622,27 +650,33 @@ function App() {
         >
           Сбросить цвет
         </button>
-        <div className="touch-setting">
-          <label htmlFor="touch-tolerance">
-            Допуск касания
-            <output htmlFor="touch-tolerance">
-              {touchTolerance ? touchTolerance + " px" : "Выкл."}
-            </output>
-          </label>
-          <input
-            id="touch-tolerance"
-            type="range"
-            min="0"
-            max="24"
-            step="1"
-            value={touchTolerance}
-            aria-valuetext={
-              touchTolerance ? touchTolerance + " пикселей" : "Выключен"
-            }
-            onChange={(e) => changeTouchTolerance(Number(e.target.value))}
-          />
-          <small>Только для сенсорного управления</small>
-        </div>
+        <RangeSetting
+          id="touch-tolerance"
+          label="Допуск касания"
+          value={touchTolerance}
+          max={24}
+          unit=" px"
+          onChange={changeTouchTolerance}
+          hint={`По умолчанию: ${defaultTouchTolerance} px`}
+        />
+        <RangeSetting
+          id="mouse-tolerance"
+          label="Допуск мыши"
+          value={mouseTolerance}
+          max={24}
+          unit=" px"
+          onChange={changeMouseTolerance}
+          hint={`По умолчанию: ${defaultMouseTolerance} px`}
+        />
+        <RangeSetting
+          id="snap-tolerance"
+          label="Дальность сцепления"
+          value={snapTolerance}
+          max={50}
+          unit="%"
+          onChange={changeSnapTolerance}
+          hint={`От меньшей стороны детали. По умолчанию: ${defaultSnapTolerance}% (ранее 24%).`}
+        />
         <label className="pocket-setting">
           Карман для деталей
           <input
@@ -651,7 +685,7 @@ function App() {
             onChange={(e) => changePocket(e.target.checked)}
           />
         </label>
-      </dialog>
+      </Modal>
       {error && (
         <aside role="alert" onClick={() => warn("")}>
           {error}

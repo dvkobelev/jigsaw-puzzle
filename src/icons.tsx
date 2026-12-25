@@ -47,7 +47,7 @@ const paths: Record<IconName, ReactNode> = {
   ),
   pocket: (
     <>
-      <path d="M4 13v6a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-6M12 3v11m-4-4 4 4 4-4" />
+      <path d="M14 3l-5 9m2-1 6 3-3 6H5l2-7 4-2Zm-1 3-2 6m5-5-2 5m5-6 2 1" />
     </>
   ),
   preview: (

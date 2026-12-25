@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { pickGroup, validTouchTolerance } from "../src/hit.ts";
+import {
+  pickGroup,
+  validTouchTolerance,
+  validMouseTolerance,
+} from "../src/hit.ts";
 const groups = [
   { x: 0, y: 0, ids: [0] },
   { x: 30, y: 0, ids: [1] },
@@ -48,3 +52,11 @@ assert.equal(validTouchTolerance(undefined), 8);
 console.log(
   "Touch hit exact priority, nearest contour, filtering and zero tolerance passed",
 );
+
+assert.equal(validMouseTolerance(undefined), 3);
+assert.equal(validMouseTolerance(0), 0);
+assert.equal(validMouseTolerance(-1), 0);
+assert.equal(validMouseTolerance(99), 24);
+groups[0].locked = false;
+assert.equal(pick(22, 10, validMouseTolerance(undefined)), groups[0]);
+assert.equal(pick(22, 10, validMouseTolerance(0)), undefined);
