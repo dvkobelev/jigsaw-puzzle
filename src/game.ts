@@ -15,7 +15,7 @@ export function game(
   update: (groups: Group[], frameComplete: boolean, edgesOnly: boolean) => void,
   initialEdgesOnly = false,
   background = defaultBackground,
-  geometry: GeometryVersion = 2,
+  geometry: GeometryVersion = 3,
 ) {
   const w = image.width / cols,
     h = image.height / rows,

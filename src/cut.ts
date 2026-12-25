@@ -2,7 +2,7 @@ import Manufacturer from "headbreaker/src/manufacturer";
 import { flipflop } from "headbreaker/src/sequence";
 
 type Point = [number, number];
-export type GeometryVersion = 1 | 2;
+export type GeometryVersion = 1 | 2 | 3;
 export const geometryPadding = (version: GeometryVersion) =>
   version === 1 ? 0.33 : 0.38;
 
@@ -14,7 +14,7 @@ export function cut(
   w: number,
   h: number,
   seed: number,
-  geometry: GeometryVersion = 2,
+  geometry: GeometryVersion = 3,
 ) {
   const u = Math.min(w, h);
   function random() {
@@ -42,22 +42,41 @@ export function cut(
       dy = b[1] - a[1],
       length = Math.hypot(dx, dy);
     const sign = (edge.isTab() ? 1 : -1) * (random() < 0.5 ? 1 : -1);
-    if (geometry === 2) {
+    if (geometry >= 2) {
       // A smoothly bowed shoulder leads into a broad neck and a rounded head.
       // All shape dimensions are based on the shorter side, so elongated pieces
       // retain usable joints. Adjacent pieces use the exact same reversed curve.
       const center = 0.5 + vary(0.04);
-      const neck = 0.104 + vary(0.012);
-      const head = 0.174 + vary(0.017);
+      // Three non-overlapping width ranges; the neck follows the head width.
+      // Version 2 uses the old random sequence, preserving saved cuts exactly.
+      const family = geometry === 3 ? Math.floor(random() * 3) : -1;
+      const neck =
+        family < 0
+          ? 0.104 + vary(0.012)
+          : [0.066, 0.093, 0.116][family] + vary(0.007);
+      const head =
+        family < 0
+          ? 0.174 + vary(0.017)
+          : [0.113, 0.155, 0.193][family] + vary(0.009);
       const shoulder = -0.075 + vary(0.022);
       const depth = 0.292 + vary(0.022);
-      const lean = vary(0.025);
+      const lean = geometry === 2 ? vary(0.025) : 0.035 + random() * 0.016;
       const leftBow = shoulder + vary(0.024),
         rightBow = shoulder + vary(0.024);
       const leftEndSlope = vary(0.036),
         rightEndSlope = vary(0.036);
       const halfHeight = depth * 0.59;
+      const leftHeight =
+        geometry === 2 ? halfHeight : depth * (0.51 + vary(0.035));
+      const rightHeight =
+        geometry === 2 ? halfHeight : depth * (0.65 + vary(0.035));
+      const asymmetry = geometry === 2 ? 0 : 0.008 + random() * 0.009;
+      const leftHead = head + asymmetry,
+        rightHead = head - asymmetry;
+      const mirrored = geometry === 3 && random() < 0.5;
+      const neckHandle = geometry === 2 ? 0.065 : neck * 0.62;
       const pt = (t: number, d: number): Point => {
+        if (mirrored) t = 1 - t;
         const k = (sign * d * u) / length;
         return [a[0] + t * dx - dy * k, a[1] + t * dy + dx * k];
       };
@@ -65,27 +84,34 @@ export function cut(
         pt(center + (x * u) / length, shoulder + y);
       // Tangents agree at every join. The two outer segments form continuously
       // curved shoulders, with no rectangular step at the base of the tab.
-      return [
-        a,
+      const points: Point[] = [
+        mirrored ? b : a,
         pt(0.13, leftEndSlope),
         pt(center - ((neck + 0.14) * u) / length, leftBow),
         local(-neck, 0),
-        local(-neck + 0.065, (shoulder - leftBow) * 0.46),
-        local(lean - head, halfHeight - 0.085),
-        local(lean - head, halfHeight),
-        local(lean - head, halfHeight + 0.09),
-        local(lean - head * 0.55, depth),
+        local(
+          -neck + neckHandle,
+          (shoulder - leftBow) * (geometry === 2 ? 0.46 : neckHandle / 0.14),
+        ),
+        local(lean - leftHead, leftHeight - 0.085),
+        local(lean - leftHead, leftHeight),
+        local(lean - leftHead, leftHeight + 0.09),
+        local(lean - leftHead * 0.55, depth),
         local(lean, depth),
-        local(lean + head * 0.55, depth),
-        local(lean + head, halfHeight + 0.09),
-        local(lean + head, halfHeight),
-        local(lean + head, halfHeight - 0.085),
-        local(neck - 0.065, (shoulder - rightBow) * 0.46),
+        local(lean + rightHead * 0.55, depth),
+        local(lean + rightHead, rightHeight + 0.09),
+        local(lean + rightHead, rightHeight),
+        local(lean + rightHead, rightHeight - 0.085),
+        local(
+          neck - neckHandle,
+          (shoulder - rightBow) * (geometry === 2 ? 0.46 : neckHandle / 0.14),
+        ),
         local(neck, 0),
         pt(center + ((neck + 0.14) * u) / length, rightBow),
         pt(0.87, rightEndSlope),
-        b,
+        mirrored ? a : b,
       ];
+      return mirrored ? points.reverse() : points;
     }
     const center = 0.5 + vary(0.072),
       bow = vary(0.053);
@@ -174,7 +200,7 @@ export function bevel(
   path: Path2D,
   u: number,
   pad: number,
-  geometry: GeometryVersion = 2,
+  geometry: GeometryVersion = 3,
 ) {
   const outside = new Path2D(path);
   outside.rect(

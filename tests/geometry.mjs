@@ -63,38 +63,39 @@ for (const [w, h] of [
   [100, 10],
   [10, 100],
 ]) {
-  for (let seed = 0; seed < 35; seed++) {
-    const tiles = cut(4, 4, w, h, seed * 913 + 1, 2),
-      pad = geometryPadding(2) * Math.min(w, h);
-    let total = 0;
-    for (const { path } of tiles) {
-      const ps = path.points;
-      let area = 0;
-      for (let i = 1; i < ps.length; i++) {
-        const a = ps[i - 1],
-          b = ps[i];
-        assert(
-          b[0] >= -pad - 1e-8 &&
-            b[0] <= w + pad + 1e-8 &&
-            b[1] >= -pad - 1e-8 &&
-            b[1] <= h + pad + 1e-8,
-          "Contour outside padding",
-        );
-        area += a[0] * b[1] - a[1] * b[0];
-        for (let j = i + 2; j < ps.length; j++)
+  for (const version of [2, 3])
+    for (let seed = 0; seed < 60; seed++) {
+      const tiles = cut(4, 4, w, h, seed * 913 + 1, version),
+        pad = geometryPadding(version) * Math.min(w, h);
+      let total = 0;
+      for (const { path } of tiles) {
+        const ps = path.points;
+        let area = 0;
+        for (let i = 1; i < ps.length; i++) {
+          const a = ps[i - 1],
+            b = ps[i];
           assert(
-            !intersects(a, b, ps[j - 1], ps[j]),
-            "Contour self-intersection",
+            b[0] >= -pad - 1e-8 &&
+              b[0] <= w + pad + 1e-8 &&
+              b[1] >= -pad - 1e-8 &&
+              b[1] <= h + pad + 1e-8,
+            "Contour outside padding",
           );
+          area += a[0] * b[1] - a[1] * b[0];
+          for (let j = i + 2; j < ps.length; j++)
+            assert(
+              !intersects(a, b, ps[j - 1], ps[j]),
+              "Contour self-intersection",
+            );
+        }
+        assert(area > 0);
+        total += area / 2;
       }
-      assert(area > 0);
-      total += area / 2;
+      assert(
+        Math.abs(total - 16 * w * h) < 1e-6,
+        "Shared edges must preserve the whole image area",
+      );
     }
-    assert(
-      Math.abs(total - 16 * w * h) < 1e-6,
-      "Shared edges must preserve the whole image area",
-    );
-  }
 }
 console.log(
   "New geometry: no sampled self-intersections, all bounds and areas valid",
