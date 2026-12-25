@@ -535,6 +535,27 @@ export function game(
   }
   if (pocket) {
     pocket.oncontextmenu = (e) => e.preventDefault();
+    pocket.onkeydown = (e) => {
+      if (!pocketEnabled || pocketGesture || pointers.size) return;
+      const page = Math.max(slot, (pocketRect()?.width ?? slot) - slot);
+      const delta =
+        e.key === "ArrowLeft"
+          ? -slot
+          : e.key === "ArrowRight"
+            ? slot
+            : e.key === "PageUp"
+              ? -page
+              : e.key === "PageDown"
+                ? page
+                : e.key === "Home"
+                  ? -Infinity
+                  : e.key === "End"
+                    ? Infinity
+                    : undefined;
+      if (delta === undefined) return;
+      e.preventDefault();
+      scrollPocket(delta);
+    };
     pocket.onwheel = (e) => {
       e.preventDefault();
       if (!pocketGesture && !pointers.size) {
@@ -685,11 +706,6 @@ export function game(
       report();
       request();
     },
-    pagePocket(direction: number) {
-      scrollPocket(
-        direction * Math.max(slot, (pocketRect()?.width ?? slot) - slot),
-      );
-    },
     setBackground(color: string) {
       palette = boardPalette(color);
       request();
@@ -719,6 +735,7 @@ export function game(
           pocket.onpointercancel =
           pocket.onlostpointercapture =
             null;
+        pocket.onkeydown = null;
         pocket.width = pocket.height = 0;
         pocket.dataset.dropActive = "false";
       }

@@ -9,6 +9,7 @@ import { boardPalette, defaultBackground, validBackground } from "./colors";
 import type { GeometryVersion } from "./cut";
 import { defaultTouchTolerance, validTouchTolerance } from "./hit";
 import { version } from "../package.json";
+import { GameIcon } from "./icons";
 
 type Config = {
   cols: number;
@@ -79,6 +80,7 @@ function App() {
         return false;
       }
     }),
+    [menuOpen, setMenuOpen] = useState(false),
     [pocketCount, setPocketCount] = useState(0),
     [freeCount, setFreeCount] = useState(0),
     [error, warn] = useState(""),
@@ -93,7 +95,28 @@ function App() {
     input = useRef<HTMLInputElement>(null),
     board = useRef<ReturnType<typeof game> | null>(null),
     preview = useRef<HTMLDialogElement>(null),
-    settings = useRef<HTMLDialogElement>(null);
+    settings = useRef<HTMLDialogElement>(null),
+    restart = useRef<HTMLDialogElement>(null),
+    menu = useRef<HTMLDivElement>(null),
+    menuTrigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    function closeOutside(event: PointerEvent) {
+      if (!menu.current?.contains(event.target as Node)) setMenuOpen(false);
+    }
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        menuTrigger.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [menuOpen]);
   const grids = useMemo(
     () => (picture ? gridsFor(picture.image.width, picture.image.height) : []),
     [picture],
@@ -208,6 +231,29 @@ function App() {
       board.current = null;
     };
   }, [session]);
+  function newGame() {
+    setMenuOpen(false);
+    warn("");
+    show(true);
+  }
+  function restartGame() {
+    if (!session) return;
+    restart.current?.close();
+    warn("");
+    choose({ image: session.image, file: session.file });
+    select(session.cols + "×" + session.rows);
+    // Keep the exact original grid, profile version and seed. Only the
+    // positions, attachments and saved progress are reset.
+    play({
+      image: session.image,
+      file: session.file,
+      cols: session.cols,
+      rows: session.rows,
+      seed: session.seed ?? 17,
+      geometry: session.geometry ?? 1,
+    });
+    show(false);
+  }
   async function upload(file?: File) {
     if (!file || busy) return;
     wait(true);
@@ -228,50 +274,139 @@ function App() {
   const total = session ? session.cols * session.rows : 0;
   return (
     <>
-      <header>
-        <strong>
-          <img src="./icon.svg" width="32" alt="" />
+      <header className="game-header">
+        <div className="game-menu" ref={menu}>
+          <button
+            ref={menuTrigger}
+            type="button"
+            className="toolbar-button menu-trigger"
+            aria-label="Меню игры"
+            aria-expanded={menuOpen}
+            aria-controls="game-menu-panel"
+            onClick={() => setMenuOpen(!menuOpen)}
+            title="Меню игры"
+          >
+            <GameIcon name="menu" />
+          </button>
+          {menuOpen && (
+            <>
+              <div
+                className="menu-backdrop"
+                aria-hidden="true"
+                onClick={() => setMenuOpen(false)}
+              />
+              <div
+                id="game-menu-panel"
+                className="game-menu-panel"
+                role="group"
+                aria-label="Действия с игрой"
+              >
+                <div className="menu-app">
+                  <img src="./icon.svg" width="28" alt="" />
+                  <span>
+                    Пазлы <small>v{version}</small>
+                  </span>
+                </div>
+                <button type="button" disabled={setup} onClick={newGame}>
+                  <GameIcon name="new" /> Новая игра
+                </button>
+                {session && (
+                  <button
+                    type="button"
+                    disabled={setup}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      restart.current?.showModal();
+                    }}
+                  >
+                    <GameIcon name="restart" /> Начать заново
+                  </button>
+                )}
+                {session && (
+                  <button
+                    type="button"
+                    disabled={setup}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      board.current?.fit();
+                    }}
+                  >
+                    <GameIcon name="fit" /> Вместить поле
+                  </button>
+                )}
+                <div className="menu-divider" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    settings.current?.showModal();
+                  }}
+                >
+                  <GameIcon name="settings" /> Настройки
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+        <div className="game-identity">
           <span className="brand-name">Пазлы</span>
           <small className="version">v{version}</small>
-        </strong>
-        <button
-          className="settings-button"
-          aria-label="Настройки"
-          title="Настройки"
-          onClick={() => settings.current?.showModal()}
-        >
-          ⚙
-        </button>
+        </div>
         {session && !setup && (
           <>
-            <span className="progress" title="Деталей в крупнейшей группе">
-              {progress === total ? (
-                <>
-                  <span className="desktop-label">Пазл собран!</span>
-                  <span className="mobile-label">Готово!</span>
-                </>
-              ) : (
-                progress + " / " + total
+            <div className="game-progress" title="Деталей в крупнейшей группе">
+              <span className="progress">
+                {progress === total ? "Готово!" : progress + " / " + total}
+              </span>
+              <span className="progress-track" aria-hidden="true">
+                <span style={{ width: (progress / total) * 100 + "%" }} />
+              </span>
+            </div>
+            <div
+              className="game-actions"
+              role="group"
+              aria-label="Игровые действия"
+            >
+              <button
+                type="button"
+                className="toolbar-button edge-filter"
+                aria-pressed={edgesOnly}
+                disabled={frameComplete}
+                aria-label="Края"
+                title={
+                  frameComplete
+                    ? "Рамка собрана"
+                    : "Показать только крайние детали"
+                }
+                onClick={() => board.current?.setEdgesOnly(!edgesOnly)}
+              >
+                <GameIcon name="edges" />
+                <span className="action-label">Края</span>
+              </button>
+              {pocketEnabled && (
+                <button
+                  type="button"
+                  className="toolbar-button"
+                  aria-label="Убрать одиночные детали в карман"
+                  title={`Убрать одиночные детали в карман (в кармане: ${pocketCount})`}
+                  disabled={!freeCount}
+                  onClick={() => board.current?.collectPocket()}
+                >
+                  <GameIcon name="pocket" />
+                  <span className="action-label">В карман</span>
+                </button>
               )}
-            </span>
-            <button
-              className="sample-button"
-              aria-label="Образец"
-              onClick={() => preview.current?.showModal()}
-            >
-              Образец
-            </button>
-            <button
-              className="primary new-game-button"
-              aria-label="Новая игра"
-              onClick={() => {
-                warn("");
-                show(true);
-              }}
-            >
-              <span className="desktop-label">Новая игра</span>
-              <span className="mobile-label">Новая</span>
-            </button>
+              <button
+                type="button"
+                className="toolbar-button"
+                aria-label="Образец"
+                title="Образец изображения"
+                onClick={() => preview.current?.showModal()}
+              >
+                <GameIcon name="preview" />
+                <span className="action-label">Образец</span>
+              </button>
+            </div>
           </>
         )}
       </header>
@@ -289,44 +424,15 @@ function App() {
             role="region"
             aria-label="Карман деталей"
           >
-            <div className="pocket-header">
-              <span className="pocket-title">
-                Карман <small>{pocketCount}</small>
-              </span>
-              <button
-                type="button"
-                className="pocket-page"
-                aria-label="Предыдущие детали"
-                disabled={!pocketCount}
-                onClick={() => board.current?.pagePocket(-1)}
-              >
-                ‹
-              </button>
-              <button
-                type="button"
-                className="pocket-page"
-                aria-label="Следующие детали"
-                disabled={!pocketCount}
-                onClick={() => board.current?.pagePocket(1)}
-              >
-                ›
-              </button>
-              <button
-                type="button"
-                className="pocket-collect"
-                title="Переместить все одиночные незакреплённые детали в карман"
-                aria-label="Убрать одиночные детали в карман"
-                disabled={!freeCount}
-                onClick={() => board.current?.collectPocket()}
-              >
-                Убрать
-              </button>
-            </div>
             <div
               className="pocket-track"
               style={{ background: boardPalette(background).field }}
             >
-              <canvas ref={pocket} aria-label="Детали в кармане" />
+              <canvas
+                ref={pocket}
+                tabIndex={pocketEnabled ? 0 : -1}
+                aria-label={`Детали в кармане: ${pocketCount}. Прокрутка стрелками или колесом.`}
+              />
               {!pocketCount && (
                 <span className="pocket-empty">
                   Перетащите сюда одиночные детали
@@ -334,41 +440,6 @@ function App() {
               )}
             </div>
           </div>
-          <nav aria-label="Действия и масштаб">
-            <button
-              type="button"
-              className="edge-filter"
-              aria-pressed={edgesOnly}
-              disabled={frameComplete}
-              title={
-                frameComplete
-                  ? "Рамка собрана"
-                  : "Показать только крайние детали"
-              }
-              onClick={() => board.current?.setEdgesOnly(!edgesOnly)}
-            >
-              <span className="frame-icon" aria-hidden="true" />
-              <span>Края</span>
-            </button>
-            <span className="nav-divider" aria-hidden="true" />
-            <button
-              className="zoom-step"
-              aria-label="Уменьшить"
-              title="Уменьшить"
-              onClick={() => board.current?.zoom(0.8)}
-            >
-              −
-            </button>
-            <button onClick={() => board.current?.fit()}>Вместить</button>
-            <button
-              className="zoom-step"
-              aria-label="Увеличить"
-              title="Увеличить"
-              onClick={() => board.current?.zoom(1.25)}
-            >
-              +
-            </button>
-          </nav>
           <dialog
             className="image-dialog"
             ref={preview}
@@ -466,9 +537,36 @@ function App() {
         </section>
       )}
       <dialog
+        className="restart-dialog"
+        ref={restart}
+        aria-labelledby="restart-title"
+        onClose={() => menuTrigger.current?.focus()}
+      >
+        <div className="heading">
+          <h1 id="restart-title">Начать заново?</h1>
+        </div>
+        <p>
+          Текущая сборка будет сброшена. Изображение и форма деталей останутся
+          прежними.
+        </p>
+        <div className="dialog-actions">
+          <button
+            type="button"
+            onClick={() => restart.current?.close()}
+            autoFocus
+          >
+            Отмена
+          </button>
+          <button type="button" className="primary" onClick={restartGame}>
+            Начать заново
+          </button>
+        </div>
+      </dialog>
+      <dialog
         className="settings-dialog"
         ref={settings}
         aria-labelledby="settings-title"
+        onClose={() => menuTrigger.current?.focus()}
       >
         <div className="heading">
           <h1 id="settings-title">Настройки</h1>

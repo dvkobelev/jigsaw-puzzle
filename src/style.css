@@ -3,8 +3,11 @@
 }
 :root {
   --header-height: 64px;
-  --toolbar-space: calc(70px + env(safe-area-inset-bottom, 0px));
   --header-total: calc(var(--header-height) + env(safe-area-inset-top, 0px));
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --game-chrome: #303b3d;
+  --game-ink: #edf2f0;
+  --game-accent: #abd6c1;
 }
 html,
 body,
@@ -22,28 +25,6 @@ body {
     15px system-ui,
     sans-serif;
 }
-header,
-strong,
-nav,
-.line,
-.heading,
-label {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-header {
-  height: var(--header-total);
-  background: white;
-  padding: env(safe-area-inset-top, 0px)
-    max(3vw, env(safe-area-inset-right, 0px)) 0
-    max(3vw, env(safe-area-inset-left, 0px));
-  border-bottom: 1px solid #ddd;
-}
-strong {
-  font-size: 20px;
-  margin-right: auto;
-}
 button,
 select {
   font: 600 14px system-ui;
@@ -55,24 +36,225 @@ select {
   cursor: pointer;
   white-space: nowrap;
 }
-button:hover {
-  background: #f1f4f2;
+button {
+  touch-action: manipulation;
+}
+button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+canvas:focus-visible {
+  outline: 2px solid #408e75;
+  outline-offset: -2px;
 }
 .primary {
   background: #326657;
   color: white;
   border-color: transparent;
 }
-.primary:hover {
-  background: #224d41;
+@media (hover: hover) {
+  button:not(:disabled):hover {
+    background: #f1f4f2;
+  }
+  .primary:not(:disabled):hover {
+    background: #224d41;
+  }
 }
-button:disabled {
-  opacity: 0.55;
+
+/* Game chrome: a single, compact action bar above the work surface. */
+.game-header {
+  position: relative;
+  z-index: 10;
+  height: var(--header-total);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: env(safe-area-inset-top, 0px)
+    max(16px, env(safe-area-inset-right, 0px)) 0
+    max(16px, env(safe-area-inset-left, 0px));
+  background: var(--game-chrome);
+  color: var(--game-ink);
+  border-bottom: 1px solid #0003;
+  user-select: none;
 }
+.game-menu {
+  position: relative;
+  flex: 0 0 auto;
+}
+.game-icon {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  display: block;
+}
+.toolbar-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+  color: var(--game-ink);
+  background: #ffffff09;
+  border: 1px solid #ffffff20;
+  border-radius: 12px;
+}
+.menu-trigger {
+  width: 44px;
+  padding: 0;
+}
+.toolbar-button[aria-expanded="true"],
+.toolbar-button[aria-pressed="true"] {
+  background: var(--game-accent);
+  border-color: transparent;
+  color: #203d34;
+}
+@media (hover: hover) {
+  .toolbar-button:not(:disabled):hover {
+    background: #ffffff18;
+  }
+  .toolbar-button[aria-expanded="true"]:not(:disabled):hover,
+  .toolbar-button[aria-pressed="true"]:not(:disabled):hover {
+    background: #c0e0d0;
+  }
+}
+.toolbar-button:focus-visible {
+  outline-color: var(--game-accent);
+  outline-offset: 2px;
+}
+.game-identity {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-right: auto;
+  white-space: nowrap;
+}
+.brand-name {
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.3px;
+}
+.version {
+  color: #a4b3b0;
+  font-size: 11px;
+  font-weight: 500;
+}
+.game-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  order: 2;
+  flex-shrink: 0;
+}
+.action-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.game-progress {
+  order: 3;
+  margin-left: auto;
+  min-width: 74px;
+  text-align: center;
+  flex-shrink: 0;
+}
+.progress {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.progress-track {
+  display: block;
+  height: 3px;
+  width: 100%;
+  max-width: 88px;
+  margin: 5px auto 0;
+  border-radius: 4px;
+  background: #ffffff26;
+  overflow: hidden;
+}
+.progress-track > span {
+  display: block;
+  min-width: 2px;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--game-accent);
+}
+.menu-backdrop {
+  position: fixed;
+  inset: var(--header-total) 0 0;
+  z-index: 11;
+  background: #0002;
+}
+.game-menu-panel {
+  position: absolute;
+  z-index: 12;
+  top: calc(100% + 17px);
+  left: 0;
+  width: min(250px, calc(100vw - 24px));
+  max-height: calc(100dvh - var(--header-total) - 12px);
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid #d8dddb;
+  border-radius: 14px;
+  background: #fafbf9;
+  color: #242c29;
+  box-shadow: 0 12px 32px #0003;
+}
+.menu-app {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px 12px;
+  font-size: 16px;
+  font-weight: 650;
+}
+.menu-app small {
+  margin-left: 5px;
+  font-weight: 500;
+  font-size: 11px;
+  color: #687670;
+}
+.game-menu-panel button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+.game-menu-panel .game-icon {
+  color: #4a6b60;
+  width: 20px;
+  height: 20px;
+}
+.menu-divider {
+  height: 1px;
+  background: #e4e8e5;
+  margin: 4px 8px;
+}
+
+/* The board keeps its camera when the available canvas area changes. */
 main,
 section {
   position: fixed;
   inset: var(--header-total) 0 0;
+}
+main {
+  --pocket-space: 0px;
+  background: #dfe3df;
+}
+main.with-pocket {
+  --pocket-space: 94px;
 }
 main > canvas {
   position: absolute;
@@ -80,7 +262,7 @@ main > canvas {
   width: calc(
     100% - env(safe-area-inset-right, 0px) - env(safe-area-inset-left, 0px)
   );
-  height: calc(100% - var(--toolbar-space));
+  height: max(1px, calc(100% - var(--pocket-space) - var(--safe-bottom)));
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -90,21 +272,76 @@ main > canvas {
 main > canvas:active {
   cursor: grabbing;
 }
+.piece-pocket {
+  position: absolute;
+  bottom: 0;
+  left: env(safe-area-inset-left, 0px);
+  right: env(safe-area-inset-right, 0px);
+  height: calc(var(--pocket-space) + var(--safe-bottom));
+  padding-bottom: var(--safe-bottom);
+  display: flex;
+  flex-direction: column;
+  background: var(--game-chrome);
+  border-top: 1px solid #0003;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.piece-pocket[hidden] {
+  display: none;
+}
+.pocket-track {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.pocket-track canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  -webkit-touch-callout: none;
+}
+.pocket-track canvas:active {
+  cursor: grabbing;
+}
+.pocket-track canvas[data-drop-active="true"] {
+  box-shadow: inset 0 0 0 2px #326657;
+  background: #32665718;
+}
+.pocket-empty {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: calc(100% - 16px);
+  text-align: center;
+  font-size: 13px;
+  color: #56615c;
+  background: #e8ebe8d9;
+  border-radius: 6px;
+  padding: 5px 9px;
+  pointer-events: none;
+}
+
+/* Setup and modal screens retain the existing light theme. */
 section {
+  z-index: 2;
   display: flex;
   overflow: auto;
   background: #eeefed;
   padding: 18px max(18px, env(safe-area-inset-right, 0px))
-    max(18px, env(safe-area-inset-bottom, 0px))
-    max(18px, env(safe-area-inset-left, 0px));
+    max(18px, var(--safe-bottom)) max(18px, env(safe-area-inset-left, 0px));
 }
 article,
-nav,
 dialog {
   background: white;
   border-radius: 20px;
   border: 1px solid #0001;
   box-shadow: 0 6px 26px #18271b0b;
+  color: inherit;
 }
 article {
   width: min(440px, 100%);
@@ -119,10 +356,12 @@ h1 {
 .heading,
 .line,
 label {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: 12px;
 }
-.heading button,
-nav button {
+.heading button {
   border: none;
 }
 .preview {
@@ -155,19 +394,11 @@ label {
   padding: 13px;
   font-size: 16px;
 }
-nav,
-aside {
-  position: absolute;
-  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 4px;
-  gap: 0;
-  border-radius: 14px;
-}
-nav button.zoom-step {
-  font-size: 21px;
-  padding: 5px 14px;
+footer {
+  text-align: center;
+  color: #666;
+  font-size: 13px;
+  margin-top: 12px;
 }
 dialog canvas {
   display: block;
@@ -177,62 +408,44 @@ dialog canvas {
   height: auto;
 }
 dialog::backdrop {
-  background: #0007;
+  background: #0008;
 }
-footer {
-  text-align: center;
-  color: #666;
-  font-size: 13px;
-  margin-top: 12px;
-}
-aside {
-  background: #502e28;
-  color: white;
+.image-dialog {
+  position: fixed;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 24px);
   padding: 12px;
-  cursor: pointer;
 }
-
-.version {
-  font-weight: 500;
-  font-size: 12px;
-  color: #7a827d;
-  align-self: center;
+.close-preview {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
+  font-size: 24px;
+  background: #fff;
 }
-main {
-  background: #dfe3df;
-}
-.edge-filter {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 9px 12px;
-}
-.edge-filter[aria-pressed="true"] {
-  background: #326657;
-  color: #fff;
-}
-.frame-icon {
-  width: 17px;
-  height: 17px;
-  border: 2px solid currentColor;
-  border-radius: 3px;
-  display: inline-block;
-}
-.nav-divider {
-  height: 24px;
-  width: 1px;
-  background: #d8dddb;
-  margin: 0 6px;
-}
-.settings-button {
-  font-size: 20px;
-  line-height: 20px;
-  padding: 8px 11px;
-}
-.settings-dialog {
+.settings-dialog,
+.restart-dialog {
   width: min(420px, calc(100% - 32px));
   padding: 24px;
-  color: inherit;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+.restart-dialog p {
+  line-height: 1.5;
+  color: #56615c;
+  margin: 16px 0 20px;
+}
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.dialog-actions button {
+  min-height: 44px;
 }
 .settings-dialog .background-setting {
   margin-bottom: 12px;
@@ -283,271 +496,6 @@ main {
   height: 64%;
   border: 1px solid;
 }
-
-.mobile-label {
-  display: none;
-}
-.progress {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-nav {
-  user-select: none;
-}
-nav button {
-  min-height: 44px;
-}
-nav button.zoom-step {
-  min-width: 44px;
-}
-.image-dialog {
-  position: fixed;
-  max-width: calc(100% - 24px);
-  max-height: calc(100% - 24px);
-  padding: 12px;
-}
-.close-preview {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0;
-  font-size: 24px;
-  background: #fff;
-}
-@media (max-width: 600px) {
-  :root {
-    --header-height: 56px;
-    --toolbar-space: calc(66px + env(safe-area-inset-bottom, 0px));
-  }
-  header {
-    gap: 6px;
-    padding-left: max(8px, env(safe-area-inset-left, 0px));
-    padding-right: max(8px, env(safe-area-inset-right, 0px));
-  }
-  header strong {
-    gap: 4px;
-    min-width: 0;
-    flex-shrink: 0;
-  }
-  .brand-name,
-  .desktop-label {
-    display: none;
-  }
-  .mobile-label {
-    display: inline;
-  }
-  header strong img {
-    width: 24px;
-    height: 24px;
-  }
-  header strong .version {
-    font-size: 10px;
-  }
-  header button {
-    min-height: 44px;
-    min-width: 44px;
-    padding: 0 9px;
-    font-size: 13px;
-  }
-  header .settings-button {
-    font-size: 20px;
-    padding: 0;
-  }
-  .progress {
-    font-size: 12px;
-  }
-  section {
-    padding-top: 12px;
-    padding-left: max(12px, env(safe-area-inset-left, 0px));
-    padding-right: max(12px, env(safe-area-inset-right, 0px));
-  }
-  article {
-    padding: 16px;
-  }
-  article button,
-  article select,
-  .settings-dialog button:not(.swatches button) {
-    min-height: 44px;
-  }
-  article select {
-    max-width: 58%;
-    font-size: 14px;
-    padding: 10px 8px;
-  }
-  article label {
-    gap: 8px;
-  }
-  article .line {
-    gap: 8px;
-  }
-  .preview canvas {
-    height: clamp(110px, 30dvh, 260px);
-  }
-  nav {
-    max-width: calc(100% - 16px);
-    padding: 3px;
-  }
-  nav button {
-    padding: 0 12px;
-    font-size: 14px;
-  }
-  nav button.zoom-step {
-    padding: 0;
-  }
-  .edge-filter {
-    padding: 0 12px;
-  }
-  .nav-divider {
-    margin: 0 3px;
-  }
-  .settings-dialog {
-    padding: 18px;
-    max-height: calc(100dvh - 24px);
-    overflow: auto;
-  }
-  .swatches button {
-    width: 44px;
-    height: 44px;
-  }
-  aside {
-    bottom: var(--toolbar-space);
-    width: max-content;
-    max-width: calc(100% - 24px);
-  }
-}
-@media (max-width: 350px) {
-  header {
-    gap: 4px;
-  }
-  header strong img {
-    display: none;
-  }
-  header button {
-    padding: 0 7px;
-  }
-}
-@media (max-height: 480px) and (orientation: landscape) {
-  :root {
-    --header-height: 54px;
-  }
-  header button {
-    min-height: 44px;
-  }
-  .preview canvas {
-    height: 135px;
-  }
-  .image-dialog canvas {
-    max-height: 76dvh;
-  }
-}
-@media (hover: none) {
-  button:hover {
-    background: white;
-  }
-  .primary:hover {
-    background: #326657;
-  }
-}
-
-/* The pocket uses a single viewport-sized canvas and the existing tile sprites. */
-main {
-  --pocket-space: 0px;
-}
-main.with-pocket {
-  --pocket-space: 118px;
-}
-main > canvas {
-  height: calc(100% - var(--toolbar-space) - var(--pocket-space));
-}
-.piece-pocket {
-  position: absolute;
-  height: var(--pocket-space);
-  bottom: var(--toolbar-space);
-  left: env(safe-area-inset-left, 0px);
-  right: env(safe-area-inset-right, 0px);
-  display: flex;
-  flex-direction: column;
-  background: #e8ebe8;
-  border-top: 1px solid #0002;
-  color: #242c29;
-  user-select: none;
-  -webkit-user-select: none;
-}
-.piece-pocket[hidden] {
-  display: none;
-}
-.pocket-header {
-  display: flex;
-  align-items: center;
-  padding: 2px 10px;
-  gap: 5px;
-  flex-shrink: 0;
-  height: 40px;
-  border-bottom: 1px solid #0001;
-}
-.pocket-title {
-  font-weight: 600;
-  margin-right: auto;
-  white-space: nowrap;
-}
-.pocket-title small {
-  margin-left: 4px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-}
-.pocket-header button {
-  padding: 0 10px;
-  height: 34px;
-  min-width: 34px;
-  border: 0;
-  background: transparent;
-}
-.pocket-header button:hover {
-  background: #ffffff99;
-}
-.pocket-header .pocket-page {
-  padding: 0;
-  font-size: 24px;
-  line-height: 1;
-}
-.pocket-track {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-}
-.pocket-track canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  touch-action: none;
-  cursor: grab;
-  -webkit-touch-callout: none;
-}
-.pocket-track canvas:active {
-  cursor: grabbing;
-}
-.pocket-track canvas[data-drop-active="true"] {
-  box-shadow: inset 0 0 0 2px #326657;
-  background: #32665718;
-}
-.pocket-empty {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: #56615c;
-  text-align: center;
-  padding: 4px;
-  font-size: 13px;
-  pointer-events: none;
-}
-.settings-dialog {
-  max-height: calc(100dvh - 24px);
-  overflow: auto;
-}
 .touch-setting label {
   margin-bottom: 8px;
 }
@@ -574,48 +522,122 @@ main > canvas {
   height: 22px;
   accent-color: #326657;
 }
-@media (max-width: 600px) {
-  .pocket-header {
-    height: 44px;
-    padding: 0 8px;
+aside {
+  position: fixed;
+  z-index: 12;
+  bottom: calc(12px + var(--safe-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  background: #502e28;
+  color: white;
+  padding: 12px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+@media (max-width: 680px) {
+  :root {
+    --header-height: 56px;
   }
-  .pocket-header button {
-    height: 44px;
-    min-width: 44px;
+  .game-header {
+    gap: 7px;
+    padding-left: max(8px, env(safe-area-inset-left, 0px));
+    padding-right: max(8px, env(safe-area-inset-right, 0px));
   }
-  .pocket-collect {
-    font-size: 13px;
+  .game-identity {
+    gap: 0;
   }
-  .pocket-title {
-    font-size: 14px;
+  .brand-name,
+  .action-label {
+    display: none;
+  }
+  .version {
+    font-size: 10px;
+  }
+  .game-actions {
+    gap: 5px;
+  }
+  .toolbar-button {
+    width: 44px;
+    padding: 0;
+  }
+  .game-progress {
+    min-width: 46px;
+  }
+  .progress {
+    font-size: 12px;
+  }
+  .progress-track {
+    max-width: 60px;
+    margin-top: 4px;
+  }
+  .game-menu-panel {
+    top: calc(100% + 12px);
   }
   main.with-pocket {
-    --pocket-space: 116px;
+    --pocket-space: 86px;
+  }
+  section {
+    padding-top: 12px;
+    padding-left: max(12px, env(safe-area-inset-left, 0px));
+    padding-right: max(12px, env(safe-area-inset-right, 0px));
+  }
+  article {
+    padding: 16px;
+  }
+  article button,
+  article select,
+  .settings-dialog button:not(.swatches button) {
+    min-height: 44px;
+  }
+  article select {
+    max-width: 58%;
+    font-size: 14px;
+    padding: 10px 8px;
+  }
+  article label,
+  article .line {
+    gap: 8px;
+  }
+  .preview canvas {
+    height: clamp(110px, 30dvh, 260px);
+  }
+  .settings-dialog,
+  .restart-dialog {
+    padding: 18px;
+  }
+  .swatches button {
+    width: 44px;
+    height: 44px;
   }
   .color-preview {
     height: 76px;
   }
 }
-@media (max-height: 480px) and (orientation: landscape) {
-  main.with-pocket {
-    --pocket-space: 92px;
+@media (max-width: 300px) {
+  .game-identity {
+    display: none;
   }
-  .pocket-header {
-    height: 34px;
+  .game-header {
+    gap: 5px;
   }
-  .pocket-header button {
-    height: 32px;
-    min-width: 38px;
+  .game-actions {
+    margin-left: auto;
   }
 }
-.pocket-empty {
-  inset: auto;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: max-content;
-  max-width: calc(100% - 16px);
-  background: #e8ebe8d9;
-  border-radius: 6px;
-  padding: 5px 9px;
+@media (max-height: 480px) and (orientation: landscape) {
+  :root {
+    --header-height: 54px;
+  }
+  main.with-pocket {
+    --pocket-space: 68px;
+  }
+  .preview canvas {
+    height: 135px;
+  }
+  .image-dialog canvas {
+    max-height: 76dvh;
+  }
 }

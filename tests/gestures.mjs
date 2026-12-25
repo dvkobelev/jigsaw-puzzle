@@ -313,7 +313,14 @@ dispatch(tray, "move", 10, 100, 735);
 dispatch(tray, "up", 10, 100, 735);
 flush();
 assert.equal(shownPocket, 9);
-pocketGame.pagePocket(-10);
+let keyboardScroll = false;
+tray.onkeydown({
+  key: "Home",
+  preventDefault() {
+    keyboardScroll = true;
+  },
+});
+assert.ok(keyboardScroll, "pocket supports keyboard scrolling without buttons");
 flush();
 const first = savedPocket[0],
   previousPocketPosition = { x: first.x, y: first.y };
