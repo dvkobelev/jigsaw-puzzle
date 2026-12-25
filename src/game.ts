@@ -91,6 +91,12 @@ export function game(
   const width = image.width,
     height = image.height;
   const workspace = createWorkspace(width, height, cols, rows, margin);
+  function shuffle(list: Group[]) {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+  }
   const groups = saved ?? workspace.scatter();
   const pocket = options.pocket;
   let pocketEnabled = !!pocket && !!options.pocketEnabled;
@@ -102,6 +108,7 @@ export function game(
     if (!pocketEnabled || !canPocket(g)) delete g.inPocket;
     else if (!saved) g.inPocket = true;
   }
+  if (!saved && pocketEnabled) shuffle(groups);
   const neighbors = tiles.map((t) => t.neighbors);
   let palette = boardPalette(background);
   let frameComplete = workspace.frameComplete(groups);
@@ -666,7 +673,14 @@ export function game(
       if (!pocketEnabled) return;
       cancelDrag();
       clearPointers();
-      for (const group of groups) if (canPocket(group)) group.inPocket = true;
+      const collected = groups.filter(
+        (group) => canPocket(group) && !group.inPocket,
+      );
+      for (const group of collected) group.inPocket = true;
+      const moved = new Set(collected);
+      const remaining = groups.filter((group) => !moved.has(group));
+      shuffle(collected);
+      groups.splice(0, groups.length, ...remaining, ...collected);
       pocketScroll = 0;
       report();
       request();

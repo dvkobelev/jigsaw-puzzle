@@ -262,6 +262,8 @@ let boardDraws = 0,
   trayDraws = 0;
 pBase.ctx.drawImage = () => boardDraws++;
 tray.ctx.drawImage = () => trayDraws++;
+const savedRandom = Math.random;
+Math.random = () => 0;
 const pocketGame = game(
   pBase,
   pTop,
@@ -279,8 +281,14 @@ const pocketGame = game(
   4,
   { pocket: tray, pocketEnabled: true, touchTolerance: 0 },
 );
+Math.random = savedRandom;
 flush();
 assert.equal(shownPocket, 9);
+assert.notDeepEqual(
+  savedPocket.map((g) => g.ids[0]),
+  [0, 1, 2, 3, 4, 5, 6, 7, 8],
+  "new pocket must not follow solved image order",
+);
 assert.equal(savedPocket.filter((g) => g.inPocket).length, 9);
 assert.equal(boardDraws, 0, "pocket pieces are not rendered on field");
 assert.ok(trayDraws <= 5, "only visible pocket slots rendered");
@@ -326,7 +334,11 @@ assert.equal(shownPocket, 8);
 assert.ok(!first.inPocket);
 assert.equal(first.ids.length, 1, "cannot connect to pieces stored in pocket");
 const cam = pBase.ctx.transform;
-const centerOfFirst = screen(cam, first.x + 100, first.y + 400 / 6);
+const centerOfFirst = screen(
+  cam,
+  first.x + (first.ids[0] % 3) * 200 + 100,
+  first.y + (Math.floor(first.ids[0] / 3) * 400) / 3 + 400 / 6,
+);
 // Return the same single piece to the pocket, preserving its last board position.
 const onBoardPosition = { x: first.x, y: first.y };
 dispatch(pTop, "down", 13, centerOfFirst.x + 10, centerOfFirst.y + 50);
