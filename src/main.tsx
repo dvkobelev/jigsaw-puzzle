@@ -177,8 +177,8 @@ function App() {
     <>
       <header>
         <strong>
-          <img src="./icon.svg" width="32" />
-          Пазлы
+          <img src="./icon.svg" width="32" alt="" />
+          <span className="brand-name">Пазлы</span>
           <small className="version">v{version}</small>
         </strong>
         <button
@@ -191,28 +191,41 @@ function App() {
         </button>
         {session && !setup && (
           <>
-            <span title="Деталей в крупнейшей группе">
-              {progress === total ? "Пазл собран!" : progress + " / " + total}
+            <span className="progress" title="Деталей в крупнейшей группе">
+              {progress === total ? (
+                <>
+                  <span className="desktop-label">Пазл собран!</span>
+                  <span className="mobile-label">Готово!</span>
+                </>
+              ) : (
+                progress + " / " + total
+              )}
             </span>
-            <button onClick={() => preview.current?.showModal()}>
+            <button
+              className="sample-button"
+              aria-label="Образец"
+              onClick={() => preview.current?.showModal()}
+            >
               Образец
             </button>
             <button
-              className="primary"
+              className="primary new-game-button"
+              aria-label="Новая игра"
               onClick={() => {
                 warn("");
                 show(true);
               }}
             >
-              Новая игра
+              <span className="desktop-label">Новая игра</span>
+              <span className="mobile-label">Новая</span>
             </button>
           </>
         )}
       </header>
       {session && (
         <main style={{ background: boardPalette(background).outside }}>
-          <canvas ref={base} />
-          <canvas ref={top} />
+          <canvas ref={base} aria-hidden="true" />
+          <canvas ref={top} aria-label="Игровое поле" />
           <nav aria-label="Действия и масштаб">
             <button
               type="button"
@@ -232,6 +245,7 @@ function App() {
             <span className="nav-divider" aria-hidden="true" />
             <button
               className="zoom-step"
+              aria-label="Уменьшить"
               title="Уменьшить"
               onClick={() => board.current?.zoom(0.8)}
             >
@@ -240,19 +254,33 @@ function App() {
             <button onClick={() => board.current?.fit()}>Вместить</button>
             <button
               className="zoom-step"
+              aria-label="Увеличить"
               title="Увеличить"
               onClick={() => board.current?.zoom(1.25)}
             >
               +
             </button>
           </nav>
-          <dialog ref={preview} onClick={() => preview.current?.close()}>
+          <dialog
+            className="image-dialog"
+            ref={preview}
+            aria-label="Образец изображения"
+            onClick={() => preview.current?.close()}
+          >
+            <button
+              type="button"
+              className="close-preview"
+              aria-label="Закрыть образец"
+            >
+              ×
+            </button>
             <Preview image={session.image} />
           </dialog>
         </main>
       )}
       {setup && (
         <section
+          aria-label="Новая игра"
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();

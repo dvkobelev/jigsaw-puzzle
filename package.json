@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "node tests/workspace.mjs && node tests/assembly.mjs && node tests/grid.mjs && node tests/geometry.mjs"
+    "test": "node tests/workspace.mjs && node tests/assembly.mjs && node tests/grid.mjs && node tests/geometry.mjs && node tests/camera.mjs && node tests/gestures.mjs"
   },
   "dependencies": {
     "headbreaker": "^3.0.0",
@@ -23,5 +23,5 @@
     "vite": "^7.3.8",
     "vite-plugin-pwa": "^2.0.0"
   },
-  "version": "0.7.0"
+  "version": "0.8.0"
 }

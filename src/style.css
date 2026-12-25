@@ -1,6 +1,20 @@
 * {
   box-sizing: border-box;
 }
+:root {
+  --header-height: 64px;
+  --toolbar-space: calc(70px + env(safe-area-inset-bottom, 0px));
+  --header-total: calc(var(--header-height) + env(safe-area-inset-top, 0px));
+}
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
 body {
   background: #eeefed;
   color: #242c29;
@@ -19,9 +33,11 @@ label {
   gap: 12px;
 }
 header {
-  height: 64px;
+  height: var(--header-total);
   background: white;
-  padding: 0 3vw;
+  padding: env(safe-area-inset-top, 0px)
+    max(3vw, env(safe-area-inset-right, 0px)) 0
+    max(3vw, env(safe-area-inset-left, 0px));
   border-bottom: 1px solid #ddd;
 }
 strong {
@@ -56,13 +72,19 @@ button:disabled {
 main,
 section {
   position: fixed;
-  inset: 64px 0 0;
+  inset: var(--header-total) 0 0;
 }
 main > canvas {
   position: absolute;
-  width: 100%;
-  height: 100%;
+  inset: 0 env(safe-area-inset-right, 0px) auto env(safe-area-inset-left, 0px);
+  width: calc(
+    100% - env(safe-area-inset-right, 0px) - env(safe-area-inset-left, 0px)
+  );
+  height: calc(100% - var(--toolbar-space));
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   cursor: grab;
 }
 main > canvas:active {
@@ -72,7 +94,9 @@ section {
   display: flex;
   overflow: auto;
   background: #eeefed;
-  padding: 18px;
+  padding: 18px max(18px, env(safe-area-inset-right, 0px))
+    max(18px, env(safe-area-inset-bottom, 0px))
+    max(18px, env(safe-area-inset-left, 0px));
 }
 article,
 nav,
@@ -134,7 +158,7 @@ label {
 nav,
 aside {
   position: absolute;
-  bottom: 16px;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
   padding: 4px;
@@ -147,8 +171,10 @@ nav button.zoom-step {
 }
 dialog canvas {
   display: block;
-  max-width: 80vw;
+  max-width: min(90vw, calc(100vw - 52px));
   max-height: 78dvh;
+  width: auto;
+  height: auto;
 }
 dialog::backdrop {
   background: #0007;
@@ -164,24 +190,6 @@ aside {
   color: white;
   padding: 12px;
   cursor: pointer;
-}
-@media (max-width: 540px) {
-  header {
-    gap: 7px;
-    font-size: 12px;
-  }
-  strong {
-    font-size: 0;
-    gap: 0;
-  }
-  button,
-  select {
-    padding: 9px;
-    font-size: 13px;
-  }
-  article {
-    padding: 16px;
-  }
 }
 
 .version {
@@ -215,18 +223,6 @@ main {
   width: 1px;
   background: #d8dddb;
   margin: 0 6px;
-}
-@media (max-width: 540px) {
-  strong .version {
-    font-size: 10px;
-    margin-left: 4px;
-  }
-  header {
-    padding: 0 8px;
-  }
-  header strong img {
-    width: 24px;
-  }
 }
 .settings-button {
   font-size: 20px;
@@ -287,18 +283,170 @@ main {
   height: 64%;
   border: 1px solid;
 }
-@media (max-width: 540px) {
-  header .settings-button {
-    padding: 7px;
-    font-size: 17px;
+
+.mobile-label {
+  display: none;
+}
+.progress {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+nav {
+  user-select: none;
+}
+nav button {
+  min-height: 44px;
+}
+nav button.zoom-step {
+  min-width: 44px;
+}
+.image-dialog {
+  position: fixed;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 24px);
+  padding: 12px;
+}
+.close-preview {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
+  font-size: 24px;
+  background: #fff;
+}
+@media (max-width: 600px) {
+  :root {
+    --header-height: 56px;
+    --toolbar-space: calc(66px + env(safe-area-inset-bottom, 0px));
   }
-  header button {
-    padding: 8px;
+  header {
+    gap: 6px;
+    padding-left: max(8px, env(safe-area-inset-left, 0px));
+    padding-right: max(8px, env(safe-area-inset-right, 0px));
+  }
+  header strong {
+    gap: 4px;
+    min-width: 0;
+    flex-shrink: 0;
+  }
+  .brand-name,
+  .desktop-label {
+    display: none;
+  }
+  .mobile-label {
+    display: inline;
   }
   header strong img {
-    width: 22px;
+    width: 24px;
+    height: 24px;
   }
   header strong .version {
-    font-size: 9px;
+    font-size: 10px;
+  }
+  header button {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 9px;
+    font-size: 13px;
+  }
+  header .settings-button {
+    font-size: 20px;
+    padding: 0;
+  }
+  .progress {
+    font-size: 12px;
+  }
+  section {
+    padding-top: 12px;
+    padding-left: max(12px, env(safe-area-inset-left, 0px));
+    padding-right: max(12px, env(safe-area-inset-right, 0px));
+  }
+  article {
+    padding: 16px;
+  }
+  article button,
+  article select,
+  .settings-dialog button:not(.swatches button) {
+    min-height: 44px;
+  }
+  article select {
+    max-width: 58%;
+    font-size: 14px;
+    padding: 10px 8px;
+  }
+  article label {
+    gap: 8px;
+  }
+  article .line {
+    gap: 8px;
+  }
+  .preview canvas {
+    height: clamp(110px, 30dvh, 260px);
+  }
+  nav {
+    max-width: calc(100% - 16px);
+    padding: 3px;
+  }
+  nav button {
+    padding: 0 12px;
+    font-size: 14px;
+  }
+  nav button.zoom-step {
+    padding: 0;
+  }
+  .edge-filter {
+    padding: 0 12px;
+  }
+  .nav-divider {
+    margin: 0 3px;
+  }
+  .settings-dialog {
+    padding: 18px;
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
+  }
+  .swatches button {
+    width: 44px;
+    height: 44px;
+  }
+  aside {
+    bottom: var(--toolbar-space);
+    width: max-content;
+    max-width: calc(100% - 24px);
+  }
+}
+@media (max-width: 350px) {
+  header {
+    gap: 4px;
+  }
+  header strong img {
+    display: none;
+  }
+  header button {
+    padding: 0 7px;
+  }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  :root {
+    --header-height: 54px;
+  }
+  header button {
+    min-height: 44px;
+  }
+  .preview canvas {
+    height: 135px;
+  }
+  .image-dialog canvas {
+    max-height: 76dvh;
+  }
+}
+@media (hover: none) {
+  button:hover {
+    background: white;
+  }
+  .primary:hover {
+    background: #326657;
   }
 }

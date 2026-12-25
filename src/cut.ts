@@ -218,13 +218,15 @@ export function bevel(
   u: number,
   pad: number,
   geometry: GeometryVersion = 4,
+  logicalWidth = ctx.canvas.width,
+  logicalHeight = ctx.canvas.height,
 ) {
   const outside = new Path2D(path);
   outside.rect(
     -2 * pad,
     -2 * pad,
-    ctx.canvas.width + 2 * pad,
-    ctx.canvas.height + 2 * pad,
+    logicalWidth + 2 * pad,
+    logicalHeight + 2 * pad,
   );
   ctx.globalCompositeOperation = "source-atop";
   for (const direction of [1, -1]) {
