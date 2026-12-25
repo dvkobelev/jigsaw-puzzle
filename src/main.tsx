@@ -315,7 +315,7 @@ function App() {
                     cols,
                     rows,
                     seed: Math.floor(Math.random() * 2 ** 32),
-                    geometry: 3,
+                    geometry: 4,
                   });
                   show(false);
                 }

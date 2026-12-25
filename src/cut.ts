@@ -1,8 +1,9 @@
 import Manufacturer from "headbreaker/src/manufacturer";
 import { flipflop } from "headbreaker/src/sequence";
+import { profiles } from "./profiles";
 
 type Point = [number, number];
-export type GeometryVersion = 1 | 2 | 3;
+export type GeometryVersion = 1 | 2 | 3 | 4;
 export const geometryPadding = (version: GeometryVersion) =>
   version === 1 ? 0.33 : 0.38;
 
@@ -14,7 +15,7 @@ export function cut(
   w: number,
   h: number,
   seed: number,
-  geometry: GeometryVersion = 3,
+  geometry: GeometryVersion = 4,
 ) {
   const u = Math.min(w, h);
   function random() {
@@ -42,6 +43,22 @@ export function cut(
       dy = b[1] - a[1],
       length = Math.hypot(dx, dy);
     const sign = (edge.isTab() ? 1 : -1) * (random() < 0.5 ? 1 : -1);
+    if (geometry === 4) {
+      const profile = profiles[Math.floor(random() * profiles.length)];
+      const mirrored = random() < 0.5;
+      const scale = 1 + vary(0.04);
+      // Preserve authored cubic controls, with a small height variation.
+      // Perpendicular depth stays proportional to the shorter cell side.
+      const points: Point[] = profile.map(([x, y]) => {
+        const t = mirrored ? 1 - x : x;
+        const k = (sign * y * u * scale) / length;
+        return [a[0] + t * dx - dy * k, a[1] + t * dy + dx * k];
+      });
+      if (mirrored) points.reverse();
+      points[0] = a;
+      points[points.length - 1] = b;
+      return points;
+    }
     if (geometry >= 2) {
       // A smoothly bowed shoulder leads into a broad neck and a rounded head.
       // All shape dimensions are based on the shorter side, so elongated pieces
@@ -200,7 +217,7 @@ export function bevel(
   path: Path2D,
   u: number,
   pad: number,
-  geometry: GeometryVersion = 3,
+  geometry: GeometryVersion = 4,
 ) {
   const outside = new Path2D(path);
   outside.rect(

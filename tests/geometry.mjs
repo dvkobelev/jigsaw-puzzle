@@ -1,5 +1,29 @@
 import assert from "node:assert/strict";
 import { build } from "esbuild";
+import { readFileSync } from "node:fs";
+import { normalize } from "../scripts/normalize-profiles.mjs";
+
+const canonical = readFileSync("src/assets/profiles-v4.svg", "utf8");
+assert.equal(normalize(canonical), canonical, "Canonical asset must be stable");
+const corelStyle =
+  "<svg>" +
+  ["narrow", "medium", "wide"]
+    .map(
+      (id) =>
+        '<path id="' +
+        id +
+        '" d="M-10 5c20,0 30,-30 50,-30 20,0 30,30 50,30"/>',
+    )
+    .join("") +
+  "</svg>";
+assert.match(
+  normalize(corelStyle),
+  /M0 330 C200 330 300 30 500 30 700 30 800 330 1000 330/,
+);
+assert.throws(
+  () => normalize(corelStyle.replace("c20", "a20")),
+  /Unsupported SVG command/,
+);
 
 // Use the same code as the browser with a recording Path2D implementation.
 const bundled = await build({
@@ -8,6 +32,7 @@ const bundled = await build({
   platform: "node",
   format: "esm",
   write: false,
+  loader: { ".svg": "text" },
 });
 const { cut, geometryPadding } = await import(
   "data:text/javascript;base64," +
@@ -63,7 +88,7 @@ for (const [w, h] of [
   [100, 10],
   [10, 100],
 ]) {
-  for (const version of [2, 3])
+  for (const version of [2, 3, 4])
     for (let seed = 0; seed < 60; seed++) {
       const tiles = cut(4, 4, w, h, seed * 913 + 1, version),
         pad = geometryPadding(version) * Math.min(w, h);
