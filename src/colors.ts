@@ -22,7 +22,5 @@ export function boardPalette(color: string) {
   return {
     surface: color,
     field: shade(0.1),
-    outside: shade(0.055),
-    border: shade(0.18),
   };
 }

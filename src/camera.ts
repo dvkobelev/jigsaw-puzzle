@@ -43,6 +43,17 @@ export function imageFitScale(width: number, height: number, view: Point) {
   return 0.94 * Math.min(view.x / width, view.y / height);
 }
 
+// The overview fits the entire logical workspace, independent of image fit.
+export function workspaceFitScale(
+  view: Point,
+  bounds: { left: number; right: number; top: number; bottom: number },
+) {
+  return Math.min(
+    view.x / (bounds.right - bounds.left),
+    view.y / (bounds.bottom - bounds.top),
+  );
+}
+
 // One initial viewport of free space on each side, in image coordinates.
 export function viewportMargins(width: number, height: number, view: Point) {
   const scale = imageFitScale(width, height, view);
@@ -59,7 +70,7 @@ export function clampCameraToWorkspace(
   function clampAxis(offset: number, size: number, min: number, max: number) {
     const low = size - max * camera.scale,
       high = -min * camera.scale;
-    // Defensive fallback if the viewport is larger than the workspace.
+    // At overview zoom, centre an axis that fits entirely in the viewport.
     return low > high
       ? (low + high) / 2
       : Math.max(low, Math.min(high, offset));

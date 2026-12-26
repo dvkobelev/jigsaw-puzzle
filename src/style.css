@@ -283,7 +283,6 @@ main > canvas:active {
   display: flex;
   flex-direction: column;
   background: var(--game-chrome);
-  border-top: 1px solid #0003;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -490,7 +489,6 @@ footer {
 .color-preview div {
   width: 40%;
   height: 64%;
-  border: 1px solid;
 }
 .touch-setting label {
   margin-bottom: 8px;

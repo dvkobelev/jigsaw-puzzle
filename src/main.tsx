@@ -772,7 +772,6 @@ function App() {
           <div
             style={{
               background: boardPalette(background).field,
-              borderColor: boardPalette(background).border,
             }}
           />
         </div>

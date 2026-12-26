@@ -20,6 +20,7 @@ import {
 import {
   resizeCamera,
   imageFitScale,
+  workspaceFitScale,
   viewportMargins,
   clampCameraToWorkspace,
   marginsForCamera,
@@ -208,11 +209,8 @@ export function game(
     }
     ctx.setTransform(scale, 0, 0, scale, ox, oy);
     if (canvas === base) {
-      ctx.strokeStyle = palette.border;
-      ctx.lineWidth = 1 / scale;
       ctx.fillStyle = palette.field;
       ctx.fillRect(0, 0, width, height);
-      ctx.strokeRect(0, 0, width, height);
     }
     if (
       list.length === 1 &&
@@ -404,14 +402,15 @@ export function game(
     ({ scale, x: ox, y: oy } = next);
   }
   const viewSize = () => ({ x: base.width, y: base.height });
-  const minScale = () => imageFitScale(width, height, viewSize());
+  const fitScale = () => imageFitScale(width, height, viewSize());
+  const minScale = () => workspaceFitScale(viewSize(), workspace);
   function clampCamera() {
     setCamera(clampCameraToWorkspace(camera(), viewSize(), workspace));
   }
   function fit() {
     cancelDrag();
     clearPointers();
-    scale = Math.max(Number.EPSILON, minScale());
+    scale = Math.max(Number.EPSILON, fitScale());
     ox = (base.width - width * scale) / 2;
     oy = (base.height - height * scale) / 2;
     request();
@@ -421,7 +420,7 @@ export function game(
     // Never force an unexpected jump back to that fit scale.
     return Math.max(
       Math.min(scale, minScale()),
-      Math.min(Math.max(scale, minScale(), (800 * ratio) / u), scale * factor),
+      Math.min(Math.max(scale, fitScale(), (800 * ratio) / u), scale * factor),
     );
   }
   function zoom(factor: number, x = base.width / 2, y = base.height / 2) {

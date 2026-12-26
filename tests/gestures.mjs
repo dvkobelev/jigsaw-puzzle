@@ -210,9 +210,23 @@ const marginsBeforeZoom = { ...savedMargins };
 board.fit();
 flush();
 equal(position().scale, 0.94 * Math.min(base.width / 600, base.height / 400));
+const fitScale = position().scale;
 board.zoom(0.01);
 flush();
-equal(position().scale, 0.94 * Math.min(base.width / 600, base.height / 400));
+const overview = position();
+equal(
+  overview.scale,
+  Math.min(
+    base.width / (600 + 2 * savedMargins.x),
+    base.height / (400 + 2 * savedMargins.y),
+  ),
+);
+assert.ok(overview.scale < fitScale);
+equal(overview.x + 300 * overview.scale, base.width / 2);
+equal(overview.y + 200 * overview.scale, base.height / 2);
+board.zoom(0.01);
+flush();
+equal(position().scale, overview.scale);
 board.zoom(2);
 flush();
 assert.deepEqual(
@@ -220,6 +234,9 @@ assert.deepEqual(
   marginsBeforeZoom,
   "zoom never changes workspace",
 );
+board.fit();
+flush();
+equal(position().scale, fitScale);
 board.destroy();
 console.log(
   "Touch drag, pinch, post-pinch pan, cancellation, desktop resize and mouse drag passed",

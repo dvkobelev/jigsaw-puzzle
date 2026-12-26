@@ -5,6 +5,7 @@ import {
   pinch,
   viewportMargins,
   imageFitScale,
+  workspaceFitScale,
   clampCameraToWorkspace,
   marginsForCamera,
 } from "../src/camera.ts";
@@ -62,6 +63,17 @@ for (const [w, h] of [
       top: -margins.y,
       bottom: h + margins.y,
     };
+    const overviewScale = workspaceFitScale(view, bounds);
+    assert.ok(overviewScale < scale);
+    assert.ok((bounds.right - bounds.left) * overviewScale <= view.x + 1e-8);
+    assert.ok((bounds.bottom - bounds.top) * overviewScale <= view.y + 1e-8);
+    const overview = clampCameraToWorkspace(
+      { scale: overviewScale, x: -1e9, y: 1e9 },
+      view,
+      bounds,
+    );
+    close(overview.x + (w * overviewScale) / 2, view.x / 2);
+    close(overview.y + (h * overviewScale) / 2, view.y / 2);
     const c = {
       scale,
       x: (view.x - w * scale) / 2,
