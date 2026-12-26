@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { GalleryImage, Party } from "./library";
 import { landscape } from "./scene";
 import { GameIcon } from "./icons";
+import { AddImages } from "./add-images";
 
 export type LibraryTab = "gallery" | "parties";
 
@@ -46,7 +47,29 @@ export function LibraryScreen({
   onDeleteImage: (image: GalleryImage) => void;
   onDeleteParty: (party: Party) => void;
 }) {
-  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    function paste(event: ClipboardEvent) {
+      if (busy || document.querySelector('[role="dialog"]')) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || target.matches("input,textarea"))
+      )
+        return;
+      const files = Array.from(event.clipboardData?.items ?? [])
+        .filter(
+          (item) => item.kind === "file" && item.type.startsWith("image/"),
+        )
+        .map((item) => item.getAsFile())
+        .filter((file): file is File => !!file);
+      if (!files.length) return;
+      event.preventDefault();
+      setTab("gallery");
+      onImport(files);
+    }
+    document.addEventListener("paste", paste);
+    return () => document.removeEventListener("paste", paste);
+  }, [busy, onImport, setTab]);
   return (
     <section
       className="library-screen"
@@ -77,27 +100,8 @@ export function LibraryScreen({
         </nav>
         {tab === "gallery" ? (
           <>
-            <input
-              hidden
-              ref={input}
-              type="file"
-              accept="image/*"
-              multiple
-              onChange={(e) => {
-                onImport(Array.from(e.target.files ?? []));
-                e.target.value = "";
-              }}
-            />
             <div className="library-grid">
-              <button
-                type="button"
-                className="add-image"
-                disabled={busy}
-                onClick={() => input.current?.click()}
-              >
-                <GameIcon name="new" />
-                <span>{busy ? "Подождите…" : "Добавить изображения"}</span>
-              </button>
+              <AddImages busy={busy} onImport={onImport} />
               {images.map((image) => (
                 <div className="library-card" key={image.id}>
                   <button

@@ -9,13 +9,22 @@ export default defineConfig({
         short_name: "Пазлы",
         theme_color: "#eeefed",
         background_color: "#eeefed",
+        share_target: {
+          action: "share",
+          method: "POST",
+          enctype: "multipart/form-data",
+          params: { files: [{ name: "images", accept: ["image/*"] }] },
+        },
         icons: [192, 512].map((n) => ({
           src: "icon-" + n + ".png",
           sizes: n + "x" + n,
           type: "image/png",
         })),
       },
-      workbox: { globPatterns: ["**/*.{html,js,css,svg,png,webp,jpg}"] },
+      workbox: {
+        globPatterns: ["**/*.{html,js,css,svg,png,webp,jpg}"],
+        importScripts: ["share-target.js"],
+      },
     }),
   ],
 });

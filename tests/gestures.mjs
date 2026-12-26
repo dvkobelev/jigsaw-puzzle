@@ -293,7 +293,7 @@ const pBase = new Canvas(),
   pTop = new Canvas(),
   tray = new Canvas();
 tray.cssWidth = 320;
-tray.cssHeight = 75;
+tray.cssHeight = 86;
 tray.dataset = {};
 tray.getBoundingClientRect = () => ({
   width: tray.cssWidth,
@@ -306,10 +306,12 @@ let boardDraws = 0,
   trayDraws = 0;
 pBase.ctx.drawImage = () => boardDraws++;
 let trayPositions = [];
+let trayWidth;
 tray.ctx.clearRect = () => {
   trayPositions = [];
 };
-tray.ctx.drawImage = (_sprite, x) => {
+tray.ctx.drawImage = (_sprite, x, _y, width) => {
+  trayWidth = width;
   trayDraws++;
   trayPositions.push(x);
 };
@@ -352,6 +354,7 @@ assert.notDeepEqual(
 assert.equal(savedPocket.filter((g) => g.inPocket).length, 9);
 assert.equal(boardDraws, 0, "pocket pieces are not rendered on field");
 assert.ok(trayDraws <= 5, "only visible pocket slots rendered");
+equal(trayWidth, 84); // 92px slot minus 8px gap (previously 74px)
 pocketGame.setEdgesOnly(true);
 flush();
 assert.equal(shownPocket, 8);
@@ -368,9 +371,9 @@ const dispatch = (canvas, event, id, x, y, pointerType = "touch") =>
     preventDefault() {},
   });
 // Pure horizontal swipe scrolls the strip without moving any groups.
-dispatch(tray, "down", 10, 230, 735);
-dispatch(tray, "move", 10, 100, 735);
-dispatch(tray, "up", 10, 100, 735);
+dispatch(tray, "down", 10, 230, 743);
+dispatch(tray, "move", 10, 100, 743);
+dispatch(tray, "up", 10, 100, 743);
 flush();
 assert.equal(shownPocket, 9);
 let keyboardScroll = false;
@@ -384,17 +387,17 @@ assert.ok(keyboardScroll, "pocket supports keyboard scrolling without buttons");
 flush();
 const first = savedPocket[0],
   previousPocketPosition = { x: first.x, y: first.y };
-dispatch(tray, "down", 11, 51, 735);
-dispatch(tray, "move", 11, 51, 640);
-dispatch(tray, "cancel", 11, 51, 640);
+dispatch(tray, "down", 11, 56, 743);
+dispatch(tray, "move", 11, 56, 640);
+dispatch(tray, "cancel", 11, 56, 640);
 flush();
 assert.equal(shownPocket, 9);
 equal(first.x, previousPocketPosition.x);
 equal(first.y, previousPocketPosition.y);
 // Starting on a real piece and moving horizontally scrolls, not drags.
 const initialTrayPositions = [...trayPositions];
-dispatch(tray, "down", 20, 51, 735, "mouse");
-dispatch(tray, "move", 20, 20, 735, "mouse");
+dispatch(tray, "down", 20, 56, 743, "mouse");
+dispatch(tray, "move", 20, 20, 743, "mouse");
 flush();
 assert.notDeepEqual(
   trayPositions,
@@ -419,7 +422,7 @@ flush();
 assert.equal(shownPocket, 9);
 assert.deepEqual({ x: first.x, y: first.y }, previousPocketPosition);
 // The same empty space can still be used to scroll.
-dispatch(tray, "down", 22, 51, 701, "mouse");
+dispatch(tray, "down", 22, 56, 701, "mouse");
 dispatch(tray, "move", 22, 20, 701, "mouse");
 dispatch(tray, "up", 22, 20, 701, "mouse");
 flush();
@@ -428,15 +431,15 @@ assert.equal(shownPocket, 9);
 tray.onkeydown({ key: "Home", preventDefault() {} });
 flush();
 // A direct upward mouse gesture also grabs the piece.
-dispatch(tray, "down", 23, 51, 735, "mouse");
-dispatch(tray, "move", 23, 51, 640, "mouse");
+dispatch(tray, "down", 23, 56, 743, "mouse");
+dispatch(tray, "move", 23, 56, 640, "mouse");
 assert.notDeepEqual({ x: first.x, y: first.y }, previousPocketPosition);
-dispatch(tray, "cancel", 23, 51, 640, "mouse");
+dispatch(tray, "cancel", 23, 56, 640, "mouse");
 flush();
 assert.equal(shownPocket, 9);
 // A touch swipe can turn upward after starting horizontal scrolling.
-dispatch(tray, "down", 12, 51, 735);
-dispatch(tray, "move", 12, 20, 735);
+dispatch(tray, "down", 12, 56, 743);
+dispatch(tray, "move", 12, 20, 743);
 equal(first.x, previousPocketPosition.x);
 equal(first.y, previousPocketPosition.y);
 dispatch(tray, "move", 12, 20, 640);
@@ -456,8 +459,8 @@ const centerOfFirst = screen(
 // Return the same single piece to the pocket, preserving its last board position.
 const onBoardPosition = { x: first.x, y: first.y };
 dispatch(pTop, "down", 13, centerOfFirst.x + 10, centerOfFirst.y + 50);
-dispatch(pTop, "move", 13, 51, 735);
-dispatch(pTop, "up", 13, 51, 735);
+dispatch(pTop, "move", 13, 56, 743);
+dispatch(pTop, "up", 13, 56, 743);
 flush();
 assert.equal(shownPocket, 9);
 assert.ok(first.inPocket);

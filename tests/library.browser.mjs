@@ -25,12 +25,23 @@ const start = async (name, grid) => {
   await card(name).first().tap();
   await page.getByRole("button", { name: "Начать игру" }).waitFor();
   if (grid) {
-    const selector = page.getByLabel("Количество деталей");
+    const selector = page.getByRole("radiogroup", {
+      name: "Количество деталей",
+    });
     const preview = page.locator(".setup-preview canvas");
     const before = await preview.evaluate((c) => c.toDataURL());
-    const previous = await selector.inputValue();
-    await selector.selectOption({ index: grid });
-    if (previous !== (await selector.inputValue())) {
+    const previous = await selector
+      .getByRole("radio", { checked: true })
+      .getAttribute("aria-label");
+    await selector.getByRole("radio", { checked: true }).press("Home");
+    for (let i = 0; i < grid; i++)
+      await selector.getByRole("radio", { checked: true }).press("ArrowRight");
+    if (
+      previous !==
+      (await selector
+        .getByRole("radio", { checked: true })
+        .getAttribute("aria-label"))
+    ) {
       assert.notEqual(await preview.evaluate((c) => c.toDataURL()), before);
       assert.match(
         await preview.getAttribute("aria-label"),
@@ -121,7 +132,7 @@ try {
   console.log("Two independent parties survive reload");
   await tab("Галерея").tap();
   await page
-    .locator("input[type=file]")
+    .locator(".image-file-input")
     .setInputFiles([
       "public/images/japan-thumb.webp",
       "public/images/mediterranean-thumb.webp",

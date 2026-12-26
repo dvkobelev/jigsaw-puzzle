@@ -255,7 +255,7 @@ main {
   background: #dfe3df;
 }
 main.with-pocket {
-  --pocket-space: 94px;
+  --pocket-space: 106px;
 }
 main > canvas {
   position: absolute;
@@ -421,6 +421,41 @@ footer {
   max-height: calc(100% - 24px);
   padding: 12px;
 }
+.completion-dialog {
+  width: min(560px, calc(100% - 32px));
+  padding: 20px;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+.completion-picture {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #e8eae8;
+}
+.completion-picture canvas {
+  max-width: 100%;
+  max-height: min(52dvh, 480px);
+}
+.completion-stats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: 12px;
+  margin: 18px 0;
+}
+.completion-stats > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.completion-stats small {
+  white-space: normal;
+}
+.completion-stats strong {
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
 .settings-dialog,
 .restart-dialog {
   width: min(420px, calc(100% - 32px));
@@ -557,7 +592,7 @@ aside {
     height: 44px;
   }
   main.with-pocket {
-    --pocket-space: 86px;
+    --pocket-space: 98px;
   }
   section {
     padding-top: 12px;
@@ -609,7 +644,7 @@ aside {
     --header-height: 54px;
   }
   main.with-pocket {
-    --pocket-space: 68px;
+    --pocket-space: 77px;
   }
   .image-dialog canvas {
     max-height: calc(100dvh - 100px);
@@ -825,7 +860,7 @@ aside {
   max-height: min(
     56dvh,
     560px,
-    max(140px, calc(100dvh - var(--header-total) - 335px))
+    max(140px, calc(100dvh - var(--header-total) - 380px))
   );
 }
 .setup-info {
@@ -844,23 +879,85 @@ aside {
   flex: 0 0 auto;
 }
 .setup-controls {
-  max-width: 420px;
+  max-width: 520px;
   margin: 18px auto 0;
 }
-.setup-controls label {
-  display: flex;
-  align-items: stretch;
-  flex-direction: column;
-  gap: 8px;
-  padding: 0;
-  border: 0;
-  margin: 0 0 12px;
+.grid-picker-label {
+  text-align: center;
+  font-weight: 600;
+  margin-bottom: 6px;
 }
-.setup-controls select {
-  max-width: 100%;
-  width: 100%;
-  min-height: 48px;
-  font-size: 16px;
+.grid-picker {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+.grid-rail {
+  --option-width: clamp(82px, 22vw, 100px);
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding-block: 4px;
+}
+.grid-rail::-webkit-scrollbar {
+  display: none;
+}
+.grid-rail::before,
+.grid-rail::after {
+  content: "";
+  flex: 0 0 max(0px, calc((100% - var(--option-width)) / 2));
+}
+.grid-option {
+  flex: 0 0 var(--option-width);
+  min-height: 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 3px;
+  scroll-snap-align: center;
+  border: 0;
+  background: transparent;
+  color: #64736a;
+  border-radius: 12px;
+}
+.grid-option strong {
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.grid-option small {
+  font-size: 11px;
+}
+.grid-option[aria-checked="true"] {
+  color: #24604a;
+  background: #e0efe5;
+}
+.grid-option[aria-checked="true"] strong {
+  font-size: 29px;
+}
+.grid-option[aria-checked="true"] small {
+  color: #3a6a55;
+}
+.grid-arrow {
+  width: 36px;
+  height: 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: #426b56;
+}
+.grid-arrow-next .game-icon {
+  transform: rotate(180deg);
 }
 .setup-controls .start {
   min-height: 48px;
@@ -880,4 +977,38 @@ aside {
       max(120px, calc(100dvh - var(--header-total) - 300px))
     );
   }
+}
+
+.import-dialog {
+  width: min(460px, calc(100% - 32px));
+  padding: 20px;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+.import-options,
+.import-url {
+  display: grid;
+  gap: 8px;
+}
+.import-options button,
+.import-url button,
+.import-url input {
+  min-height: 44px;
+}
+.import-url label {
+  margin: 12px 0 0;
+  padding-top: 16px;
+}
+.import-url input {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  padding: 10px 12px;
+  border: 1px solid #d5ded8;
+  border-radius: 9px;
+}
+.import-error {
+  color: #a12929;
+  line-height: 1.4;
+  margin-bottom: 0;
 }

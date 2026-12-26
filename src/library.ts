@@ -23,6 +23,9 @@ export type Party = {
   geometry: GeometryVersion;
   workspaceMargins?: WorkspaceMargins;
   progress: number;
+  elapsedMs?: number;
+  // Old saves have no recorded duration before the timing feature.
+  timePartial?: boolean;
   updatedAt: number;
 };
 export type PartyState = { groups: Group[]; edgesOnly: boolean };
@@ -118,8 +121,8 @@ async function describeImage(
     bitmap.close();
   }
 }
-export async function importImage(file: File) {
-  const meta = await describeImage(file);
+export async function importImage(file: File, id?: string) {
+  const meta = await describeImage(file, id);
   await setMany([
     [imageMeta(meta.id), meta],
     [imageData(meta.id), file],
@@ -143,6 +146,9 @@ export function saveParty(party: Party, state: PartyState) {
     [partyMeta(party.id), party],
     [partyData(party.id), structuredClone(state)],
   ]);
+}
+export function savePartyMetadata(party: Party) {
+  return setMany([[partyMeta(party.id), party]]);
 }
 export function openParty(id: string) {
   return get<PartyState>(partyData(id));
@@ -219,4 +225,24 @@ async function migrateLegacy() {
 export async function loadLibrary() {
   await migrateLegacy();
   return allMetadata();
+}
+
+// The installed PWA receives shared images from the local service worker.
+// Stable IDs make a retry after interruption idempotent.
+export async function importSharedImages(id: string) {
+  if (!/^[a-f0-9-]{36}$/i.test(id)) throw new Error("Invalid share ID");
+  const key = "share-inbox:" + id;
+  const files = await get<File[]>(key);
+  if (!files?.length) throw new Error("Missing shared images");
+  const images: GalleryImage[] = [];
+  let failed = 0;
+  for (let i = 0; i < files.length; i++) {
+    try {
+      images.push(await importImage(files[i], "shared:" + id + ":" + i));
+    } catch {
+      failed++;
+    }
+  }
+  await delMany([key]);
+  return { images, failed };
 }

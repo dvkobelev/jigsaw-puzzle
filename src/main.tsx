@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { game, type Group, type Picture } from "./game";
 import "./style.css";
 import { gridsFor, nearestGrid, type Grid } from "./grid";
+import { GridPicker } from "./grid-picker";
 import { boardPalette, defaultBackground, validBackground } from "./colors";
 import {
   defaultTouchTolerance,
@@ -20,15 +21,18 @@ import {
   builtins,
   loadLibrary,
   importImage,
+  importSharedImages,
   openImage,
   openParty,
   saveParty,
+  savePartyMetadata,
   deleteParty,
   deleteImage,
   newId,
   type Party,
   type GalleryImage,
 } from "./library";
+import { playClock, formatPlayTime } from "./play-time";
 
 type Session = Party & {
   image: Picture;
@@ -37,7 +41,15 @@ type Session = Party & {
 };
 type DeleteTarget =
   { type: "image"; item: GalleryImage } | { type: "party"; item: Party };
-function Preview({ image, grid }: { image: Picture; grid?: Grid }) {
+function Preview({
+  image,
+  grid,
+  label = "Образец изображения",
+}: {
+  image: Picture;
+  grid?: Grid;
+  label?: string;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   const cols = grid?.cols,
     rows = grid?.rows;
@@ -81,7 +93,7 @@ function Preview({ image, grid }: { image: Picture; grid?: Grid }) {
       aria-label={
         grid
           ? `Предпросмотр сетки: ${grid.cols} × ${grid.rows}, ${grid.count} деталей`
-          : "Образец изображения"
+          : label
       }
     />
   );
@@ -164,9 +176,10 @@ function App() {
         return true;
       }
     }),
-    [modal, setModal] = useState<"settings" | "restart" | "preview" | null>(
-      null,
-    ),
+    [modal, setModal] = useState<
+      "settings" | "restart" | "preview" | "complete" | null
+    >(null),
+    [result, setResult] = useState<Party>(),
     [pocketCount, setPocketCount] = useState(0),
     [freeCount, setFreeCount] = useState(0),
     [error, warn] = useState(""),
@@ -242,16 +255,66 @@ function App() {
   const storageError = () => warn("Браузер не смог сохранить партию.");
   useEffect(() => {
     loadLibrary()
-      .then(({ images, parties }) => {
+      .then(async ({ images, parties }) => {
         setImages(images);
         setParties(parties);
-        if (parties.length) setTab("parties");
+        const url = new URL(location.href);
+        const shared = url.searchParams.get("shared");
+        if (shared || url.searchParams.has("share-error")) {
+          setTab("gallery");
+          try {
+            if (!shared) throw new Error("Share failed");
+            const imported = await importSharedImages(shared);
+            setImages((items) => [
+              ...items.filter(
+                (item) =>
+                  !imported.images.some((image) => image.id === item.id),
+              ),
+              ...imported.images,
+            ]);
+            if (imported.failed)
+              warn(`Не удалось добавить изображений: ${imported.failed}.`);
+          } catch {
+            warn("Не удалось получить изображения из меню «Поделиться».");
+          }
+          url.searchParams.delete("shared");
+          url.searchParams.delete("share-error");
+          history.replaceState(null, "", url);
+        } else if (parties.length) setTab("parties");
       })
       .catch(() => warn("Не удалось открыть сохранённую библиотеку."))
       .finally(() => wait(false));
   }, []);
   useEffect(() => {
     if (!session) return;
+    const clock = playClock(session.elapsedMs);
+    let latestParty: Party | undefined;
+    let finished = false;
+    let completionTimer: ReturnType<typeof setTimeout> | undefined;
+    const total = session.cols * session.rows;
+    const previouslyFinished = session.progress >= total;
+    // A legacy complete game has no timing data. For an unfinished one,
+    // start measuring now and label the result as partial.
+    const timePartial = session.timePartial ?? session.elapsedMs === undefined;
+    function checkpoint() {
+      if (!latestParty || finished) return;
+      const elapsedMs = clock.read();
+      if (latestParty.elapsedMs === elapsedMs) return;
+      const party = { ...latestParty, elapsedMs };
+      latestParty = party;
+      setParties((items) =>
+        items.map((item) => (item.id === party.id ? party : item)),
+      );
+      lastSave.current = savePartyMetadata(party).catch(storageError);
+    }
+    function pause() {
+      clock.pause();
+      checkpoint();
+    }
+    function syncVisibility() {
+      if (document.visibilityState === "visible" && !finished) clock.resume();
+      else pause();
+    }
     const instance = game(
       base.current!,
       top.current!,
@@ -270,7 +333,16 @@ function App() {
           groups.filter((g) => !g.locked && !g.inPocket && g.ids.length === 1)
             .length,
         );
+        const completedNow = progress >= total && !finished;
+        if (completedNow) {
+          clock.pause();
+          finished = true;
+        }
         const { id, imageId, cols, rows, seed, geometry } = session;
+        const elapsedMs =
+          previouslyFinished && session.elapsedMs === undefined
+            ? undefined
+            : clock.read();
         const party: Party = {
           id,
           imageId,
@@ -280,8 +352,11 @@ function App() {
           geometry,
           workspaceMargins,
           progress,
+          elapsedMs,
+          timePartial,
           updatedAt: Date.now(),
         };
+        latestParty = party;
         setParties((items) => [
           party,
           ...items.filter((p) => p.id !== party.id),
@@ -290,6 +365,14 @@ function App() {
           groups,
           edgesOnly: filtered,
         }).catch(storageError);
+        if (completedNow) {
+          setResult(party);
+          // Let the final connection animation finish before showing the result.
+          completionTimer = setTimeout(
+            () => setModal("complete"),
+            previouslyFinished ? 0 : 600,
+          );
+        }
       },
       session.edgesOnly,
       background,
@@ -305,7 +388,18 @@ function App() {
       },
     );
     board.current = instance;
+    syncVisibility();
+    const interval = setInterval(checkpoint, 15000);
+    document.addEventListener("visibilitychange", syncVisibility);
+    window.addEventListener("pagehide", pause);
+    window.addEventListener("pageshow", syncVisibility);
     return () => {
+      pause();
+      clearInterval(interval);
+      clearTimeout(completionTimer);
+      document.removeEventListener("visibilitychange", syncVisibility);
+      window.removeEventListener("pagehide", pause);
+      window.removeEventListener("pageshow", syncVisibility);
       instance.destroy();
       board.current = null;
     };
@@ -322,6 +416,8 @@ function App() {
     choose(undefined);
   }
   function home(next: LibraryTab) {
+    setModal(null);
+    setResult(undefined);
     warn("");
     closePicture();
     play(undefined);
@@ -330,12 +426,15 @@ function App() {
   function restartGame() {
     if (!session) return;
     setModal(null);
+    setResult(undefined);
     warn("");
     play({
       ...session,
       groups: undefined,
       edgesOnly: false,
       progress: 0,
+      elapsedMs: 0,
+      timePartial: false,
     });
   }
   async function upload(files: File[]) {
@@ -627,19 +726,12 @@ function App() {
               </small>
             </div>
             <div className="setup-controls">
-              <label>
-                Количество деталей
-                <select
-                  value={chosen?.value ?? ""}
-                  onChange={(e) => select(e.target.value)}
-                >
-                  {grids.map((g) => (
-                    <option key={g.value} value={g.value}>
-                      {g.count} шт. · {g.cols} × {g.rows}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="grid-picker-label">Количество деталей</div>
+              <GridPicker
+                grids={grids}
+                value={chosen?.value ?? ""}
+                onChange={select}
+              />
               <button
                 disabled={busy || !chosen}
                 className="primary start"
@@ -655,6 +747,7 @@ function App() {
                     seed: Math.floor(Math.random() * 2 ** 32),
                     geometry: 4,
                     progress: 0,
+                    elapsedMs: 0,
                     updatedAt: Date.now(),
                   });
                   choose(undefined);
@@ -711,6 +804,44 @@ function App() {
           returnFocus={previewTrigger}
         >
           <Preview image={session.image} />
+        </Modal>
+      )}
+      {session && result && (
+        <Modal
+          open={modal === "complete"}
+          onOpenChange={(open) => !open && setModal(null)}
+          title="Пазл собран!"
+          className="completion-dialog"
+          returnFocus={menuTrigger}
+        >
+          <div className="completion-picture">
+            <Preview image={session.image} label="Собранное изображение" />
+          </div>
+          <div className="completion-stats">
+            <div>
+              <small>Деталей</small>
+              <strong>{result.cols * result.rows}</strong>
+            </div>
+            <div>
+              <small>
+                {result.timePartial && result.elapsedMs !== undefined
+                  ? "Время с обновления"
+                  : "Время игры"}
+              </small>
+              <strong>
+                {result.elapsedMs === undefined
+                  ? "Нет данных"
+                  : formatPlayTime(result.elapsedMs)}
+              </strong>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="primary start"
+            onClick={() => home("gallery")}
+          >
+            Выбрать другое изображение
+          </button>
         </Modal>
       )}
       <Modal

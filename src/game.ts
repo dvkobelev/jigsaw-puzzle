@@ -155,7 +155,7 @@ export function game(
   let pocketDirty = true,
     pocketScroll = 0;
   let pocketItems: Group[] = [];
-  const slot = 82;
+  const slot = 92;
   let pocketGesture:
     | {
         id: number;
