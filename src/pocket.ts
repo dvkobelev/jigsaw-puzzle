@@ -146,6 +146,25 @@ export function pocketIndexAt(
   }
   return Math.floor((x + scroll) / layout.pitch);
 }
+// Pointer capture keeps reporting coordinates beyond the viewport. The
+// outward edge of a pocket is not an exit back onto the playing field.
+export function isPocketDrop(
+  vertical: boolean,
+  rect:
+    { left: number; top: number; width: number; height: number } | undefined,
+  x: number,
+  y: number,
+) {
+  if (!rect || rect.width <= 0 || rect.height <= 0) return false;
+  const outward = vertical ? x - rect.left : y - rect.top;
+  const along = vertical ? y - rect.top : x - rect.left;
+  const depth = vertical ? rect.width : rect.height;
+  const length = vertical ? rect.height : rect.width;
+  // Beyond the external edge, even a diagonal overshoot is a pocket drop.
+  // The insertion helper clamps the selection to the nearest visible cell.
+  return outward >= depth || (outward >= 0 && along >= 0 && along <= length);
+}
+
 // A drop on safe-area padding or the side pocket's grid margin still maps
 // to the nearest visible cell. The empty cells after the list append instead.
 export function pocketInsertionIndex(
@@ -174,6 +193,51 @@ export function pocketInsertionIndex(
 
 export function pocketGestureAxes(vertical: boolean, dx: number, dy: number) {
   return vertical ? { along: dy, outward: dx } : { along: dx, outward: dy };
+}
+
+// Scroll speed is measured in CSS pixels/ms, independent of DPR and layout.
+export const pocketVelocityWindow = 100;
+export type PocketScrollSample = { scroll: number; time: number };
+
+export function pocketReleaseVelocity(
+  samples: readonly PocketScrollSample[],
+  releasedAt: number,
+) {
+  const last = samples.at(-1);
+  if (
+    !last ||
+    !Number.isFinite(last.time) ||
+    !Number.isFinite(releasedAt) ||
+    releasedAt - last.time > 80
+  )
+    return 0;
+  let first = last;
+  let direction = 0;
+  // A last-moment change of direction should never fling the old way.
+  for (let i = samples.length - 2; i >= 0; i--) {
+    const sample = samples[i];
+    if (last.time - sample.time > pocketVelocityWindow) break;
+    const sign = Math.sign(first.scroll - sample.scroll);
+    if (sign && direction && sign !== direction) break;
+    direction ||= sign;
+    first = sample;
+  }
+  if (last.time - first.time < 8) return 0;
+  const velocity =
+    (last.scroll - first.scroll) / Math.max(8, releasedAt - first.time);
+  return Math.abs(velocity) < 0.12
+    ? 0
+    : Math.max(-3.5, Math.min(3.5, velocity));
+}
+
+// Integrate exponential friction exactly, so distance is frame-rate independent.
+export function pocketFlingStep(velocity: number, elapsed: number) {
+  const decay = Math.exp(-elapsed / 200);
+  const next = velocity * decay;
+  return {
+    delta: velocity * 200 * (1 - decay),
+    velocity: Math.abs(next) < 0.04 ? 0 : next,
+  };
 }
 
 // A short, interruptible FLIP-style reflow. Offsets are relative to the

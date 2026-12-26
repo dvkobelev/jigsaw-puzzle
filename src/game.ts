@@ -33,7 +33,12 @@ import {
   pocketCell,
   pocketIndexAt,
   pocketInsertionIndex,
+  isPocketDrop,
   pocketGestureAxes,
+  pocketReleaseVelocity,
+  pocketFlingStep,
+  pocketVelocityWindow,
+  type PocketScrollSample,
   pocketMotionAt,
   pocketMotionDuration,
   reflowPocketMotion,
@@ -212,6 +217,10 @@ export function game(
   const onBoard = (g: Group) => !g.inPocket && (pocketEnabled || visible(g));
   let pocketDirty = true,
     pocketScroll = 0;
+  let pocketFling: { velocity: number; last: number } | undefined;
+  function stopPocketFling() {
+    pocketFling = undefined;
+  }
   let pocketItems: Group[] = [];
   let lastPocketLayout: PocketLayout | undefined;
   let pocketMotion = new Map<Group, PocketMotion>();
@@ -235,6 +244,7 @@ export function game(
         mode: "pending" | "scroll" | "drag";
         group?: Group;
         anchor?: Point;
+        samples?: PocketScrollSample[];
       }
     | undefined;
   function refreshPocket(animate = true) {
@@ -245,6 +255,7 @@ export function game(
       next.length !== pocketItems.length ||
       next.some((group, i) => group !== pocketItems[i]);
     if (changed) {
+      stopPocketFling();
       if (animate && !reducedMotion && lastPocketLayout && pocketEnabled) {
         const newScroll = clampPocketScroll(
           lastPocketLayout,
@@ -401,6 +412,14 @@ export function game(
       ? (options.pocketArea?.getBoundingClientRect() ?? pocketRect())
       : undefined;
   }
+  function droppingInPocket(e: MouseEvent) {
+    return isPocketDrop(
+      pocket?.dataset.position === "right",
+      pocketDropRect(),
+      e.clientX,
+      e.clientY,
+    );
+  }
   function inside(e: MouseEvent, rect: DOMRect | undefined) {
     return (
       !!rect &&
@@ -452,8 +471,10 @@ export function game(
         lastPocketLayout.pitch !== layout.pitch ||
         lastPocketLayout.gridLeft !== layout.gridLeft ||
         lastPocketLayout.length !== layout.length)
-    )
+    ) {
       clearPocketMotion();
+      stopPocketFling();
+    }
     pocketScroll = lastPocketLayout
       ? reflowPocketScroll(
           lastPocketLayout,
@@ -581,7 +602,20 @@ export function game(
     const layout = currentPocketLayout(rect);
     if (!pocket || !rect || !layout) {
       clearPocketMotion();
+      stopPocketFling();
       return;
+    }
+    if (pocketFling) {
+      const elapsed = Math.max(0, now - pocketFling.last);
+      // A suspended/backgrounded tab must not resume a stale fling.
+      if (elapsed > 250) stopPocketFling();
+      else {
+        const step = pocketFlingStep(pocketFling.velocity, elapsed);
+        const target = pocketScroll + step.delta;
+        pocketScroll = clampPocketScroll(layout, pocketItems.length, target);
+        if (!step.velocity || pocketScroll !== target) stopPocketFling();
+        else pocketFling = { velocity: step.velocity, last: now };
+      }
     }
     if (pocketMotion.size) {
       const t = Math.max(
@@ -615,7 +649,7 @@ export function game(
     }
     ctx.globalAlpha = 1;
     ctx.resetTransform();
-    if (pocketMotion.size) request(false);
+    if (pocketMotion.size || pocketFling) requestPocket();
   }
   function fieldDistance(point: Point) {
     const rect = pocketDropRect();
@@ -784,6 +818,7 @@ export function game(
     request(false);
   }
   function scrollPocket(delta: number) {
+    stopPocketFling();
     const layout = currentPocketLayout();
     if (!layout) return;
     pocketScroll = clampPocketScroll(
@@ -822,6 +857,7 @@ export function game(
   }
   function zoom(factor: number, x = base.width / 2, y = base.height / 2) {
     if (pointers.size || pocketGesture) return;
+    stopPocketFling();
     stopSettling();
     const at = { x, y };
     setCamera(transformCamera(camera(), at, at, boundedScale(factor)));
@@ -857,6 +893,7 @@ export function game(
     request();
   }
   function clearPointers() {
+    stopPocketFling();
     const ids = [...pointers.keys()];
     pointers.clear();
     for (const id of ids)
@@ -880,6 +917,7 @@ export function game(
         [...pointers.values()].some((p) => p.type !== "touch"))
     )
       return;
+    stopPocketFling();
     stopSettling();
     const point = localPoint(e);
     pointers.set(e.pointerId, { ...point, type: e.pointerType });
@@ -958,7 +996,7 @@ export function game(
         }
         if (pocket)
           pocket.dataset.dropActive = String(
-            canPocket(drag) && inside(e, pocketDropRect()),
+            canPocket(drag) && droppingInPocket(e),
           );
       } else {
         ox += dx;
@@ -1024,7 +1062,7 @@ export function game(
       top.releasePointerCapture(e.pointerId);
     if (!pointers.size) {
       if (transfer) moveTransfer(e);
-      if (drag && inside(e, pocketDropRect())) {
+      if (drag && droppingInPocket(e)) {
         if (canPocket(drag)) returnToPocket(e);
         else cancelDrag();
       } else finish();
@@ -1093,6 +1131,7 @@ export function game(
     pocket.onpointerdown = (e) => {
       if (!pocketEnabled || pocketGesture || pointers.size || e.button !== 0)
         return;
+      stopPocketFling();
       const rect = pocketRect();
       const layout = currentPocketLayout(rect);
       if (!rect || !layout) return;
@@ -1120,6 +1159,10 @@ export function game(
         mode: "pending",
         group,
         anchor,
+        samples:
+          e.pointerType === "touch" && !reducedMotion
+            ? [{ scroll: pocketScroll, time: e.timeStamp }]
+            : undefined,
       };
       pocket.setPointerCapture(e.pointerId);
     };
@@ -1163,6 +1206,14 @@ export function game(
         scrollPocket(
           layout.vertical ? g.last.y - e.clientY : g.last.x - e.clientX,
         );
+      if (g.samples && g.mode !== "drag") {
+        g.samples.push({ scroll: pocketScroll, time: e.timeStamp });
+        while (
+          g.samples.length > 2 &&
+          g.samples[0].time < e.timeStamp - pocketVelocityWindow
+        )
+          g.samples.shift();
+      }
       g.last = { x: e.clientX, y: e.clientY };
     };
     pocket.onpointerup = (e) => {
@@ -1175,10 +1226,16 @@ export function game(
         if (inside(e, top.getBoundingClientRect())) {
           placePocketDrag(e);
           finish();
-        } else if (transfer && inside(e, pocketDropRect())) {
+        } else if (transfer && droppingInPocket(e)) {
           moveTransfer(e);
           returnToPocket(e);
         } else cancelDrag();
+      } else if (g.mode === "scroll" && g.samples) {
+        const velocity = pocketReleaseVelocity(g.samples, e.timeStamp);
+        if (velocity) {
+          pocketFling = { velocity, last: performance.now() };
+          requestPocket();
+        }
       }
     };
     pocket.onpointercancel = pocket.onlostpointercapture = (e) => {

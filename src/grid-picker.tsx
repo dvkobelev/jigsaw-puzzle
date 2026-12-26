@@ -17,7 +17,9 @@ export function GridPicker({
     grids.findIndex((grid) => grid.value === value),
   );
   const buttons = useRef<HTMLButtonElement[]>([]);
-  // Keep the initial index stable; Embla handles drag, momentum and resizing.
+  const dragging = useRef(false);
+  const lastVisible = useRef(selected);
+  // Keep the initial index stable; Embla handles dragging and snapping.
   const startIndex = useRef(selected);
   const [rail, api] = useEmblaCarousel({
     align: "center",
@@ -29,19 +31,73 @@ export function GridPicker({
 
   useEffect(() => {
     if (!api) return;
+    const selectIndex = (index: number) => {
+      const grid = grids[index];
+      if (grid) {
+        lastVisible.current = index;
+        onChange(grid.value);
+      }
+    };
+    // Read the rendered position, not Embla's predicted momentum target.
+    const nearest = () => {
+      const progress = api.scrollProgress();
+      return api
+        .scrollSnapList()
+        .reduce(
+          (best, snap, index, snaps) =>
+            Math.abs(snap - progress) < Math.abs(snaps[best] - progress)
+              ? index
+              : best,
+          0,
+        );
+    };
     const sync = () => {
-      const grid = grids[api.selectedScrollSnap()];
-      if (grid) onChange(grid.value);
+      if (!dragging.current) selectIndex(api.selectedScrollSnap());
+    };
+    const followCenter = () => {
+      if (!dragging.current) return;
+      const index = nearest();
+      if (index !== lastVisible.current) selectIndex(index);
+    };
+    const startDrag = () => {
+      dragging.current = true;
+      followCenter();
+    };
+    const endDrag = () => {
+      if (!dragging.current) return;
+      const index = nearest();
+      dragging.current = false;
+      selectIndex(index);
+      // Override the release momentum: the visible centered option wins.
+      api.scrollTo(
+        index,
+        matchMedia("(prefers-reduced-motion: reduce)").matches,
+      );
+    };
+    const reInit = () => {
+      dragging.current = false;
+      api.scrollTo(lastVisible.current, true);
     };
     api.on("select", sync);
+    api.on("pointerDown", startDrag);
+    api.on("scroll", followCenter);
+    api.on("pointerUp", endDrag);
+    api.on("reInit", reInit);
     return () => {
       api.off("select", sync);
+      api.off("pointerDown", startDrag);
+      api.off("scroll", followCenter);
+      api.off("pointerUp", endDrag);
+      api.off("reInit", reInit);
     };
   }, [api, grids, onChange]);
 
   useEffect(() => {
-    if (api && api.selectedScrollSnap() !== selected)
-      api.scrollTo(selected, true);
+    if (!dragging.current) {
+      lastVisible.current = selected;
+      if (api && api.selectedScrollSnap() !== selected)
+        api.scrollTo(selected, true);
+    }
   }, [api, selected]);
 
   function choose(index: number, focus = false) {

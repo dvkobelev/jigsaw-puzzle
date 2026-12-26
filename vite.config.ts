@@ -9,7 +9,7 @@ export default defineConfig({
       manifest: {
         name: "Пазлы",
         short_name: "Пазлы",
-        theme_color: "#eeefed",
+        theme_color: "#303b3d",
         background_color: "#eeefed",
         share_target: {
           action: "share",

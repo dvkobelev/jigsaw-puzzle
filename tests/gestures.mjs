@@ -436,15 +436,127 @@ inner.inPocket = true;
 pocketGame.setEdgesOnly(false);
 flush();
 assert.equal(shownPocket, 9);
-const dispatch = (canvas, event, id, x, y, pointerType = "touch") =>
+const dispatch = (canvas, event, id, x, y, pointerType = "touch", timeStamp) =>
   canvas["onpointer" + event]({
     pointerId: id,
     button: 0,
     pointerType,
+    timeStamp,
     clientX: x,
     clientY: y,
     preventDefault() {},
   });
+// A touch fling continues only after a parallel swipe, with no board redraw.
+function flingTest(vertical, pointerType = "touch", pause = 0) {
+  tray.onkeydown({ key: "Home", preventDefault() {} });
+  flush();
+  const t = performance.now();
+  const x = vertical ? 56 : 230,
+    y = vertical ? 850 : 743;
+  dispatch(tray, "down", 50, x, y, pointerType, t);
+  dispatch(
+    tray,
+    "move",
+    50,
+    x - (vertical ? 0 : 25),
+    y - (vertical ? 25 : 0),
+    pointerType,
+    t + 25,
+  );
+  dispatch(
+    tray,
+    "move",
+    50,
+    x - (vertical ? 0 : 50),
+    y - (vertical ? 50 : 0),
+    pointerType,
+    t + 50,
+  );
+  flush();
+  const sprite = [...traySprites.keys()][1];
+  const axis = vertical ? "y" : "x";
+  const before = traySprites.get(sprite)[axis];
+  dispatch(
+    tray,
+    "up",
+    50,
+    x - (vertical ? 0 : 50),
+    y - (vertical ? 50 : 0),
+    pointerType,
+    t + 50 + pause,
+  );
+  const started = performance.now();
+  const boardBefore = boardDraws;
+  flush(started + 16);
+  const after = traySprites.get(sprite)[axis];
+  if (pointerType === "touch" && !pause) {
+    assert.ok(after < before, "touch continues scrolling after release");
+    assert.equal(boardDraws, boardBefore, "fling does not redraw the board");
+    // Interruption must preserve the painted position and cancel motion.
+    dispatch(
+      tray,
+      "down",
+      51,
+      vertical ? 56 : 150,
+      vertical ? 810 : 743,
+      "touch",
+      t + 70,
+    );
+    flush(started + 40);
+    equal(traySprites.get(sprite)[axis], after);
+    dispatch(
+      tray,
+      "up",
+      51,
+      vertical ? 56 : 150,
+      vertical ? 810 : 743,
+      "touch",
+      t + 90,
+    );
+    flush(started + 70);
+    equal(traySprites.get(sprite)[axis], after);
+  } else equal(after, before);
+}
+flingTest(false);
+flingTest(false, "mouse");
+flingTest(false, "touch", 120);
+// Coasting toward the end clamps precisely and leaves no running frame.
+tray.onkeydown({ key: "End", preventDefault() {} });
+flush();
+const endPositions = [...trayPositions];
+tray.onwheel({ deltaMode: 0, deltaX: -45, deltaY: 0, preventDefault() {} });
+flush();
+const edgeTime = performance.now();
+dispatch(tray, "down", 52, 200, 743, "touch", edgeTime);
+dispatch(tray, "move", 52, 180, 743, "touch", edgeTime + 20);
+dispatch(tray, "up", 52, 180, 743, "touch", edgeTime + 20);
+flush(performance.now() + 100);
+assert.deepEqual(
+  trayPositions,
+  endPositions,
+  "fling stops at the list boundary",
+);
+assert.equal(
+  frames.size,
+  0,
+  "no animation frames remain after reaching the boundary",
+);
+tray.dataset.position = "right";
+tray.cssWidth = 180;
+tray.cssHeight = 220;
+pocketGame.setPocketSize(100);
+flingTest(true);
+tray.dataset.position = "bottom";
+tray.cssWidth = 320;
+tray.cssHeight = 86;
+pocketGame.setPocketSize(100);
+tray.onkeydown({ key: "Home", preventDefault() {} });
+flush();
+assert.equal(shownPocket, 9);
+console.log(
+  "Horizontal and vertical touch flings, interruption, mouse and held release passed",
+);
+
 // Pure horizontal swipe scrolls the strip without moving any groups.
 dispatch(tray, "down", 10, 230, 743);
 dispatch(tray, "move", 10, 100, 743);
@@ -562,8 +674,13 @@ const centerOfFirst = screen(
 const onBoardPosition = { x: first.x, y: first.y };
 dispatch(pTop, "down", 13, centerOfFirst.x + 10, centerOfFirst.y + 50);
 const pocketBeforeReturn = savedPocket.filter((g) => g.inPocket);
-dispatch(pTop, "move", 13, 250, 743);
-dispatch(pTop, "up", 13, 250, 743);
+dispatch(pTop, "move", 13, 250, 820);
+assert.equal(
+  tray.dataset.dropActive,
+  "true",
+  "bottom pocket stays active beyond its outer edge",
+);
+dispatch(pTop, "up", 13, 250, 820);
 flush();
 assert.equal(shownPocket, 9);
 assert.ok(first.inPocket);
@@ -579,6 +696,53 @@ assert.deepEqual(
 );
 equal(first.x, onBoardPosition.x);
 equal(first.y, onBoardPosition.y);
+// Repeat the outward overshoot in a right-side pocket.
+const bottomRect = tray.getBoundingClientRect;
+tray.dataset.position = "right";
+tray.cssWidth = 180;
+tray.cssHeight = 600;
+tray.getBoundingClientRect = () => ({
+  width: tray.cssWidth,
+  height: tray.cssHeight,
+  left: 910,
+  top: 50,
+});
+pocketGame.setPocketSize(100);
+tray.onkeydown({ key: "Home", preventDefault() {} });
+flush();
+const rightPiece = savedPocket[0];
+dispatch(tray, "down", 53, 955, 90);
+dispatch(tray, "move", 53, 400, 340);
+dispatch(tray, "up", 53, 400, 340);
+flush();
+assert.equal(shownPocket, 8);
+assert.ok(!rightPiece.inPocket);
+const rightCenter = screen(
+  pBase.ctx.transform,
+  rightPiece.x + (rightPiece.ids[0] % 3) * 200 + 100,
+  rightPiece.y + (Math.floor(rightPiece.ids[0] / 3) * 400) / 3 + 400 / 6,
+);
+dispatch(pTop, "down", 54, rightCenter.x + 10, rightCenter.y + 50);
+dispatch(pTop, "move", 54, 1180, 400);
+assert.equal(
+  tray.dataset.dropActive,
+  "true",
+  "right pocket stays active beyond its outer edge",
+);
+dispatch(pTop, "up", 54, 1180, 400);
+flush();
+assert.equal(shownPocket, 9);
+assert.ok(rightPiece.inPocket);
+tray.dataset.position = "bottom";
+tray.cssWidth = 320;
+tray.cssHeight = 86;
+tray.getBoundingClientRect = bottomRect;
+pocketGame.setPocketSize(100);
+flush();
+console.log(
+  "Bottom and right pocket outward overshoot returns the piece to the pocket",
+);
+
 pocketGame.setPocketEnabled(false);
 flush();
 assert.equal(shownPocket, 0);

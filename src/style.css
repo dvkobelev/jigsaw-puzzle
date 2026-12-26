@@ -17,6 +17,7 @@ body,
   margin: 0;
   overflow: hidden;
   overscroll-behavior: none;
+  touch-action: pan-x pan-y;
 }
 body {
   background: #eeefed;
@@ -37,7 +38,7 @@ select {
   white-space: nowrap;
 }
 button {
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
 }
 button:disabled {
   opacity: 0.48;
@@ -172,6 +173,7 @@ body:has(.game-menu-panel)::before {
   pointer-events: none;
 }
 .game-menu-panel {
+  touch-action: pan-x pan-y;
   z-index: 21;
   width: min(250px, calc(100vw - 24px));
   max-height: var(--radix-dropdown-menu-content-available-height);
@@ -313,6 +315,7 @@ main > canvas:not(.drag-layer):active {
 
 /* Setup and modal screens retain the existing light theme. */
 section {
+  touch-action: pan-x pan-y;
   z-index: 2;
   display: flex;
   overflow: auto;
@@ -322,6 +325,7 @@ section {
 }
 article,
 .dialog {
+  touch-action: pan-x pan-y;
   background: white;
   border-radius: 20px;
   border: 1px solid #0001;
@@ -905,7 +909,7 @@ aside {
 }
 .grid-slides {
   display: flex;
-  touch-action: pan-y pinch-zoom;
+  touch-action: pan-y;
 }
 .grid-option {
   flex: 0 0 var(--option-width);

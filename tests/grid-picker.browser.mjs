@@ -31,7 +31,56 @@ const index = () =>
       (b) => b.getAttribute("aria-checked") === "true",
     ),
   );
+const followsCenter = () =>
+  page.waitForFunction(() => {
+    const rail = document.querySelector(".grid-rail");
+    if (!rail) return false;
+    const rect = rail.getBoundingClientRect();
+    const center = rect.x + rect.width / 2;
+    const nearest = [...rail.querySelectorAll('[role="radio"]')].reduce(
+      (best, option) => {
+        const distance = (el) => {
+          const box = el.getBoundingClientRect();
+          return Math.abs(box.x + box.width / 2 - center);
+        };
+        return distance(option) < distance(best) ? option : best;
+      },
+    );
+    return nearest.getAttribute("aria-checked") === "true";
+  });
+const pinch = async (cdp, box) => {
+  const x = box.x + box.width / 2,
+    y = box.y + box.height / 2;
+  const points = (distance) => [
+    { x: x - distance, y, id: 1 },
+    { x: x + distance, y, id: 2 },
+  ];
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: points(20),
+  });
+  for (let i = 1; i <= 8; i++) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: points(20 + i * 7),
+    });
+    await page.waitForTimeout(20);
+  }
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  assert.equal(await page.evaluate(() => visualViewport.scale), 1);
+};
 try {
+  await page.addInitScript(() => {
+    const setTransform = CanvasRenderingContext2D.prototype.setTransform;
+    CanvasRenderingContext2D.prototype.setTransform = function (...args) {
+      if (this.canvas.matches("main > canvas[aria-hidden]"))
+        this.canvas._cameraZoom = args[0];
+      return setTransform.apply(this, args);
+    };
+  });
   await page.goto(url);
   await page
     .locator(".library-card-main")
@@ -43,29 +92,44 @@ try {
   const firstPreview = await page
     .locator(".setup-preview canvas")
     .evaluate((c) => c.toDataURL());
-  // Native finger gesture, with momentum and snap.
-  const box = await rail.boundingBox();
+  // Page pinch must not resize either the setup screen or the carousel.
   const cdp = await page.context().newCDPSession(page);
-  const x = box.x + box.width * 0.72,
+  await pinch(cdp, await page.locator(".setup-preview canvas").boundingBox());
+  await pinch(cdp, await rail.boundingBox());
+  await centered();
+  assert.equal(await index(), before);
+  // Long finger drag: selection follows the visible center before release.
+  const box = await rail.boundingBox();
+  const x = box.x + box.width * 0.91,
     y = box.y + box.height / 2;
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchStart",
     touchPoints: [{ x, y }],
   });
-  for (let i = 1; i <= 12; i++) {
+  for (let i = 1; i <= 20; i++) {
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchMove",
-      touchPoints: [{ x: x - i * 8, y }],
+      touchPoints: [{ x: x - (box.width * 0.8 * i) / 20, y }],
     });
     await page.waitForTimeout(22);
+    await followsCenter();
   }
+  const visibleBeforeRelease = await index();
+  assert.ok(
+    visibleBeforeRelease >= before + 2,
+    "selection follows the finger across multiple options",
+  );
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchEnd",
     touchPoints: [],
   });
   await page.waitForTimeout(500);
   await centered();
-  assert.ok((await index()) > before);
+  assert.equal(
+    await index(),
+    visibleBeforeRelease,
+    "no momentum-based selection after release",
+  );
   assert.notEqual(
     await page.locator(".setup-preview canvas").evaluate((c) => c.toDataURL()),
     firstPreview,
@@ -99,6 +163,8 @@ try {
     await page.getByRole("button", { name: "Меньше деталей" }).isDisabled(),
   );
   await page.screenshot({ path: ".picker-desktop.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await centered();
   const label = await selected().getAttribute("aria-label");
   await page.getByRole("button", { name: "Начать игру" }).click();
   const progress = page.getByRole("progressbar", {
@@ -109,9 +175,23 @@ try {
     await progress.getAttribute("aria-valuemax"),
     label.match(/^\d+/)[0],
   );
+  // The field keeps its own two-finger camera zoom without page zoom.
+  const field = page.getByLabel("Игровое поле", { exact: true });
+  const base = page.locator("main > canvas[aria-hidden]");
+  await page.waitForFunction(
+    () => document.querySelector("main > canvas[aria-hidden]")?._cameraZoom > 0,
+  );
+  const initialCameraZoom = await base.evaluate((canvas) => canvas._cameraZoom);
+  await pinch(cdp, await field.boundingBox());
+  await page.waitForFunction(
+    (previous) =>
+      document.querySelector("main > canvas[aria-hidden]")._cameraZoom >
+      previous,
+    initialCameraZoom,
+  );
   assert.deepEqual(errors, []);
   console.log(
-    "Touch swipe, centered selection, click, arrows, keyboard, resize, grid redraw and start passed",
+    "Live centered selection, deterministic release, click, arrows, keyboard, resize, grid redraw, page zoom prevention and game pinch passed",
   );
 } finally {
   await browser.close();

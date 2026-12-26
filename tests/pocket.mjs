@@ -5,6 +5,7 @@ import {
   pocketCell,
   pocketIndexAt,
   pocketInsertionIndex,
+  isPocketDrop,
   reflowPocketScroll,
   firstPocketIndex,
   clampPocketScroll,
@@ -12,6 +13,8 @@ import {
   maxPocketWidth,
   reflowPocketMotion,
   pocketMotionAt,
+  pocketReleaseVelocity,
+  pocketFlingStep,
 } from "../src/pocket.ts";
 assert.equal(resolvePocketPosition("auto", 390, 844), "bottom");
 assert.equal(resolvePocketPosition("auto", 844, 390), "right");
@@ -134,4 +137,65 @@ assert.equal(pocketInsertionIndex(compact, 230, 150, 68, 100), 11);
 assert.equal(pocketInsertionIndex(compact, 230, 700, 68, 7), 7);
 console.log(
   "Drop insertion follows cursor, scroll offset, columns, margins and list end",
+);
+
+// Inertia uses the most recent movement and stops after a pause.
+const swipe = [
+  { scroll: 0, time: 0 },
+  { scroll: 40, time: 40 },
+  { scroll: 80, time: 80 },
+];
+assert.equal(pocketReleaseVelocity(swipe, 80), 1);
+assert.equal(pocketReleaseVelocity(swipe, 180), 0);
+assert.equal(
+  pocketReleaseVelocity(
+    [
+      { scroll: 0, time: 0 },
+      { scroll: 5, time: 80 },
+    ],
+    80,
+  ),
+  0,
+);
+assert.equal(
+  pocketReleaseVelocity(
+    [
+      { scroll: 0, time: 0 },
+      { scroll: 1000, time: 20 },
+    ],
+    20,
+  ),
+  3.5,
+);
+assert.ok(pocketReleaseVelocity([...swipe, { scroll: 60, time: 95 }], 95) < 0);
+const firstStep = pocketFlingStep(2, 20);
+const secondStep = pocketFlingStep(firstStep.velocity, 40);
+const combinedStep = pocketFlingStep(2, 60);
+assert.ok(
+  Math.abs(firstStep.delta + secondStep.delta - combinedStep.delta) < 1e-8,
+);
+assert.ok(Math.abs(secondStep.velocity - combinedStep.velocity) < 1e-8);
+assert.equal(pocketFlingStep(1, 2000).velocity, 0);
+assert.ok(pocketFlingStep(-1, 16).delta < 0);
+console.log(
+  "Touch fling velocity, reversal, pause, damping and frame-rate independence passed",
+);
+
+const bottomDrop = { left: 0, top: 700, width: 390, height: 100 };
+assert.equal(isPocketDrop(false, bottomDrop, 200, 699), false);
+assert.equal(isPocketDrop(false, bottomDrop, 200, 730), true);
+assert.equal(isPocketDrop(false, bottomDrop, 200, 800), true);
+assert.equal(isPocketDrop(false, bottomDrop, 200, 920), true);
+assert.equal(isPocketDrop(false, bottomDrop, 440, 920), true);
+assert.equal(isPocketDrop(false, bottomDrop, -10, 750), false);
+const rightDrop = { left: 800, top: 60, width: 200, height: 540 };
+assert.equal(isPocketDrop(true, rightDrop, 799, 300), false);
+assert.equal(isPocketDrop(true, rightDrop, 900, 300), true);
+assert.equal(isPocketDrop(true, rightDrop, 1000, 300), true);
+assert.equal(isPocketDrop(true, rightDrop, 1220, 300), true);
+assert.equal(isPocketDrop(true, rightDrop, 1220, 700), true);
+assert.equal(isPocketDrop(true, rightDrop, 900, 10), false);
+assert.equal(isPocketDrop(true, undefined, 1220, 300), false);
+console.log(
+  "Pocket drop zones accept outward overshoot without stealing field-side drops",
 );
