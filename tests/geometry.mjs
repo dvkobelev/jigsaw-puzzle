@@ -93,7 +93,7 @@ for (const [w, h] of [
       const tiles = cut(4, 4, w, h, seed * 913 + 1, version),
         pad = geometryPadding(version) * Math.min(w, h);
       let total = 0;
-      for (const { path } of tiles) {
+      for (const { path, bounds } of tiles) {
         const ps = path.points;
         let area = 0;
         for (let i = 1; i < ps.length; i++) {
@@ -105,6 +105,13 @@ for (const [w, h] of [
               b[1] >= -pad - 1e-8 &&
               b[1] <= h + pad + 1e-8,
             "Contour outside padding",
+          );
+          assert(
+            b[0] >= bounds.left - 1e-8 &&
+              b[0] <= bounds.right + 1e-8 &&
+              b[1] >= bounds.top - 1e-8 &&
+              b[1] <= bounds.bottom + 1e-8,
+            "Pocket bounds contain silhouette",
           );
           area += a[0] * b[1] - a[1] * b[0];
           for (let j = i + 2; j < ps.length; j++)

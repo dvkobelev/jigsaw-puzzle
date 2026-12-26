@@ -188,11 +188,25 @@ export function cut(
       x = c * w,
       y = r * h;
     const path = new Path2D();
+    // The control polygon conservatively encloses each cubic. These bounds
+    // let the pocket pack silhouettes without transparent sprite padding.
+    const bounds = {
+      left: Infinity,
+      top: Infinity,
+      right: -Infinity,
+      bottom: -Infinity,
+    };
     function relative([px, py]: Point): Point {
       return [px - x, py - y];
     }
     path.moveTo(...relative(vertices[r][c]));
     function append(points: Point[]) {
+      for (const [px, py] of points) {
+        bounds.left = Math.min(bounds.left, px - x);
+        bounds.right = Math.max(bounds.right, px - x);
+        bounds.top = Math.min(bounds.top, py - y);
+        bounds.bottom = Math.max(bounds.bottom, py - y);
+      }
       if (points.length === 2) path.lineTo(...relative(points[1]));
       for (let j = 1; j + 2 < points.length; j += 3)
         path.bezierCurveTo(
@@ -206,7 +220,7 @@ export function cut(
     append(horizontal[r + 1][c].slice().reverse());
     append(vertical[r][c].slice().reverse());
     path.closePath();
-    return { path, x, y };
+    return { path, x, y, bounds };
   });
 }
 

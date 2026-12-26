@@ -1,0 +1,117 @@
+export type PocketPosition = "bottom" | "right";
+export type PocketMode = PocketPosition | "auto";
+export const pocketSlot = 92;
+export const defaultPocketWidth = 200;
+
+export function validPocketMode(value: unknown): PocketMode {
+  return value === "bottom" || value === "right" ? value : "auto";
+}
+export function resolvePocketPosition(
+  mode: PocketMode,
+  width: number,
+  height: number,
+): PocketPosition {
+  if (mode !== "auto") return mode;
+  // A wide desktop/tablet, not a narrow phone turned sideways.
+  return width >= 960 && height >= 500 && width / height >= 1.3
+    ? "right"
+    : "bottom";
+}
+export function validPocketWidth(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(100, Math.min(500, Math.round(value)))
+    : defaultPocketWidth;
+}
+export function maxPocketWidth(viewportWidth: number) {
+  return Math.max(100, Math.min(500, Math.floor(viewportWidth * 0.45)));
+}
+
+export function pocketLayout(
+  position: PocketPosition,
+  width: number,
+  height: number,
+  pitchX = pocketSlot,
+  pitchY = pocketSlot,
+) {
+  const vertical = position === "right";
+  const columns = vertical ? Math.max(1, Math.floor(width / pitchX)) : 1;
+  const cellWidth = vertical ? Math.min(width, pitchX) : pitchX;
+  return {
+    vertical,
+    columns,
+    cellWidth,
+    cellHeight: vertical ? pitchY : height,
+    gridLeft: vertical ? (width - columns * cellWidth) / 2 : 0,
+    pitch: vertical ? pitchY : pitchX,
+    length: vertical ? height : width,
+  };
+}
+export type PocketLayout = ReturnType<typeof pocketLayout>;
+
+export function clampPocketScroll(
+  layout: PocketLayout,
+  count: number,
+  scroll: number,
+) {
+  return Math.max(
+    0,
+    Math.min(
+      Math.max(
+        0,
+        Math.ceil(count / layout.columns) * layout.pitch - layout.length,
+      ),
+      scroll,
+    ),
+  );
+}
+export function firstPocketIndex(layout: PocketLayout, scroll: number) {
+  return Math.floor(scroll / layout.pitch) * layout.columns;
+}
+export function reflowPocketScroll(
+  previous: PocketLayout,
+  next: PocketLayout,
+  scroll: number,
+  count: number,
+) {
+  if (
+    previous.vertical !== next.vertical ||
+    previous.columns !== next.columns ||
+    previous.pitch !== next.pitch
+  ) {
+    // Keep the first visible piece in or near the first visible row.
+    scroll =
+      Math.floor(firstPocketIndex(previous, scroll) / next.columns) *
+        next.pitch +
+      ((scroll % previous.pitch) / previous.pitch) * next.pitch;
+  }
+  return clampPocketScroll(next, count, scroll);
+}
+export function pocketCell(
+  layout: PocketLayout,
+  index: number,
+  scroll: number,
+) {
+  return layout.vertical
+    ? {
+        x: layout.gridLeft + (index % layout.columns) * layout.cellWidth,
+        y: Math.floor(index / layout.columns) * layout.pitch - scroll,
+      }
+    : { x: index * layout.pitch - scroll, y: 0 };
+}
+export function pocketIndexAt(
+  layout: PocketLayout,
+  x: number,
+  y: number,
+  scroll: number,
+) {
+  if (layout.vertical) {
+    const column = Math.floor((x - layout.gridLeft) / layout.cellWidth);
+    return column >= 0 && column < layout.columns
+      ? Math.floor((y + scroll) / layout.pitch) * layout.columns + column
+      : -1;
+  }
+  return Math.floor((x + scroll) / layout.pitch);
+}
+export function pocketGestureAxes(vertical: boolean, dx: number, dy: number) {
+  return vertical ? { along: dy, outward: dx } : { along: dx, outward: dy };
+}

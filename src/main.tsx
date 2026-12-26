@@ -1,9 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { createRoot } from "react-dom/client";
 import { game, type Group, type Picture } from "./game";
 import "./style.css";
 import { gridsFor, nearestGrid, type Grid } from "./grid";
 import { GridPicker } from "./grid-picker";
+import {
+  validPocketMode,
+  validPocketWidth,
+  resolvePocketPosition,
+  maxPocketWidth,
+  type PocketMode,
+} from "./pocket";
 import { boardPalette, defaultBackground, validBackground } from "./colors";
 import {
   defaultTouchTolerance,
@@ -176,6 +189,20 @@ function App() {
         return true;
       }
     }),
+    [pocketMode, setPocketMode] = useState<PocketMode>(() => {
+      try {
+        return validPocketMode(localStorage.getItem("pocketMode"));
+      } catch {
+        return "auto";
+      }
+    }),
+    [pocketWidth, setPocketWidth] = useState(() =>
+      readNumberSetting("pocketWidth", validPocketWidth),
+    ),
+    [windowSize, setWindowSize] = useState(() => ({
+      width: innerWidth,
+      height: innerHeight,
+    })),
     [modal, setModal] = useState<
       "settings" | "restart" | "preview" | "complete" | null
     >(null),
@@ -195,7 +222,31 @@ function App() {
     previewTrigger = useRef<HTMLButtonElement>(null),
     menuTrigger = useRef<HTMLButtonElement>(null),
     openingModal = useRef(false),
-    lastSave = useRef<Promise<void>>(Promise.resolve());
+    lastSave = useRef<Promise<void>>(Promise.resolve()),
+    pocketResize = useRef<{
+      id: number;
+      x: number;
+      start: number;
+      current: number;
+    } | null>(null);
+  const pocketPosition = resolvePocketPosition(
+    pocketMode,
+    windowSize.width,
+    windowSize.height,
+  );
+  const pocketMaxWidth = maxPocketWidth(windowSize.width);
+  const effectivePocketWidth = Math.min(pocketWidth, pocketMaxWidth);
+  useEffect(() => {
+    const resize = () =>
+      setWindowSize({ width: innerWidth, height: innerHeight });
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  function persistPocketResize() {
+    if (!pocketResize.current) return;
+    storeSetting("pocketWidth", String(pocketResize.current.current));
+    pocketResize.current = null;
+  }
   function openMenuModal(value: "settings" | "restart") {
     openingModal.current = true;
     setModal(value);
@@ -629,7 +680,9 @@ function App() {
                 title={
                   frameComplete
                     ? "Рамка собрана"
-                    : "Показать только крайние детали"
+                    : pocketEnabled
+                      ? "Показать только крайние детали в кармане"
+                      : "Показать только крайние детали"
                 }
                 onClick={() => board.current?.setEdgesOnly(!edgesOnly)}
               >
@@ -663,8 +716,18 @@ function App() {
       </header>
       {session && (
         <main
-          className={pocketEnabled ? "with-pocket" : ""}
-          style={{ background: boardPalette(background).surface }}
+          className={
+            pocketEnabled
+              ? "with-pocket" +
+                (pocketPosition === "right" ? " pocket-right" : "")
+              : ""
+          }
+          style={
+            {
+              background: boardPalette(background).surface,
+              "--pocket-width": effectivePocketWidth + "px",
+            } as CSSProperties
+          }
         >
           <canvas ref={base} aria-hidden="true" />
           <canvas ref={top} aria-label="Игровое поле" />
@@ -675,12 +738,68 @@ function App() {
             role="region"
             aria-label="Карман деталей"
           >
+            {pocketEnabled && pocketPosition === "right" && (
+              <div
+                className="pocket-resizer"
+                role="separator"
+                aria-label="Ширина кармана"
+                aria-orientation="vertical"
+                aria-valuemin={100}
+                aria-valuemax={pocketMaxWidth}
+                aria-valuenow={effectivePocketWidth}
+                tabIndex={0}
+                onPointerDown={(e) => {
+                  if (e.button !== 0 || pocketResize.current) return;
+                  e.preventDefault();
+                  pocketResize.current = {
+                    id: e.pointerId,
+                    x: e.clientX,
+                    start: effectivePocketWidth,
+                    current: effectivePocketWidth,
+                  };
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                }}
+                onPointerMove={(e) => {
+                  const drag = pocketResize.current;
+                  if (!drag || drag.id !== e.pointerId) return;
+                  drag.current = Math.min(
+                    pocketMaxWidth,
+                    validPocketWidth(drag.start + drag.x - e.clientX),
+                  );
+                  setPocketWidth(drag.current);
+                }}
+                onPointerUp={persistPocketResize}
+                onPointerCancel={persistPocketResize}
+                onLostPointerCapture={persistPocketResize}
+                onKeyDown={(e) => {
+                  const value =
+                    e.key === "ArrowLeft"
+                      ? effectivePocketWidth + 20
+                      : e.key === "ArrowRight"
+                        ? effectivePocketWidth - 20
+                        : e.key === "Home"
+                          ? 100
+                          : e.key === "End"
+                            ? pocketMaxWidth
+                            : undefined;
+                  if (value === undefined) return;
+                  e.preventDefault();
+                  const width = Math.min(
+                    pocketMaxWidth,
+                    validPocketWidth(value),
+                  );
+                  setPocketWidth(width);
+                  storeSetting("pocketWidth", String(width));
+                }}
+              />
+            )}
             <div
               className="pocket-track"
               style={{ background: boardPalette(background).field }}
             >
               <canvas
                 ref={pocket}
+                data-position={pocketPosition}
                 tabIndex={pocketEnabled ? 0 : -1}
                 aria-label={`Детали в кармане: ${pocketCount}. Прокрутка стрелками или колесом.`}
               />
@@ -946,6 +1065,22 @@ function App() {
             checked={pocketEnabled}
             onChange={(e) => changePocket(e.target.checked)}
           />
+        </label>
+        <label className="pocket-position-setting">
+          Расположение кармана
+          <select
+            value={pocketMode}
+            disabled={!pocketEnabled}
+            onChange={(e) => {
+              const mode = validPocketMode(e.target.value);
+              setPocketMode(mode);
+              storeSetting("pocketMode", mode);
+            }}
+          >
+            <option value="auto">Авто</option>
+            <option value="bottom">Снизу</option>
+            <option value="right">Справа</option>
+          </select>
         </label>
       </Modal>
       {error && (

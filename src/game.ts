@@ -13,6 +13,17 @@ import {
 } from "./hit";
 import { boardPalette, defaultBackground } from "./colors";
 import {
+  pocketSlot as slot,
+  pocketLayout,
+  clampPocketScroll,
+  firstPocketIndex,
+  reflowPocketScroll,
+  pocketCell,
+  pocketIndexAt,
+  pocketGestureAxes,
+  type PocketLayout,
+} from "./pocket";
+import {
   createWorkspace,
   type Group,
   type WorkspaceMargins,
@@ -77,7 +88,7 @@ export function game(
     : 1;
   // A group stores a single offset relative to solved coordinates.
   const tiles = cut(cols, rows, w, h, seed, geometry).map(
-    ({ x, y, path }, i) => {
+    ({ x, y, path, bounds }, i) => {
       const sprite = document.createElement("canvas");
       sprite.width = Math.max(1, Math.floor(spriteWidth * rasterScale));
       sprite.height = Math.max(1, Math.floor(spriteHeight * rasterScale));
@@ -101,6 +112,7 @@ export function game(
         x,
         y,
         path,
+        bounds,
         sprite,
         neighbors: [
           i % cols ? i - 1 : -1,
@@ -151,11 +163,17 @@ export function game(
   let frameComplete = workspace.frameComplete(groups);
   let edgesOnly = initialEdgesOnly && !frameComplete;
   const visible = (g: Group) => !edgesOnly || workspace.hasEdge(g);
-  const onBoard = (g: Group) => !g.inPocket && visible(g);
+  const onBoard = (g: Group) => !g.inPocket && (pocketEnabled || visible(g));
   let pocketDirty = true,
     pocketScroll = 0;
   let pocketItems: Group[] = [];
-  const slot = 92;
+  let lastPocketLayout: PocketLayout | undefined;
+  const maxShapeWidth = Math.max(
+    ...tiles.map(({ bounds }) => bounds.right - bounds.left),
+  );
+  const maxShapeHeight = Math.max(
+    ...tiles.map(({ bounds }) => bounds.bottom - bounds.top),
+  );
   let pocketGesture:
     | {
         id: number;
@@ -226,7 +244,7 @@ export function game(
         ? [...list.filter((g) => g.locked), ...list.filter((g) => !g.locked)]
         : list;
     for (const group of ordered)
-      if (canvas === top ? visible(group) : onBoard(group))
+      if (canvas === top ? pocketEnabled || visible(group) : onBoard(group))
         for (const id of group.ids) {
           const t = tiles[id],
             x = t.x + group.x - pad,
@@ -299,47 +317,86 @@ export function game(
       e.clientY < rect.top + rect.height
     );
   }
-  function clampPocketScroll(value: number, viewportWidth: number) {
-    return Math.max(
+  function currentPocketLayout(rect = pocketRect()) {
+    if (!rect?.width || !rect.height) return undefined;
+    const vertical = pocket?.dataset.position === "right";
+    // Preserve the previous thumbnail scale, but size the cells from the
+    // bounded silhouette rather than the padded raster sprite.
+    const thumbnailScale = Math.max(
       0,
-      Math.min(Math.max(0, pocketItems.length * slot - viewportWidth), value),
+      Math.min(
+        84 / spriteWidth,
+        (vertical ? 88 : Math.min(102, rect.height + 4)) / spriteHeight,
+        vertical ? Infinity : (rect.height - 4) / maxShapeHeight,
+      ),
     );
-  }
-  function pocketThumbnailScale(rect: DOMRect) {
-    return Math.max(
-      0,
-      Math.min((slot - 8) / spriteWidth, (rect.height - 4) / spriteHeight),
-    );
+    const pitchX = Math.ceil(Math.max(66, maxShapeWidth * thumbnailScale + 6));
+    const pitchY = Math.ceil(Math.max(66, maxShapeHeight * thumbnailScale + 6));
+    const layout = {
+      ...pocketLayout(
+        vertical ? "right" : "bottom",
+        rect.width,
+        rect.height,
+        pitchX,
+        pitchY,
+      ),
+      thumbnailScale,
+    };
+    pocketScroll = lastPocketLayout
+      ? reflowPocketScroll(
+          lastPocketLayout,
+          layout,
+          pocketScroll,
+          pocketItems.length,
+        )
+      : clampPocketScroll(layout, pocketItems.length, pocketScroll);
+    lastPocketLayout = layout;
+    return layout;
   }
   function pocketThumbnailPosition(
     index: number,
-    rect: DOMRect,
+    layout: PocketLayout,
     thumbnailScale: number,
   ) {
+    const pos = pocketCell(layout, index, pocketScroll);
+    const { bounds } = tiles[pocketItems[index].ids[0]];
     return {
       x:
-        index * slot - pocketScroll + (slot - spriteWidth * thumbnailScale) / 2,
-      y: (rect.height - spriteHeight * thumbnailScale) / 2,
+        pos.x +
+        layout.cellWidth / 2 -
+        (pad + (bounds.left + bounds.right) / 2) * thumbnailScale,
+      y:
+        pos.y +
+        layout.cellHeight / 2 -
+        (pad + (bounds.top + bounds.bottom) / 2) * thumbnailScale,
     };
   }
-  function pickPocket(point: Point, rect: DOMRect, touch: boolean) {
+  function pickPocket(
+    point: Point,
+    rect: DOMRect,
+    layout: PocketLayout & { thumbnailScale: number },
+    touch: boolean,
+  ) {
     const x = point.x - rect.left,
       y = point.y - rect.top;
-    if (touch) return pocketItems[Math.floor((x + pocketScroll) / slot)];
-    const thumbnailScale = pocketThumbnailScale(rect);
+    if (touch) return pocketItems[pocketIndexAt(layout, x, y, pocketScroll)];
+    const thumbnailScale = layout.thumbnailScale;
     if (!pocket || !thumbnailScale) return undefined;
-    const first = Math.max(
-      0,
-      Math.floor((x + pocketScroll - mouseTolerance) / slot),
-    );
+    const along = layout.vertical ? y : x;
+    const first =
+      Math.max(
+        0,
+        Math.floor((along + pocketScroll - mouseTolerance) / layout.pitch),
+      ) * layout.columns;
     const end = Math.min(
-      pocketItems.length - 1,
-      Math.floor((x + pocketScroll + mouseTolerance) / slot),
+      pocketItems.length,
+      (Math.floor((along + pocketScroll + mouseTolerance) / layout.pitch) + 1) *
+        layout.columns,
     );
     const candidates = [];
-    for (let i = end; i >= first; i--) {
+    for (let i = end - 1; i >= first; i--) {
       const group = pocketItems[i];
-      const pos = pocketThumbnailPosition(i, rect, thumbnailScale);
+      const pos = pocketThumbnailPosition(i, layout, thumbnailScale);
       candidates.push({
         group,
         path: tiles[group.ids[0]].path,
@@ -354,7 +411,8 @@ export function game(
   function paintPocket() {
     pocketDirty = false;
     const rect = pocketRect();
-    if (!pocket || !rect?.width || !rect.height) return;
+    const layout = currentPocketLayout(rect);
+    if (!pocket || !rect || !layout) return;
     const pw = Math.max(1, Math.round(rect.width * ratio));
     const ph = Math.max(1, Math.round(rect.height * ratio));
     if (pocket.width !== pw) pocket.width = pw;
@@ -363,17 +421,16 @@ export function game(
     ctx.resetTransform();
     ctx.clearRect(0, 0, pw, ph);
     ctx.setTransform(pw / rect.width, 0, 0, ph / rect.height, 0, 0);
-    pocketScroll = clampPocketScroll(pocketScroll, rect.width);
-    const thumbnailScale = pocketThumbnailScale(rect);
-    const first = Math.floor(pocketScroll / slot);
+    const thumbnailScale = layout.thumbnailScale;
+    const first = firstPocketIndex(layout, pocketScroll);
     const end = Math.min(
       pocketItems.length,
-      Math.ceil((pocketScroll + rect.width) / slot),
+      Math.ceil((pocketScroll + layout.length) / layout.pitch) * layout.columns,
     );
     for (let i = first; i < end; i++) {
       const group = pocketItems[i],
         tile = tiles[group.ids[0]];
-      const pos = pocketThumbnailPosition(i, rect, thumbnailScale);
+      const pos = pocketThumbnailPosition(i, layout, thumbnailScale);
       ctx.globalAlpha = group === drag ? 0.25 : 1;
       ctx.drawImage(
         tile.sprite,
@@ -391,9 +448,13 @@ export function game(
     request(false);
   }
   function scrollPocket(delta: number) {
-    const rect = pocketRect();
-    if (!rect?.width) return;
-    pocketScroll = clampPocketScroll(pocketScroll + delta, rect.width);
+    const layout = currentPocketLayout();
+    if (!layout) return;
+    pocketScroll = clampPocketScroll(
+      layout,
+      pocketItems.length,
+      pocketScroll + delta,
+    );
     requestPocket();
   }
   const pointers = new Map<number, Point & { type: string }>();
@@ -605,7 +666,9 @@ export function game(
           // Return it to the currently visible part of the strip without
           // losing the player's working position among hundreds of pieces.
           groups.splice(groups.indexOf(g), 1);
-          const next = pocketItems[Math.floor(pocketScroll / slot)];
+          const layout = currentPocketLayout();
+          const next =
+            pocketItems[layout ? firstPocketIndex(layout, pocketScroll) : 0];
           const index = next ? groups.indexOf(next) : groups.length;
           groups.splice(Math.max(0, index), 0, g);
           report();
@@ -633,12 +696,14 @@ export function game(
     pocket.oncontextmenu = (e) => e.preventDefault();
     pocket.onkeydown = (e) => {
       if (!pocketEnabled || pocketGesture || pointers.size) return;
-      const page = Math.max(slot, (pocketRect()?.width ?? slot) - slot);
+      const layout = currentPocketLayout();
+      if (!layout) return;
+      const page = Math.max(layout.pitch, layout.length - layout.pitch);
       const delta =
-        e.key === "ArrowLeft"
-          ? -slot
-          : e.key === "ArrowRight"
-            ? slot
+        e.key === (layout.vertical ? "ArrowUp" : "ArrowLeft")
+          ? -layout.pitch
+          : e.key === (layout.vertical ? "ArrowDown" : "ArrowRight")
+            ? layout.pitch
             : e.key === "PageUp"
               ? -page
               : e.key === "PageDown"
@@ -659,7 +724,7 @@ export function game(
           e.deltaMode === 1
             ? 32
             : e.deltaMode === 2
-              ? (pocketRect()?.width ?? slot)
+              ? (currentPocketLayout()?.length ?? slot)
               : 1;
         scrollPocket(
           unit *
@@ -671,15 +736,15 @@ export function game(
       if (!pocketEnabled || pocketGesture || pointers.size || e.button !== 0)
         return;
       const rect = pocketRect();
-      if (!rect) return;
+      const layout = currentPocketLayout(rect);
+      if (!rect || !layout) return;
       const point = { x: e.clientX, y: e.clientY };
-      pocketScroll = clampPocketScroll(pocketScroll, rect.width);
       pocketGesture = {
         id: e.pointerId,
         start: point,
         last: point,
         mode: "pending",
-        group: pickPocket(point, rect, e.pointerType === "touch"),
+        group: pickPocket(point, rect, layout, e.pointerType === "touch"),
       };
       pocket.setPointerCapture(e.pointerId);
     };
@@ -689,27 +754,34 @@ export function game(
       const dx = e.clientX - g.start.x,
         dy = e.clientY - g.start.y;
       const rect = pocketRect();
-      // Horizontal movement scrolls for both input types. An upward gesture
-      // lifts the selected piece, even after scrolling out of the initial slot.
-      const exitsUp = !!rect && dy < -8 && e.clientY < rect.top;
+      const layout = currentPocketLayout(rect);
+      if (!rect || !layout) return;
+      const { along, outward } = pocketGestureAxes(layout.vertical, dx, dy);
+      // Scroll parallel to the pocket; pull toward the board to pick up.
+      const exits =
+        outward < -8 &&
+        (layout.vertical ? e.clientX < rect.left : e.clientY < rect.top);
       const wantsDrag =
         g.group &&
         ((g.mode === "pending" &&
           (e.pointerType === "touch"
-            ? dy < -8 && -dy >= Math.abs(dx) * 0.7
-            : dy < -6 && -dy >= Math.abs(dx))) ||
-          (g.mode !== "drag" && exitsUp));
+            ? outward < -8 && -outward >= Math.abs(along) * 0.7
+            : outward < -6 && -outward >= Math.abs(along))) ||
+          (g.mode !== "drag" && exits));
       if (wantsDrag) {
         g.mode = "drag";
         drag = g.group!;
         dragStart = { x: drag.x, y: drag.y };
         dragOrigin = "pocket";
         requestPocket();
-      } else if (g.mode === "pending" && Math.abs(dx) > 8) {
+      } else if (g.mode === "pending" && Math.abs(along) > 8) {
         g.mode = "scroll";
       }
       if (g.mode === "drag") placePocketDrag(e);
-      else if (g.mode === "scroll") scrollPocket(g.last.x - e.clientX);
+      else if (g.mode === "scroll")
+        scrollPocket(
+          layout.vertical ? g.last.y - e.clientY : g.last.x - e.clientX,
+        );
       g.last = { x: e.clientX, y: e.clientY };
     };
     pocket.onpointerup = (e) => {

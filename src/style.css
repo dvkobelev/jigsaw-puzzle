@@ -255,7 +255,7 @@ main {
   background: #dfe3df;
 }
 main.with-pocket {
-  --pocket-space: 106px;
+  --pocket-space: 94px;
 }
 main > canvas {
   position: absolute;
@@ -592,7 +592,7 @@ aside {
     height: 44px;
   }
   main.with-pocket {
-    --pocket-space: 98px;
+    --pocket-space: 90px;
   }
   section {
     padding-top: 12px;
@@ -644,7 +644,7 @@ aside {
     --header-height: 54px;
   }
   main.with-pocket {
-    --pocket-space: 77px;
+    --pocket-space: 70px;
   }
   .image-dialog canvas {
     max-height: calc(100dvh - 100px);
@@ -1011,4 +1011,59 @@ aside {
   color: #a12929;
   line-height: 1.4;
   margin-bottom: 0;
+}
+
+main.with-pocket.pocket-right {
+  --pocket-space: 0px;
+}
+main.pocket-right > canvas {
+  width: max(
+    1px,
+    calc(
+      100% - env(safe-area-inset-right, 0px) - env(safe-area-inset-left, 0px) -
+        var(--pocket-width)
+    )
+  );
+}
+.pocket-right .piece-pocket {
+  top: 0;
+  left: auto;
+  width: var(--pocket-width);
+  height: auto;
+}
+.pocket-resizer {
+  position: absolute;
+  z-index: 3;
+  left: -6px;
+  top: 0;
+  bottom: 0;
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+  outline-offset: -2px;
+}
+.pocket-resizer::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 3px;
+  height: 36px;
+  border-radius: 2px;
+  background: #61716a80;
+}
+.pocket-resizer:hover::after,
+.pocket-resizer:active::after,
+.pocket-resizer:focus-visible::after {
+  width: 4px;
+  background: #326657;
+}
+.pocket-position-setting {
+  margin: 12px 0 0;
+  padding-top: 12px;
+  font-size: 14px;
+}
+.pocket-position-setting select {
+  min-height: 44px;
 }

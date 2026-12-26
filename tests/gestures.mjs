@@ -355,9 +355,18 @@ assert.equal(savedPocket.filter((g) => g.inPocket).length, 9);
 assert.equal(boardDraws, 0, "pocket pieces are not rendered on field");
 assert.ok(trayDraws <= 5, "only visible pocket slots rendered");
 equal(trayWidth, 84); // 92px slot minus 8px gap (previously 74px)
+const inner = savedPocket.find((g) => g.ids[0] === 4);
+inner.inPocket = false;
+inner.x = inner.y = 0;
+const drawsBeforeFilter = boardDraws;
 pocketGame.setEdgesOnly(true);
 flush();
 assert.equal(shownPocket, 8);
+assert.ok(
+  boardDraws > drawsBeforeFilter,
+  "interior piece on board remains visible while pocket is filtered",
+);
+inner.inPocket = true;
 pocketGame.setEdgesOnly(false);
 flush();
 assert.equal(shownPocket, 9);
