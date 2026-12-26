@@ -5,9 +5,13 @@ import { clipboardImages, imageFromUrl, isImageFile } from "./image-import";
 
 export function AddImages({
   busy,
+  surprise,
+  onSurpriseChange,
   onImport,
 }: {
   busy: boolean;
+  surprise: boolean;
+  onSurpriseChange: (value: boolean) => void;
   onImport: (files: File[]) => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
@@ -93,11 +97,13 @@ export function AddImages({
         ref={trigger}
         type="button"
         className="add-image"
+        aria-label={busy ? "Подождите…" : "Добавить изображения"}
         disabled={busy}
         onClick={() => setOpen(true)}
       >
         <GameIcon name="new" />
         <span>{busy ? "Подождите…" : "Добавить изображения"}</span>
+        {surprise && !busy && <small>Режим сюрприза</small>}
       </button>
       <Modal
         open={open}
@@ -108,6 +114,18 @@ export function AddImages({
         className="import-dialog"
         returnFocus={trigger}
       >
+        <label className="import-surprise">
+          <input
+            type="checkbox"
+            checked={surprise}
+            onChange={(e) => onSurpriseChange(e.target.checked)}
+            disabled={loading || busy}
+          />
+          <span>
+            Пазл-сюрприз
+            <small>Изображение видно только после сборки.</small>
+          </span>
+        </label>
         <div className="import-options">
           <button
             type="button"

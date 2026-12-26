@@ -1,8 +1,9 @@
-import { delMany, get, getMany, keys, setMany } from "idb-keyval";
+import { delMany, get, getMany, keys, setMany, update } from "idb-keyval";
 import type { GeometryVersion } from "./cut";
 import type { Group } from "./workspace";
 import { landscape } from "./scene";
 import { assemblyProgress, legacyProgress, progressVersion } from "./progress";
+import { mosaicCanvas, shuffled } from "./surprise";
 
 export type GalleryImage = {
   id: string;
@@ -10,6 +11,7 @@ export type GalleryImage = {
   width: number;
   height: number;
   thumbnail?: Blob;
+  surpriseNumber?: number;
   builtin?: true;
   source?: string;
   thumbSource?: string;
@@ -25,6 +27,8 @@ export type Party = {
   progress: number;
   progressVersion: typeof progressVersion;
   elapsedMs?: number;
+  // First visible piece in this party, independent of pocket layout.
+  pocketAnchor?: number;
   // Old saves have no recorded duration before the timing feature.
   timePartial?: boolean;
   updatedAt: number;
@@ -91,39 +95,64 @@ export async function decodeImage(blob: Blob) {
   }
 }
 
-async function thumbnail(image: ImageBitmap): Promise<Blob> {
-  const canvas = document.createElement("canvas");
-  const scale = Math.min(1, 420 / Math.max(image.width, image.height));
-  canvas.width = Math.max(1, Math.round(image.width * scale));
-  canvas.height = Math.max(1, Math.round(image.height * scale));
-  canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
+async function thumbnail(image: ImageBitmap, surprise = false): Promise<Blob> {
+  const canvas = surprise
+    ? mosaicCanvas(image)
+    : document.createElement("canvas");
+  if (!surprise) {
+    const scale = Math.min(1, 420 / Math.max(image.width, image.height));
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    canvas
+      .getContext("2d")!
+      .drawImage(image, 0, 0, canvas.width, canvas.height);
+  }
   return new Promise((resolve, reject) =>
     canvas.toBlob(
       (blob) => (blob ? resolve(blob) : reject(new Error("thumbnail failed"))),
-      "image/webp",
+      surprise ? "image/png" : "image/webp",
       0.83,
     ),
   );
 }
+async function nextSurpriseNumber() {
+  let number = 0;
+  // Atomic across tabs, and never decremented on deletion.
+  await update<number>("surprise-counter", (previous) => {
+    number = (previous ?? 0) + 1;
+    return number;
+  });
+  return number;
+}
 async function describeImage(
   file: File,
   id: string = newId(),
+  surprise = false,
 ): Promise<GalleryImage> {
   const bitmap = await createImageBitmap(file);
   try {
+    const thumb = await thumbnail(bitmap, surprise);
+    const surpriseNumber = surprise ? await nextSurpriseNumber() : undefined;
     return {
       id,
-      name: file.name,
+      name:
+        surpriseNumber === undefined ? file.name : `Сюрприз №${surpriseNumber}`,
       width: bitmap.width,
       height: bitmap.height,
-      thumbnail: await thumbnail(bitmap),
+      thumbnail: thumb,
+      ...(surpriseNumber === undefined ? {} : { surpriseNumber }),
     };
   } finally {
     bitmap.close();
   }
 }
-export async function importImage(file: File, id?: string) {
-  const meta = await describeImage(file, id);
+export async function importImage(file: File, id?: string, surprise = false) {
+  if (id) {
+    // Shared-file retries retain the original name and surprise number.
+    const existing = await get<GalleryImage>(imageMeta(id));
+    if (existing) return existing;
+  }
+  const meta = await describeImage(file, id, surprise);
   await setMany([
     [imageMeta(meta.id), meta],
     [imageData(meta.id), file],
@@ -261,16 +290,17 @@ export async function loadLibrary() {
 
 // The installed PWA receives shared images from the local service worker.
 // Stable IDs make a retry after interruption idempotent.
-export async function importSharedImages(id: string) {
+export async function importSharedImages(id: string, surprise = false) {
   if (!/^[a-f0-9-]{36}$/i.test(id)) throw new Error("Invalid share ID");
   const key = "share-inbox:" + id;
   const files = await get<File[]>(key);
   if (!files?.length) throw new Error("Missing shared images");
   const images: GalleryImage[] = [];
   let failed = 0;
-  for (let i = 0; i < files.length; i++) {
+  const entries = files.map((file, i) => ({ file, i }));
+  for (const { file, i } of surprise ? shuffled(entries) : entries) {
     try {
-      images.push(await importImage(files[i], "shared:" + id + ":" + i));
+      images.push(await importImage(file, "shared:" + id + ":" + i, surprise));
     } catch {
       failed++;
     }

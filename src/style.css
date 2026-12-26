@@ -724,6 +724,9 @@ aside {
   height: 100%;
   object-fit: cover;
 }
+.library-thumb .surprise-mosaic {
+  image-rendering: pixelated;
+}
 .library-card-info {
   padding: 12px;
   display: grid;
@@ -981,6 +984,29 @@ aside {
   padding: 20px;
   max-height: calc(100dvh - 24px);
   overflow: auto;
+}
+.import-surprise {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 16px;
+  cursor: pointer;
+}
+.import-surprise input {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  accent-color: #376d57;
+}
+.import-surprise span {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+.import-surprise small {
+  font-weight: 400;
+  font-size: 13px;
+  color: #64736a;
 }
 .import-options,
 .import-url {

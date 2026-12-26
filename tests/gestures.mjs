@@ -1086,3 +1086,104 @@ restoredBoard.destroy();
 console.log(
   "Restored pocket membership, locked pieces and joined groups passed",
 );
+
+// Reopening a party restores by piece identity, even after thumbnail size
+// and layout changes. Scrolling publishes metadata without a full report.
+const anchorGroups = Array.from({ length: 100 }, (_, i) => ({
+  ids: [(i + 70) % 100],
+  x: 0,
+  y: 0,
+  locked: false,
+  inPocket: true,
+}));
+function anchorTray(vertical, width, height) {
+  const canvas = new Canvas();
+  canvas.dataset = { position: vertical ? "right" : "bottom" };
+  canvas.cssWidth = width;
+  canvas.cssHeight = height;
+  return canvas;
+}
+const oldTray = anchorTray(false, 350, 90);
+let anchorReports = 0;
+const anchorChanges = [];
+const anchorGame = game(
+  new Canvas(),
+  new Canvas(),
+  { width: 1000, height: 1000 },
+  10,
+  10,
+  123,
+  structuredClone(anchorGroups),
+  () => anchorReports++,
+  false,
+  undefined,
+  4,
+  {
+    pocket: oldTray,
+    pocketEnabled: true,
+    onPocketAnchorChange: (anchor) => anchorChanges.push(anchor),
+  },
+);
+flush();
+assert.equal(anchorGame.getPocketAnchor(), 70);
+for (let i = 0; i < 30; i++)
+  oldTray.onkeydown({ key: "ArrowRight", preventDefault() {} });
+assert.equal(
+  anchorGame.getPocketAnchor(),
+  0,
+  "ID zero is valid, including before the next paint",
+);
+flush();
+assert.equal(anchorChanges.at(-1), 0);
+assert.equal(anchorReports, 1, "scrolling does not report or save the groups");
+anchorGame.destroy();
+
+function reopenAnchor(anchor, vertical, width, height, size) {
+  const tray = anchorTray(vertical, width, height);
+  const reopened = game(
+    new Canvas(),
+    new Canvas(),
+    { width: 1000, height: 1000 },
+    10,
+    10,
+    123,
+    structuredClone(anchorGroups),
+    () => {},
+    false,
+    undefined,
+    4,
+    {
+      pocket: tray,
+      pocketEnabled: true,
+      pocketAnchor: anchor,
+      pocketSize: size,
+    },
+  );
+  flush();
+  const actual = reopened.getPocketAnchor();
+  reopened.destroy();
+  return actual;
+}
+assert.equal(reopenAnchor(0, false, 350, 110, 125), 0);
+assert.equal(reopenAnchor(0, true, 80, 600, 125), 0);
+const multiColumnAnchor = reopenAnchor(0, true, 310, 600, 125);
+const actualIndex = anchorGroups.findIndex(
+  (g) => g.ids[0] === multiColumnAnchor,
+);
+assert.ok(
+  actualIndex <= 30 && actualIndex >= 27,
+  "saved tile stays in first row of multi-column layout",
+);
+assert.equal(
+  reopenAnchor(999, false, 350, 90, 100),
+  70,
+  "missing tile falls back to start",
+);
+assert.equal(
+  reopenAnchor(undefined, false, 350, 90, 100),
+  70,
+  "older parties start at beginning",
+);
+console.log(
+  "Pocket anchor by tile identity: scrolling, reopening, size, orientation and missing IDs passed",
+);

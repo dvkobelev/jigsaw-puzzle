@@ -8,6 +8,7 @@ import {
   SquareDashed,
   Broom,
   Eye,
+  EyeOff,
   Trash2,
 } from "lucide-react";
 
@@ -21,6 +22,7 @@ const icons = {
   edges: SquareDashed,
   pocket: Broom,
   preview: Eye,
+  previewHidden: EyeOff,
   delete: Trash2,
 };
 

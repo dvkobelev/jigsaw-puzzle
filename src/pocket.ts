@@ -101,6 +101,21 @@ export function clampPocketScroll(
 export function firstPocketIndex(layout: PocketLayout, scroll: number) {
   return Math.floor(scroll / layout.pitch) * layout.columns;
 }
+// Restore the row containing a saved tile, regardless of pocket orientation,
+// thumbnail size, or the number of columns. A missing tile starts at zero.
+export function pocketScrollForIndex(
+  layout: PocketLayout,
+  count: number,
+  index: number,
+) {
+  return clampPocketScroll(
+    layout,
+    count,
+    index >= 0 && index < count
+      ? Math.floor(index / layout.columns) * layout.pitch
+      : 0,
+  );
+}
 export function reflowPocketScroll(
   previous: PocketLayout,
   next: PocketLayout,
@@ -197,6 +212,8 @@ export function pocketGestureAxes(vertical: boolean, dx: number, dy: number) {
 
 // Scroll speed is measured in CSS pixels/ms, independent of DPR and layout.
 export const pocketVelocityWindow = 100;
+const pocketFlingMaxSpeed = 10;
+const pocketFlingDecayMs = 360;
 export type PocketScrollSample = { scroll: number; time: number };
 
 export function pocketReleaseVelocity(
@@ -225,17 +242,20 @@ export function pocketReleaseVelocity(
   if (last.time - first.time < 8) return 0;
   const velocity =
     (last.scroll - first.scroll) / Math.max(8, releasedAt - first.time);
-  return Math.abs(velocity) < 0.12
-    ? 0
-    : Math.max(-3.5, Math.min(3.5, velocity));
+  const speed = Math.abs(velocity);
+  if (speed < 0.12) return 0;
+  // Slow swipes remain precise; a quick flick travels much farther through
+  // a large pocket. Cap the boost to keep even very fast gestures bounded.
+  const boosted = speed * (1 + Math.min(1.5, Math.max(0, speed - 1) * 0.5));
+  return Math.sign(velocity) * Math.min(pocketFlingMaxSpeed, boosted);
 }
 
 // Integrate exponential friction exactly, so distance is frame-rate independent.
 export function pocketFlingStep(velocity: number, elapsed: number) {
-  const decay = Math.exp(-elapsed / 200);
+  const decay = Math.exp(-elapsed / pocketFlingDecayMs);
   const next = velocity * decay;
   return {
-    delta: velocity * 200 * (1 - decay),
+    delta: velocity * pocketFlingDecayMs * (1 - decay),
     velocity: Math.abs(next) < 0.04 ? 0 : next,
   };
 }

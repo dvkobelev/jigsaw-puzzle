@@ -31,6 +31,8 @@ import {
   validPocketSize,
   clampPocketScroll,
   reflowPocketScroll,
+  firstPocketIndex,
+  pocketScrollForIndex,
   pocketCell,
   pocketIndexAt,
   pocketInsertionIndex,
@@ -78,6 +80,7 @@ export function game(
     edgesOnly: boolean,
     visiblePocketCount: number,
     workspaceMargins: WorkspaceMargins,
+    pocketAnchor: number | undefined,
   ) => void,
   initialEdgesOnly = false,
   background = defaultBackground,
@@ -92,6 +95,8 @@ export function game(
     rasterBudget?: number;
     onRasterInfo?: (info: RasterInfo) => void;
     onPocketPitch?: (pitch: number) => void;
+    pocketAnchor?: number;
+    onPocketAnchorChange?: (anchor: number | undefined) => void;
     touchTolerance?: number;
     mouseTolerance?: number;
     snapTolerance?: number;
@@ -211,7 +216,31 @@ export function game(
     pocketFling = undefined;
   }
   let pocketItems: Group[] = [];
+  let initialPocketAnchor = options.pocketAnchor;
+  let notifiedPocketAnchor = options.pocketAnchor;
   let lastPocketLayout: PocketLayout | undefined;
+  function getPocketAnchor() {
+    if (!pocketItems.length) return undefined;
+    if (!lastPocketLayout) {
+      return (
+        pocketItems.find((g) => g.ids[0] === initialPocketAnchor)?.ids[0] ??
+        pocketItems[0].ids[0]
+      );
+    }
+    const scroll = clampPocketScroll(
+      lastPocketLayout,
+      pocketItems.length,
+      pocketScroll,
+    );
+    return pocketItems[firstPocketIndex(lastPocketLayout, scroll)]?.ids[0];
+  }
+  function notifyPocketAnchor() {
+    const anchor = getPocketAnchor();
+    if (anchor !== notifiedPocketAnchor) {
+      notifiedPocketAnchor = anchor;
+      options.onPocketAnchorChange?.(anchor);
+    }
+  }
   let pocketMotion = new Map<Group, PocketMotion>();
   let pocketMotionStart = 0,
     pocketMotionRemaining = 0,
@@ -294,6 +323,7 @@ export function game(
       edgesOnly,
       pocketItems.length,
       workspace.margins,
+      getPocketAnchor(),
     );
   }
   const owner: Group[] = [];
@@ -723,14 +753,23 @@ export function game(
       clearPocketMotion();
       stopPocketFling();
     }
-    pocketScroll = lastPocketLayout
-      ? reflowPocketScroll(
-          lastPocketLayout,
-          layout,
-          pocketScroll,
-          pocketItems.length,
-        )
-      : clampPocketScroll(layout, pocketItems.length, pocketScroll);
+    if (initialPocketAnchor !== undefined) {
+      pocketScroll = pocketScrollForIndex(
+        layout,
+        pocketItems.length,
+        pocketItems.findIndex((g) => g.ids[0] === initialPocketAnchor),
+      );
+      initialPocketAnchor = undefined;
+    } else {
+      pocketScroll = lastPocketLayout
+        ? reflowPocketScroll(
+            lastPocketLayout,
+            layout,
+            pocketScroll,
+            pocketItems.length,
+          )
+        : clampPocketScroll(layout, pocketItems.length, pocketScroll);
+    }
     lastPocketLayout = layout;
     return layout;
   }
@@ -901,6 +940,7 @@ export function game(
     }
     ctx.globalAlpha = 1;
     ctx.resetTransform();
+    notifyPocketAnchor();
     if (pocketMotion.size || pocketFling) requestPocket();
   }
   function fieldDistance(point: Point) {
@@ -1596,6 +1636,7 @@ export function game(
       reportPocketPitch();
       requestPocket();
     },
+    getPocketAnchor,
     prepareForUpdate() {
       cancelDrag();
       clearPointers();
@@ -1608,6 +1649,7 @@ export function game(
       if (!pocketEnabled) {
         for (const group of groups) delete group.inPocket;
         pocketScroll = 0;
+        initialPocketAnchor = undefined;
       }
       report(false);
       request();
@@ -1625,6 +1667,7 @@ export function game(
       shuffle(collected);
       groups.splice(0, groups.length, ...remaining, ...collected);
       pocketScroll = 0;
+      initialPocketAnchor = undefined;
       report(false);
       request();
     },

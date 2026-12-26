@@ -8,6 +8,7 @@ import {
   isPocketDrop,
   reflowPocketScroll,
   firstPocketIndex,
+  pocketScrollForIndex,
   clampPocketScroll,
   pocketGestureAxes,
   maxPocketWidth,
@@ -40,6 +41,17 @@ assert.equal(firstPocketIndex(right, scroll), 24);
 assert.equal(
   firstPocketIndex(wider, reflowPocketScroll(right, wider, scroll, 100)),
   24,
+);
+// Persist the identity/index of the first visible tile, not CSS pixels.
+assert.equal(pocketScrollForIndex(bottom, 100, 25), 25 * bottom.pitch);
+assert.equal(firstPocketIndex(right, pocketScrollForIndex(right, 100, 25)), 24);
+assert.equal(firstPocketIndex(wider, pocketScrollForIndex(wider, 100, 25)), 24);
+assert.equal(pocketScrollForIndex(bottom, 100, 0), 0);
+assert.equal(pocketScrollForIndex(bottom, 100, -1), 0);
+assert.equal(pocketScrollForIndex(bottom, 100, 100), 0);
+assert.equal(
+  pocketScrollForIndex(right, 100, 99),
+  clampPocketScroll(right, 100, Infinity),
 );
 const compact = pocketLayout("right", 230, 600, 72, 68);
 assert.equal(compact.columns, 3);
@@ -165,7 +177,33 @@ assert.equal(
     ],
     20,
   ),
-  3.5,
+  10,
+);
+assert.equal(
+  pocketReleaseVelocity(
+    [
+      { scroll: 0, time: 0 },
+      { scroll: 80, time: 40 },
+    ],
+    40,
+  ),
+  3,
+);
+const strong = pocketReleaseVelocity(
+  [
+    { scroll: 0, time: 0 },
+    { scroll: 140, time: 40 },
+  ],
+  40,
+);
+assert.ok(strong > 7 && strong < 10, "fast swipes have extra momentum");
+assert.ok(
+  pocketFlingStep(strong, 2000).delta > 2500,
+  "a fast swipe crosses dozens of slots",
+);
+assert.ok(
+  pocketFlingStep(0.5, 2000).delta < 180,
+  "slow swipes remain controlled",
 );
 assert.ok(pocketReleaseVelocity([...swipe, { scroll: 60, time: 95 }], 95) < 0);
 const firstStep = pocketFlingStep(2, 20);

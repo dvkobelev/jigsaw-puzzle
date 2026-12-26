@@ -59,6 +59,7 @@ import {
 } from "./raster";
 import { useAppUpdate } from "./update";
 import { playClock, formatPlayTime } from "./play-time";
+import { paintMosaic, shuffled } from "./surprise";
 import {
   assemblyProgress,
   progressTarget,
@@ -68,6 +69,7 @@ import {
 
 type Session = Party & {
   image: Picture;
+  surprise?: boolean;
   groups?: Group[];
   edgesOnly?: boolean;
 };
@@ -76,10 +78,12 @@ type DeleteTarget =
 function Preview({
   image,
   grid,
+  surprise = false,
   label = "Образец изображения",
 }: {
   image: Picture;
   grid?: Grid;
+  surprise?: boolean;
   label?: string;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -91,7 +95,8 @@ function Preview({
     c.width = Math.max(1, Math.round(image.width * scale));
     c.height = Math.max(1, Math.round(image.height * scale));
     const ctx = c.getContext("2d")!;
-    ctx.drawImage(image, 0, 0, c.width, c.height);
+    if (surprise) paintMosaic(ctx, image, c.width, c.height);
+    else ctx.drawImage(image, 0, 0, c.width, c.height);
     if (!cols || !rows) return;
     ctx.beginPath();
     for (let x = 1; x < cols; x++) {
@@ -118,7 +123,7 @@ function Preview({
     ctx.strokeStyle = "rgba(255,255,255,0.84)";
     ctx.stroke();
     ctx.globalAlpha = 1;
-  }, [image, cols, rows]);
+  }, [image, cols, rows, surprise]);
   return (
     <canvas
       ref={ref}
@@ -184,6 +189,13 @@ function App() {
   const [session, play] = useState<Session>(),
     [picture, choose] = useState<{ image: Picture; item: GalleryImage }>(),
     [images, setImages] = useState<GalleryImage[]>(builtins),
+    [surpriseImport, setSurpriseImport] = useState(() => {
+      try {
+        return localStorage.getItem("surpriseImport") === "true";
+      } catch {
+        return false;
+      }
+    }),
     [parties, setParties] = useState<Party[]>([]),
     [tab, setTab] = useState<LibraryTab>("gallery"),
     [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null),
@@ -393,7 +405,7 @@ function App() {
           setTab("gallery");
           try {
             if (!shared) throw new Error("Share failed");
-            const imported = await importSharedImages(shared);
+            const imported = await importSharedImages(shared, surpriseImport);
             setImages((items) => [
               ...items.filter(
                 (item) =>
@@ -420,6 +432,7 @@ function App() {
     let latestParty: Party | undefined;
     let finished = false;
     let completionTimer: ReturnType<typeof setTimeout> | undefined;
+    let pocketSaveTimer: ReturnType<typeof setTimeout> | undefined;
     const total = session.cols * session.rows;
     const previouslyFinished =
       session.groups?.some((group) => group.ids.length === total) ?? false;
@@ -427,10 +440,17 @@ function App() {
     // start measuring now and label the result as partial.
     const timePartial = session.timePartial ?? session.elapsedMs === undefined;
     function checkpoint() {
+      clearTimeout(pocketSaveTimer);
+      pocketSaveTimer = undefined;
       if (!latestParty || finished) return;
       const elapsedMs = clock.read();
-      if (latestParty.elapsedMs === elapsedMs) return;
-      const party = { ...latestParty, elapsedMs };
+      const pocketAnchor = instance.getPocketAnchor();
+      if (
+        latestParty.elapsedMs === elapsedMs &&
+        latestParty.pocketAnchor === pocketAnchor
+      )
+        return;
+      const party = { ...latestParty, elapsedMs, pocketAnchor };
       latestParty = party;
       setParties((items) =>
         items.map((item) => (item.id === party.id ? party : item)),
@@ -459,7 +479,16 @@ function App() {
       session.rows,
       session.seed,
       session.groups,
-      (groups, complete, filtered, visiblePocketCount) => {
+      (
+        groups,
+        complete,
+        filtered,
+        visiblePocketCount,
+        _workspace,
+        pocketAnchor,
+      ) => {
+        clearTimeout(pocketSaveTimer);
+        pocketSaveTimer = undefined;
         setFrameComplete(complete);
         setEdgesOnly(filtered);
         const progress = assemblyProgress(groups, total);
@@ -490,6 +519,7 @@ function App() {
           progress,
           progressVersion,
           elapsedMs,
+          pocketAnchor,
           timePartial,
           updatedAt: Date.now(),
         };
@@ -530,6 +560,13 @@ function App() {
         rasterBudget,
         onRasterInfo: setRasterInfo,
         onPocketPitch: setSidePitch,
+        pocketAnchor: session.pocketAnchor,
+        onPocketAnchorChange: (anchor) => {
+          clearTimeout(pocketSaveTimer);
+          pocketSaveTimer = undefined;
+          if (!finished && latestParty?.pocketAnchor !== anchor)
+            pocketSaveTimer = setTimeout(checkpoint, 350);
+        },
         touchTolerance,
         mouseTolerance,
         snapTolerance,
@@ -545,6 +582,7 @@ function App() {
       pause();
       clearInterval(interval);
       clearTimeout(completionTimer);
+      clearTimeout(pocketSaveTimer);
       document.removeEventListener("visibilitychange", syncVisibility);
       window.removeEventListener("pagehide", pause);
       window.removeEventListener("pageshow", syncVisibility);
@@ -580,6 +618,7 @@ function App() {
       ...session,
       groups: undefined,
       edgesOnly: false,
+      pocketAnchor: undefined,
       progress: 0,
       elapsedMs: 0,
       timePartial: false,
@@ -590,9 +629,9 @@ function App() {
     wait(true);
     warn("");
     let failed = 0;
-    for (const file of files) {
+    for (const file of surpriseImport ? shuffled(files) : files) {
       try {
-        const image = await importImage(file);
+        const image = await importImage(file, undefined, surpriseImport);
         setImages((items) => [...items, image]);
       } catch {
         failed++;
@@ -627,7 +666,12 @@ function App() {
       const state = await openParty(party.id);
       if (!item || !state) throw new Error("Missing party or image");
       const image = await openImage(item);
-      play({ ...party, image, ...state });
+      play({
+        ...party,
+        image,
+        ...state,
+        surprise: item.surpriseNumber !== undefined,
+      });
     } catch {
       warn("Не удалось восстановить партию.");
     } finally {
@@ -812,11 +856,18 @@ function App() {
                 type="button"
                 className="toolbar-button"
                 aria-label="Образец"
-                title="Образец изображения"
+                title={
+                  session.surprise
+                    ? "Изображение скрыто до сборки"
+                    : "Образец изображения"
+                }
+                disabled={session.surprise}
                 ref={previewTrigger}
                 onClick={() => setModal("preview")}
               >
-                <GameIcon name="preview" />
+                <GameIcon
+                  name={session.surprise ? "previewHidden" : "preview"}
+                />
               </button>
             </div>
           </>
@@ -940,6 +991,11 @@ function App() {
           tab={tab}
           setTab={setTab}
           busy={busy}
+          surprise={surpriseImport}
+          onSurpriseChange={(value) => {
+            setSurpriseImport(value);
+            storeSetting("surpriseImport", String(value));
+          }}
           onImport={upload}
           onImage={selectImage}
           onParty={resume}
@@ -962,7 +1018,11 @@ function App() {
               <h1>Новая партия</h1>
             </div>
             <div className="preview setup-preview">
-              <Preview image={picture.image} grid={chosen} />
+              <Preview
+                image={picture.image}
+                grid={chosen}
+                surprise={picture.item.surpriseNumber !== undefined}
+              />
             </div>
             <div className="setup-info">
               <strong title={picture.item.name}>{picture.item.name}</strong>
@@ -987,6 +1047,7 @@ function App() {
                     id: newId(),
                     imageId: picture.item.id,
                     image: picture.image,
+                    surprise: picture.item.surpriseNumber !== undefined,
                     cols,
                     rows,
                     seed: Math.floor(Math.random() * 2 ** 32),
@@ -1041,7 +1102,7 @@ function App() {
           </button>
         </div>
       </Modal>
-      {session && (
+      {session && !session.surprise && (
         <Modal
           open={modal === "preview"}
           onOpenChange={(open) => !open && setModal(null)}

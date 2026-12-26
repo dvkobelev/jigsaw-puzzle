@@ -22,7 +22,17 @@ function Thumb({ image }: { image: GalleryImage }) {
       setUrl(classicThumbnail);
     }
   }, [image]);
-  return url ? <img src={url} alt="" loading="lazy" decoding="async" /> : null;
+  return url ? (
+    <img
+      src={url}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      className={
+        image.surpriseNumber !== undefined ? "surprise-mosaic" : undefined
+      }
+    />
+  ) : null;
 }
 
 export function LibraryScreen({
@@ -31,6 +41,8 @@ export function LibraryScreen({
   tab,
   setTab,
   busy,
+  surprise,
+  onSurpriseChange,
   onImport,
   onImage,
   onParty,
@@ -42,6 +54,8 @@ export function LibraryScreen({
   tab: LibraryTab;
   setTab: (tab: LibraryTab) => void;
   busy: boolean;
+  surprise: boolean;
+  onSurpriseChange: (value: boolean) => void;
   onImport: (files: File[]) => void;
   onImage: (image: GalleryImage) => void;
   onParty: (party: Party) => void;
@@ -71,6 +85,13 @@ export function LibraryScreen({
     document.addEventListener("paste", paste);
     return () => document.removeEventListener("paste", paste);
   }, [busy, onImport, setTab]);
+  // Names reflect the randomized import order, not IndexedDB's key order.
+  const orderedImages = [
+    ...images.filter((image) => image.surpriseNumber === undefined),
+    ...images
+      .filter((image) => image.surpriseNumber !== undefined)
+      .sort((a, b) => a.surpriseNumber! - b.surpriseNumber!),
+  ];
   return (
     <section
       className="library-screen"
@@ -102,8 +123,13 @@ export function LibraryScreen({
         {tab === "gallery" ? (
           <>
             <div className="library-grid">
-              <AddImages busy={busy} onImport={onImport} />
-              {images.map((image) => (
+              <AddImages
+                busy={busy}
+                surprise={surprise}
+                onSurpriseChange={onSurpriseChange}
+                onImport={onImport}
+              />
+              {orderedImages.map((image) => (
                 <div className="library-card" key={image.id}>
                   <button
                     type="button"

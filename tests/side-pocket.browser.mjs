@@ -208,6 +208,40 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await wait();
   assert.equal((await tray.boundingBox()).height, 112.5);
+  // Scroll to an exact cell and leave immediately, before the debounce.
+  // The cleanup checkpoint persists the anchor even without a game move.
+  await tray.press("Home");
+  await wait();
+  const atStart = await snapshot();
+  for (let i = 0; i < 8; i++) await tray.press("ArrowRight");
+  await page.waitForTimeout(80);
+  const beforeReopen = await snapshot();
+  assert.notEqual(beforeReopen, atStart);
+  await page.getByRole("button", { name: "Меню игры" }).click();
+  await page.getByRole("menuitem", { name: "Мои партии" }).click();
+  await page
+    .locator(".library-card-main")
+    .filter({ hasText: "Доломиты" })
+    .click();
+  await tray.waitFor();
+  await wait();
+  assert.equal(
+    await snapshot(),
+    beforeReopen,
+    "position persists on leaving/reopening a party",
+  );
+  await page.reload();
+  await page
+    .locator(".library-card-main")
+    .filter({ hasText: "Доломиты" })
+    .click();
+  await tray.waitFor();
+  await wait();
+  assert.equal(
+    await snapshot(),
+    beforeReopen,
+    "position persists after browser reload",
+  );
   assert.deepEqual(errors, []);
   console.log(
     "Automatic/manual pocket layout, resize, camera, edge filtering and side gestures passed",
