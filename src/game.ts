@@ -55,9 +55,8 @@ import {
   resizeCamera,
   imageFitScale,
   workspaceFitScale,
-  viewportMargins,
   clampCameraToWorkspace,
-  marginsForCamera,
+  constrainResizedCamera,
   transformCamera,
   pinch,
   type Point,
@@ -96,7 +95,6 @@ export function game(
     touchTolerance?: number;
     mouseTolerance?: number;
     snapTolerance?: number;
-    workspaceMargins?: WorkspaceMargins;
   } = {},
 ) {
   const w = image.width / cols,
@@ -175,19 +173,7 @@ export function game(
   );
   const width = image.width,
     height = image.height;
-  const initialRect = top.getBoundingClientRect();
-  const workspace = createWorkspace(
-    width,
-    height,
-    cols,
-    rows,
-    margin,
-    viewportMargins(width, height, {
-      x: initialRect.width,
-      y: initialRect.height,
-    }),
-  );
-  if (options.workspaceMargins) workspace.expand(options.workspaceMargins);
+  const workspace = createWorkspace(width, height, cols, rows, margin);
   function shuffle(list: Group[]) {
     for (let i = list.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -204,6 +190,8 @@ export function game(
   let snapTolerance = validSnapTolerance(options.snapTolerance);
   initializeAnchors(groups, cols, rows);
   const canPocket = (g: Group) => !g.locked && g.ids.length === 1;
+  // Old saves may have much larger viewport-derived bounds. Keep each
+  // group intact and move only groups outside the new fixed workspace.
   for (const g of groups) {
     workspace.clamp(g);
     if (!pocketEnabled || !canPocket(g)) delete g.inPocket;
@@ -226,10 +214,20 @@ export function game(
   let lastPocketLayout: PocketLayout | undefined;
   let pocketMotion = new Map<Group, PocketMotion>();
   let pocketMotionStart = 0,
-    pocketMotionRemaining = 0;
+    pocketMotionRemaining = 0,
+    pocketMotionExtent = 0;
   function clearPocketMotion() {
     pocketMotion.clear();
     pocketMotionRemaining = 0;
+    pocketMotionExtent = 0;
+  }
+  function updatePocketMotionExtent(layout: PocketLayout) {
+    pocketMotionExtent = 0;
+    for (const motion of pocketMotion.values())
+      pocketMotionExtent = Math.max(
+        pocketMotionExtent,
+        Math.abs(layout.vertical ? motion.y : motion.x),
+      );
   }
   const maxShapeWidth = Math.max(
     ...tiles.map(({ bounds }) => bounds.right - bounds.left),
@@ -250,7 +248,12 @@ export function game(
     | undefined;
   function refreshPocket(animate = true) {
     const next = pocketEnabled
-      ? groups.filter((g) => g.inPocket && visible(g))
+      ? groups.filter(
+          (g) =>
+            g.inPocket &&
+            visible(g) &&
+            !(g === drag && dragOrigin === "pocket"),
+        )
       : [];
     const changed =
       next.length !== pocketItems.length ||
@@ -275,10 +278,11 @@ export function game(
         pocketScroll = newScroll;
         pocketMotionStart = performance.now();
         pocketMotionRemaining = 1;
+        updatePocketMotionExtent(lastPocketLayout);
       } else clearPocketMotion();
     } else if (!animate) clearPocketMotion();
     pocketItems = next;
-    pocketDirty = true;
+    if (changed || !animate) pocketDirty = true;
   }
   function report(animatePocket = true) {
     frameComplete = workspace.frameComplete(groups);
@@ -309,6 +313,7 @@ export function game(
     | { group: Group; from: TransferPose; to: TransferPose; start: number }
     | undefined;
   let layerPainted = false;
+  let topPainted = false;
   let baseDirty = true;
   let overviewForCamera = false;
   const flashes = new Map<number, { start: number; intensity: number }>();
@@ -595,7 +600,10 @@ export function game(
       overviewForCamera = false;
       scheduleOverview();
     }
-    render(top, drag && !transfer ? [drag] : []);
+    // Pocket-only frames do not need to clear the full field overlay.
+    const activeTop = !!(drag && !transfer) || flashes.size > 0;
+    if (activeTop || topPainted) render(top, drag && !transfer ? [drag] : []);
+    topPainted = activeTop;
     paintTransfer(now);
     if (pocketDirty || pocketMotion.size) paintPocket(now);
     if (flashes.size) {
@@ -752,21 +760,25 @@ export function game(
         (pad + (bounds.top + bounds.bottom) / 2) * thumbnailScale,
     };
   }
-  // In the stationary case keep the original virtualized range. During a
-  // reflow, consider displaced cells, but still draw only the visible subset.
+  // Keep the virtualized range during reflow as well. A moving cell can
+  // only come from within the maximum remaining displacement of the view.
   function* visiblePocketCells(layout: PocketLayout, margin = 0) {
     const active = pocketMotion.size > 0;
-    const first = active
-      ? 0
-      : Math.max(0, Math.floor((pocketScroll - margin) / layout.pitch)) *
-        layout.columns;
-    const end = active
-      ? pocketItems.length
-      : Math.min(
-          pocketItems.length,
-          Math.ceil((pocketScroll + layout.length + margin) / layout.pitch) *
-            layout.columns,
-        );
+    const extent = active ? pocketMotionExtent * pocketMotionRemaining : 0;
+    const extra = active ? 1 : 0;
+    const first =
+      Math.max(
+        0,
+        Math.floor((pocketScroll - margin - extent) / layout.pitch) - extra,
+      ) * layout.columns;
+    const end = Math.min(
+      pocketItems.length,
+      (Math.ceil(
+        (pocketScroll + layout.length + margin + extent) / layout.pitch,
+      ) +
+        extra) *
+        layout.columns,
+    );
     for (let i = first; i < end; i++) {
       const cell = visualPocketCell(i, layout);
       const along = layout.vertical ? cell.y : cell.x;
@@ -998,7 +1010,7 @@ export function game(
     if (!drag) return;
     const g = drag;
     const pose = transferPose();
-    cancelDrag();
+    cancelDrag(false);
     g.inPocket = true;
     const rect = pocketRect();
     const layout = currentPocketLayout(rect);
@@ -1048,6 +1060,7 @@ export function game(
           y: pose.y - rect.top - pos.y,
           alpha: 1,
         });
+        updatePocketMotionExtent(layout);
       }
     }
     requestPocket();
@@ -1082,16 +1095,14 @@ export function game(
   function fit() {
     cancelDrag();
     clearPointers();
-    scale = Math.max(Number.EPSILON, fitScale());
+    scale = Math.max(Number.EPSILON, fitScale(), minScale());
     ox = (base.width - width * scale) / 2;
     oy = (base.height - height * scale) / 2;
     request();
   }
   function boundedScale(factor: number) {
-    // A larger viewport may have a larger fit scale after resize.
-    // Never force an unexpected jump back to that fit scale.
     return Math.max(
-      Math.min(scale, minScale()),
+      minScale(),
       Math.min(Math.max(scale, fitScale(), (800 * ratio) / u), scale * factor),
     );
   }
@@ -1117,9 +1128,10 @@ export function game(
     const at = localPoint(e);
     zoom(Math.exp(-Math.sign(e.deltaY) * 0.18), at.x, at.y);
   };
-  function cancelDrag() {
+  function cancelDrag(restorePocket = true) {
     stopSettling();
     if (!drag) return;
+    const fromPocket = dragOrigin === "pocket";
     if (dragStart) {
       drag.x = dragStart.x;
       drag.y = dragStart.y;
@@ -1129,6 +1141,7 @@ export function game(
     dragOrigin = undefined;
     transfer = undefined;
     if (pocket) pocket.dataset.dropActive = "false";
+    if (fromPocket && restorePocket) refreshPocket();
     requestPocket();
     requestUnchangedScene();
   }
@@ -1438,6 +1451,9 @@ export function game(
             anchor: g.anchor,
             distance: transferDistance,
           };
+        // Free the slot as soon as the outward drag is confirmed. Leave
+        // inPocket and the saved list order unchanged until commit/cancel.
+        refreshPocket();
         requestPocket();
       } else if (g.mode === "pending" && Math.abs(along) > 8) {
         g.mode = "scroll";
@@ -1510,18 +1526,17 @@ export function game(
     }
     ratio = nextRatio;
     const previous = viewport;
-    let expanded = workspace.expand(viewportMargins(width, height, viewSize()));
     if (previous) {
-      setCamera(resizeCamera(camera(), previous, next));
-      expanded =
-        workspace.expand(
-          marginsForCamera(width, height, viewSize(), camera()),
-        ) || expanded;
-      clampCamera();
+      setCamera(
+        constrainResizedCamera(
+          resizeCamera(camera(), previous, next),
+          viewSize(),
+          workspace,
+        ),
+      );
       request();
     } else fit();
     viewport = next;
-    if (previous && expanded) report();
   }
   const observer = new ResizeObserver(resize);
   observer.observe(top);

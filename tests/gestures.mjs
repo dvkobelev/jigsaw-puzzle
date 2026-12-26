@@ -186,10 +186,12 @@ c = position();
 equal(c.scale, panned.scale);
 equal(c.x, panned.x);
 equal(c.y, panned.y);
-assert(
-  savedMargins.x >= initialMargins.x && savedMargins.y > initialMargins.y,
-  "rotation expands margins instead of losing the camera or pieces",
+assert.deepEqual(
+  savedMargins,
+  initialMargins,
+  "rotation never expands the workspace",
 );
+assert.equal(reports, 1, "resize does not change saved party state");
 const reportsAfterResize = reports;
 // A pointer cancellation must restore a dragged piece instead of snapping.
 const f = screen(c, g.x + 150, g.y + 100);
@@ -227,6 +229,30 @@ equal(overview.y + 200 * overview.scale, base.height / 2);
 board.zoom(0.01);
 flush();
 equal(position().scale, overview.scale);
+for (let i = 0; i < 3; i++) {
+  for (const [width, height] of [
+    [390, 710],
+    [1800, 1200],
+    [900, 600],
+  ]) {
+    top.cssWidth = width;
+    top.cssHeight = height;
+    resize();
+    flush();
+    board.zoom(0.01);
+    flush();
+    equal(
+      position().scale,
+      Math.min(
+        base.width / (600 + 2 * initialMargins.x),
+        base.height / (400 + 2 * initialMargins.y),
+      ),
+    );
+    equal(position().x + 300 * position().scale, base.width / 2);
+    equal(position().y + 200 * position().scale, base.height / 2);
+    assert.deepEqual(savedMargins, initialMargins);
+  }
+}
 board.zoom(2);
 flush();
 assert.deepEqual(
@@ -591,8 +617,10 @@ tray.getBoundingClientRect = () => ({
 });
 let savedPocket, shownPocket;
 let boardDraws = 0,
-  trayDraws = 0;
+  trayDraws = 0,
+  overlayClears = 0;
 pBase.ctx.drawImage = () => boardDraws++;
+pTop.ctx.clearRect = () => overlayClears++;
 let trayPositions = [];
 let traySprites = new Map();
 let trayWidth;
@@ -712,11 +740,17 @@ function flingTest(vertical, pointerType = "touch", pause = 0) {
   );
   const started = performance.now();
   const boardBefore = boardDraws;
+  const overlayBefore = overlayClears;
   flush(started + 16);
   const after = traySprites.get(sprite)[axis];
   if (pointerType === "touch" && !pause) {
     assert.ok(after < before, "touch continues scrolling after release");
     assert.equal(boardDraws, boardBefore, "fling does not redraw the board");
+    assert.equal(
+      overlayClears,
+      overlayBefore,
+      "fling does not clear an empty board overlay",
+    );
     // Interruption must preserve the painted position and cancel motion.
     dispatch(
       tray,
@@ -799,10 +833,18 @@ assert.ok(keyboardScroll, "pocket supports keyboard scrolling without buttons");
 flush();
 const first = savedPocket[0],
   previousPocketPosition = { x: first.x, y: first.y };
+const beforeCancelSlots = [...traySprites.entries()];
 dispatch(tray, "down", 11, 56, 743);
 dispatch(tray, "move", 11, 56, 640);
+flush(performance.now() + 500);
+assert.ok(!traySprites.has(beforeCancelSlots[0][0]));
 dispatch(tray, "cancel", 11, 56, 640);
 flush();
+assert.deepEqual(
+  [...traySprites.entries()],
+  beforeCancelSlots,
+  "cancel restores the original pocket slots",
+);
 assert.equal(shownPocket, 9);
 equal(first.x, previousPocketPosition.x);
 equal(first.y, previousPocketPosition.y);
@@ -850,21 +892,35 @@ dispatch(tray, "cancel", 23, 56, 640, "mouse");
 flush();
 assert.equal(shownPocket, 9);
 // A touch swipe can turn upward after starting horizontal scrolling.
+// The neighbouring pieces slide immediately, while persisted membership
+// stays unchanged until the released piece is actually committed.
 dispatch(tray, "down", 12, 56, 743);
 dispatch(tray, "move", 12, 20, 743);
+flush();
 equal(first.x, previousPocketPosition.x);
 equal(first.y, previousPocketPosition.y);
+const [liftedSprite, secondSprite] = [...traySprites.keys()];
+const beforeShift = traySprites.get(secondSprite).x;
 dispatch(tray, "move", 12, 20, 640);
 assert.notDeepEqual({ x: first.x, y: first.y }, previousPocketPosition);
 dispatch(tray, "move", 12, 140, 130);
-flush();
-const secondSprite = [...traySprites.keys()][1];
-const beforeShift = traySprites.get(secondSprite).x;
-dispatch(tray, "up", 12, 140, 130);
 const animationStart = performance.now();
 flush(animationStart + 20);
+assert.ok(
+  !traySprites.has(liftedSprite),
+  "lifted piece no longer occupies a slot",
+);
 const early = traySprites.get(secondSprite).x;
-assert.ok(early < beforeShift, "piece starts sliding");
+assert.ok(early < beforeShift, "piece starts sliding before pointer-up");
+assert.equal(shownPocket, 9);
+assert.ok(first.inPocket, "membership remains unchanged during the gesture");
+dispatch(tray, "up", 12, 140, 130);
+flush(animationStart + 40);
+const middle = traySprites.get(secondSprite).x;
+assert.ok(middle < early, "release does not restart the slide");
+assert.equal(shownPocket, 8);
+assert.ok(!first.inPocket);
+assert.equal(first.ids.length, 1, "cannot connect to pieces stored in pocket");
 // The shifted piece is still nearer to its previous cell than its target
 // cell. A mouse press at the painted center must pick the same group.
 const movingGroup = savedPocket[0];
@@ -880,15 +936,10 @@ assert.notDeepEqual(
 );
 dispatch(tray, "cancel", 24, movingX, 640, "mouse");
 assert.deepEqual({ x: movingGroup.x, y: movingGroup.y }, movingBefore);
-flush(animationStart + 90);
-const middle = traySprites.get(secondSprite).x;
-assert.ok(middle < early, "piece continues sliding");
 flush(animationStart + 500);
 const settled = traySprites.get(secondSprite).x;
 assert.ok(settled < middle, "piece settles instead of jumping to destination");
 assert.equal(shownPocket, 8);
-assert.ok(!first.inPocket);
-assert.equal(first.ids.length, 1, "cannot connect to pieces stored in pocket");
 const cam = pBase.ctx.transform;
 const centerOfFirst = screen(
   cam,
@@ -938,8 +989,21 @@ flush();
 const rightPiece = savedPocket[0];
 dispatch(tray, "down", 53, 955, 90);
 dispatch(tray, "move", 53, 400, 340);
+flush(performance.now() + 500);
+const settledTray = [...traySprites.entries()];
+const drawsAfterEarlyReflow = trayDraws;
 dispatch(tray, "up", 53, 400, 340);
 flush();
+assert.deepEqual(
+  [...traySprites.entries()],
+  settledTray,
+  "right pocket reflows before release",
+);
+assert.equal(
+  trayDraws,
+  drawsAfterEarlyReflow,
+  "settled pocket does not repaint on drop",
+);
 assert.equal(shownPocket, 8);
 assert.ok(!rightPiece.inPocket);
 const rightCenter = screen(

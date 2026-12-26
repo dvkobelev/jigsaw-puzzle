@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { createWorkspace } from "../src/workspace.ts";
-import { viewportMargins } from "../src/camera.ts";
+import { createWorkspace, imageMargins } from "../src/workspace.ts";
 for (const [width, height] of [
   [4096, 3072],
   [3000, 300],
@@ -26,10 +25,10 @@ for (const [width, height] of [
           x = group.x + (id % cols) * w,
           y = group.y + Math.floor(id / cols) * h;
         assert(
-          x - pad >= -width - 1e-8 &&
-            y - pad >= -height - 1e-8 &&
-            x + w + pad <= 2 * width + 1e-8 &&
-            y + h + pad <= 2 * height + 1e-8,
+          x - pad >= space.left - 1e-8 &&
+            y - pad >= space.top - 1e-8 &&
+            x + w + pad <= space.right + 1e-8 &&
+            y + h + pad <= space.bottom + 1e-8,
         );
         assert(
           x + w + pad <= 1e-8 ||
@@ -58,12 +57,11 @@ for (const [width, height, cols, rows] of [
   [1, 6144, 1, 1000],
   [4096, 3072, 40, 25],
 ]) {
-  const view = { x: 390, y: 740 };
-  const margins = viewportMargins(width, height, view);
+  const margins = imageMargins(width, height);
   const w = width / cols,
     h = height / rows;
   const pad = 0.33 * Math.min(w, h);
-  const space = createWorkspace(width, height, cols, rows, pad, margins);
+  const space = createWorkspace(width, height, cols, rows, pad);
   const groups = space.scatter();
   assert.equal(groups.length, cols * rows);
   const boxes = groups.map((g, id) => {
@@ -98,20 +96,43 @@ for (const [width, height, cols, rows] of [
           b.bottom <= a.top + 1e-8,
       );
     }
-  assert.equal(space.expand({ x: 0, y: 0 }), false);
   assert.deepEqual(space.margins, margins);
   const original = JSON.stringify(groups);
-  const restored = createWorkspace(
-    width,
-    height,
-    cols,
-    rows,
-    pad,
-    space.margins,
-  );
+  const restored = createWorkspace(width, height, cols, rows, pad);
   for (const g of groups) restored.clamp(g);
   assert.equal(JSON.stringify(groups), original);
 }
 console.log(
-  "Dynamic scatter: extreme aspect ratios, nonoverlapping positions, stable restored margins passed",
+  "Fixed workspace scatter: extreme aspect ratios, nonoverlapping positions, stable restored margins passed",
 );
+
+// The dimensions depend solely on the image; groups outside older, larger
+// bounds move just enough to fit without changing membership or orientation.
+for (const [width, height] of [
+  [1000, 1000],
+  [4000, 1000],
+  [1000, 4000],
+  [6000, 1],
+]) {
+  const margins = imageMargins(width, height);
+  assert.equal(margins.x, Math.sqrt(width * height));
+  assert.equal(margins.y, margins.x);
+  const pad = 0.1 * Math.min(width, height);
+  const space = createWorkspace(width, height, 2, 2, pad);
+  const groups = [
+    { x: width * 100, y: -height * 100, ids: [1, 3] },
+    { x: -width * 100, y: height * 100, ids: [0] },
+    { x: 0, y: 0, ids: [2], locked: true },
+  ];
+  for (const g of groups) space.clamp(g);
+  assert.deepEqual(groups[0].ids, [1, 3]);
+  assert.ok(Math.abs(groups[0].x + width + pad - space.right) < 1e-8);
+  assert.ok(Math.abs(groups[0].y - pad - space.top) < 1e-8);
+  assert.ok(Math.abs(groups[1].x - pad - space.left) < 1e-8);
+  assert.ok(Math.abs(groups[1].y + height / 2 + pad - space.bottom) < 1e-8);
+  assert.deepEqual(groups[2], { x: 0, y: 0, ids: [2], locked: true });
+  const clamped = JSON.stringify(groups);
+  for (const g of groups) space.clamp(g);
+  assert.equal(JSON.stringify(groups), clamped, "migration is idempotent");
+}
+console.log("Geometric margins and safe migration of existing groups passed");

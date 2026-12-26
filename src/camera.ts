@@ -54,14 +54,6 @@ export function workspaceFitScale(
   );
 }
 
-// One initial viewport of free space on each side, in image coordinates.
-export function viewportMargins(width: number, height: number, view: Point) {
-  const scale = imageFitScale(width, height, view);
-  return scale > 0
-    ? { x: view.x / scale, y: view.y / scale }
-    : { x: width, y: height };
-}
-
 export function clampCameraToWorkspace(
   camera: Camera,
   view: Point,
@@ -82,22 +74,18 @@ export function clampCameraToWorkspace(
   };
 }
 
-// A resize retains zoom and centre; extend the margins only if needed
-// to accommodate the new viewport. No expansion during panning or zooming.
-export function marginsForCamera(
-  width: number,
-  height: number,
-  view: Point,
+// Keep the centre and scale after a resize unless the new viewport would
+// zoom out past the whole fixed workspace; then use its overview scale.
+export function constrainResizedCamera(
   camera: Camera,
-) {
-  return {
-    x: Math.max(
-      camera.x / camera.scale,
-      (view.x - camera.x) / camera.scale - width,
-    ),
-    y: Math.max(
-      camera.y / camera.scale,
-      (view.y - camera.y) / camera.scale - height,
-    ),
-  };
+  view: Point,
+  bounds: { left: number; right: number; top: number; bottom: number },
+): Camera {
+  const scale = Math.max(camera.scale, workspaceFitScale(view, bounds));
+  const centre = { x: view.x / 2, y: view.y / 2 };
+  return clampCameraToWorkspace(
+    transformCamera(camera, centre, centre, scale),
+    view,
+    bounds,
+  );
 }

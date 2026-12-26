@@ -71,7 +71,7 @@ try {
     await page.mouse.wheel(0, -180);
     await page.waitForTimeout(100);
     const box = await tray.boundingBox();
-    const first = await tray.evaluate((c) => c._slots[0]);
+    const [first, neighbour] = await tray.evaluate((c) => c._slots);
     const start = {
       x: box.x + first.x + first.width * 0.54,
       y: box.y + first.y + first.height * 0.52,
@@ -122,6 +122,13 @@ try {
       "shared layer draws the held piece inside the pocket",
     );
     assert.equal(startInside.id, first.id);
+    const earlySlots = await tray.evaluate((c) => c._slots);
+    assert.ok(!earlySlots.some((slot) => slot.id === first.id));
+    const shifted = earlySlots.find((slot) => slot.id === neighbour.id);
+    assert.ok(
+      shifted && (shifted.x !== neighbour.x || shifted.y !== neighbour.y),
+      "pocket begins reflow before pointer-up",
+    );
     check(
       startInside.width,
       first.width,

@@ -8,29 +8,24 @@ export type Group = {
 
 export type WorkspaceMargins = { x: number; y: number };
 
+// A square image keeps the original 3×3 workspace. Equal margins based
+// on the geometric mean balance portrait and panoramic images without
+// depending on the device, the viewport, or camera history.
+export function imageMargins(width: number, height: number): WorkspaceMargins {
+  const margin = Math.sqrt(width * height);
+  return { x: margin, y: margin };
+}
+
 export function createWorkspace(
   width: number,
   height: number,
   cols: number,
   rows: number,
   pad: number,
-  initialMargins: WorkspaceMargins = { x: width, y: height },
 ) {
   const w = width / cols,
     h = height / rows;
-  const margins = { x: width, y: height };
-  function expand(next: WorkspaceMargins) {
-    const x = Number.isFinite(next?.x)
-      ? Math.max(margins.x, next.x)
-      : margins.x;
-    const y = Number.isFinite(next?.y)
-      ? Math.max(margins.y, next.y)
-      : margins.y;
-    if (x === margins.x && y === margins.y) return false;
-    Object.assign(margins, { x, y });
-    return true;
-  }
-  expand(initialMargins);
+  const margins = imageMargins(width, height);
   const isEdge = (id: number) =>
     id % cols === 0 ||
     id % cols === cols - 1 ||
@@ -129,7 +124,6 @@ export function createWorkspace(
     get margins() {
       return { ...margins };
     },
-    expand,
     isEdge,
     hasEdge,
     frameComplete,

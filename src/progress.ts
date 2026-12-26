@@ -1,0 +1,28 @@
+import type { Group } from "./workspace";
+
+export const progressVersion = 2 as const;
+
+// A connected group of n pieces represents n-1 necessary joins.
+// Only a single group containing the whole puzzle can reach the target.
+export function progressTarget(total: number) {
+  return Math.max(1, total - 1);
+}
+
+export function assemblyProgress(groups: readonly Group[], total: number) {
+  if (total === 1) return groups.some((g) => g.ids.length === 1) ? 1 : 0;
+  return Math.min(
+    progressTarget(total),
+    groups.reduce((sum, group) => sum + Math.max(0, group.ids.length - 1), 0),
+  );
+}
+
+// Older metadata stored the largest group's size. This lower bound is
+// used only when its saved group data is unavailable for recalculation.
+export function legacyProgress(largestGroup: number, total: number) {
+  if (largestGroup >= total) return progressTarget(total);
+  return Math.max(0, largestGroup - 1);
+}
+
+export function progressPercent(progress: number, total: number) {
+  return Math.min(100, Math.max(0, (progress / progressTarget(total)) * 100));
+}

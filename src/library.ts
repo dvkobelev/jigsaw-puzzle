@@ -1,7 +1,8 @@
 import { delMany, get, getMany, keys, setMany } from "idb-keyval";
 import type { GeometryVersion } from "./cut";
-import type { Group, WorkspaceMargins } from "./workspace";
+import type { Group } from "./workspace";
 import { landscape } from "./scene";
+import { assemblyProgress, legacyProgress, progressVersion } from "./progress";
 
 export type GalleryImage = {
   id: string;
@@ -21,8 +22,8 @@ export type Party = {
   rows: number;
   seed: number;
   geometry: GeometryVersion;
-  workspaceMargins?: WorkspaceMargins;
   progress: number;
+  progressVersion: typeof progressVersion;
   elapsedMs?: number;
   // Old saves have no recorded duration before the timing feature.
   timePartial?: boolean;
@@ -191,7 +192,6 @@ async function migrateLegacy() {
     rows: number;
     seed?: number;
     geometry?: GeometryVersion;
-    workspaceMargins?: WorkspaceMargins;
   }>("config");
   const groups = await get<Group[]>("groups");
   const edgesOnly = await get<boolean>("edgesOnly");
@@ -210,8 +210,8 @@ async function migrateLegacy() {
       rows: cfg.rows,
       seed: cfg.seed ?? 17,
       geometry: cfg.geometry ?? 1,
-      workspaceMargins: cfg.workspaceMargins,
-      progress: Math.max(...groups.map((g) => g.ids.length)),
+      progress: assemblyProgress(groups, cfg.cols * cfg.rows),
+      progressVersion,
       updatedAt: Date.now(),
     };
     entries.push(
@@ -224,7 +224,39 @@ async function migrateLegacy() {
 }
 export async function loadLibrary() {
   await migrateLegacy();
-  return allMetadata();
+  const library = await allMetadata();
+  // Recalculate old parties once, even before a party is opened, so the
+  // gallery and the active game always use the same progress metric.
+  const outdated = library.parties.filter(
+    (party) => party.progressVersion !== progressVersion,
+  );
+  if (!outdated.length) return library;
+  const states = await getMany<PartyState>(
+    outdated.map((p) => partyData(p.id)),
+  );
+  const migrated = new Map(
+    outdated.map((party, index) => {
+      const total = party.cols * party.rows;
+      const groups = states[index]?.groups;
+      const updated: Party = {
+        ...party,
+        progress: groups?.length
+          ? assemblyProgress(groups, total)
+          : legacyProgress(party.progress, total),
+        progressVersion,
+      };
+      return [party.id, updated] as const;
+    }),
+  );
+  await setMany(
+    [...migrated.values()].map((party) => [partyMeta(party.id), party]),
+  ).catch(() => {
+    // Metadata can be recomputed in memory if storage is temporarily full.
+  });
+  return {
+    ...library,
+    parties: library.parties.map((p) => migrated.get(p.id) ?? p),
+  };
 }
 
 // The installed PWA receives shared images from the local service worker.

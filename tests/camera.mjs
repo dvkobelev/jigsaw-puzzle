@@ -3,12 +3,12 @@ import {
   resizeCamera,
   transformCamera,
   pinch,
-  viewportMargins,
   imageFitScale,
   workspaceFitScale,
   clampCameraToWorkspace,
-  marginsForCamera,
+  constrainResizedCamera,
 } from "../src/camera.ts";
+import { imageMargins } from "../src/workspace.ts";
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
 const world = (camera, p) => ({
   x: (p.x - camera.x) / camera.scale,
@@ -54,9 +54,9 @@ for (const [w, h] of [
     { x: 1440, y: 700 },
   ]) {
     const scale = imageFitScale(w, h, view);
-    const margins = viewportMargins(w, h, view);
-    close(margins.x * scale, view.x);
-    close(margins.y * scale, view.y);
+    const margins = imageMargins(w, h);
+    close(margins.x, Math.sqrt(w * h));
+    close(margins.y, margins.x);
     const bounds = {
       left: -margins.x,
       right: w + margins.x,
@@ -79,33 +79,41 @@ for (const [w, h] of [
       x: (view.x - w * scale) / 2,
       y: (view.y - h * scale) / 2,
     };
-    assert.deepEqual(clampCameraToWorkspace(c, view, bounds), c);
+    point(clampCameraToWorkspace(c, view, bounds), c);
     const min = clampCameraToWorkspace(
       { scale, x: -1e9, y: -1e9 },
       view,
       bounds,
     );
-    close((view.x - min.x) / scale, bounds.right);
-    close((view.y - min.y) / scale, bounds.bottom);
     const max = clampCameraToWorkspace({ scale, x: 1e9, y: 1e9 }, view, bounds);
-    close(-max.x / scale, bounds.left);
-    close(-max.y / scale, bounds.top);
+    if ((bounds.right - bounds.left) * scale >= view.x) {
+      close((view.x - min.x) / scale, bounds.right);
+      close(-max.x / scale, bounds.left);
+    } else {
+      close(min.x + (w * scale) / 2, view.x / 2);
+      close(min.x, max.x);
+    }
+    if ((bounds.bottom - bounds.top) * scale >= view.y) {
+      close((view.y - min.y) / scale, bounds.bottom);
+      close(-max.y / scale, bounds.top);
+    } else {
+      close(min.y + (h * scale) / 2, view.y / 2);
+      close(min.y, max.y);
+    }
     const newView = { x: view.x * 10, y: view.y * 10 };
     const resized = resizeCamera(
       c,
       { width: view.x, height: view.y, ratio: 1 },
       { width: newView.x, height: newView.y, ratio: 1 },
     );
-    const expanded = marginsForCamera(w, h, newView, resized);
-    const nextBounds = {
-      left: -Math.max(margins.x, expanded.x),
-      right: w + Math.max(margins.x, expanded.x),
-      top: -Math.max(margins.y, expanded.y),
-      bottom: h + Math.max(margins.y, expanded.y),
-    };
-    point(clampCameraToWorkspace(resized, newView, nextBounds), resized);
+    const constrained = constrainResizedCamera(resized, newView, bounds);
+    close(constrained.scale, workspaceFitScale(newView, bounds));
+    close(constrained.x + (w * constrained.scale) / 2, newView.x / 2);
+    close(constrained.y + (h * constrained.scale) / 2, newView.y / 2);
+    // The logical bounds do not grow to accommodate a larger screen.
+    assert.deepEqual(imageMargins(w, h), margins);
   }
 }
 console.log(
-  "Image fit, dynamic viewport margins, strict pan limits and resize expansion passed",
+  "Image fit, fixed geometric margins, strict pan limits and constrained resize passed",
 );

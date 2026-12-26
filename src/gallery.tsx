@@ -3,6 +3,7 @@ import type { GalleryImage, Party } from "./library";
 import { landscape } from "./scene";
 import { GameIcon } from "./icons";
 import { AddImages } from "./add-images";
+import { progressTarget, progressPercent } from "./progress";
 
 export type LibraryTab = "gallery" | "parties";
 
@@ -141,11 +142,12 @@ export function LibraryScreen({
             {parties.map((party) => {
               const image = images.find((i) => i.id === party.imageId);
               const total = party.cols * party.rows,
-                finished = party.progress >= total;
-              const percentage = Math.min(
-                100,
-                Math.round((party.progress / total) * 100),
-              );
+                target = progressTarget(total),
+                finished = party.progress >= target;
+              const exactPercentage = progressPercent(party.progress, total);
+              const percentage = finished
+                ? 100
+                : Math.min(99, Math.round(exactPercentage));
               return (
                 <div className="library-card" key={party.id}>
                   <button
@@ -171,9 +173,9 @@ export function LibraryScreen({
                         aria-label="Прогресс сборки"
                         aria-valuenow={party.progress}
                         aria-valuemin={0}
-                        aria-valuemax={total}
+                        aria-valuemax={target}
                       >
-                        <span style={{ width: percentage + "%" }} />
+                        <span style={{ width: exactPercentage + "%" }} />
                       </div>
                       <small>
                         {new Date(party.updatedAt).toLocaleDateString("ru-RU")}

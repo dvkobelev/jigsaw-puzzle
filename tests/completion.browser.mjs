@@ -103,7 +103,8 @@ try {
   assert.match(await result.innerText(), /1 мин/);
   assert.equal(await result.getByLabel("Собранное изображение").count(), 1);
   const completed = await getSaved();
-  assert.equal(completed.progress, 4);
+  assert.equal(completed.progress, 3);
+  assert.equal(completed.progressVersion, 2);
   assert.ok(completed.elapsedMs >= paused);
   await page.waitForTimeout(1000);
   assert.equal((await getSaved()).elapsedMs, completed.elapsedMs);
@@ -132,7 +133,7 @@ try {
     .click();
   await page.waitForTimeout(300);
   const restart = await getSaved();
-  assert.ok(restart.progress < 4 && restart.elapsedMs < 1000);
+  assert.ok(restart.progress === 0 && restart.elapsedMs < 1000);
   assert.deepEqual(errors, []);
   console.log(
     "Completion, elapsed time persistence, gallery, reopen and restart passed",

@@ -168,12 +168,12 @@ try {
   const label = await selected().getAttribute("aria-label");
   await page.getByRole("button", { name: "Начать игру" }).click();
   const progress = page.getByRole("progressbar", {
-    name: "Деталей в крупнейшей группе",
+    name: "Прогресс сборки",
   });
   await progress.waitFor();
   assert.equal(
     await progress.getAttribute("aria-valuemax"),
-    label.match(/^\d+/)[0],
+    String(Math.max(1, Number(label.match(/^\d+/)[0]) - 1)),
   );
   // The field keeps its own two-finger camera zoom without page zoom.
   const field = page.getByLabel("Игровое поле", { exact: true });

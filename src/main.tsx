@@ -59,6 +59,12 @@ import {
 } from "./raster";
 import { useAppUpdate } from "./update";
 import { playClock, formatPlayTime } from "./play-time";
+import {
+  assemblyProgress,
+  progressTarget,
+  progressPercent,
+  progressVersion,
+} from "./progress";
 
 type Session = Party & {
   image: Picture;
@@ -415,7 +421,8 @@ function App() {
     let finished = false;
     let completionTimer: ReturnType<typeof setTimeout> | undefined;
     const total = session.cols * session.rows;
-    const previouslyFinished = session.progress >= total;
+    const previouslyFinished =
+      session.groups?.some((group) => group.ids.length === total) ?? false;
     // A legacy complete game has no timing data. For an unfinished one,
     // start measuring now and label the result as partial.
     const timePartial = session.timePartial ?? session.elapsedMs === undefined;
@@ -452,17 +459,18 @@ function App() {
       session.rows,
       session.seed,
       session.groups,
-      (groups, complete, filtered, visiblePocketCount, workspaceMargins) => {
+      (groups, complete, filtered, visiblePocketCount) => {
         setFrameComplete(complete);
         setEdgesOnly(filtered);
-        const progress = Math.max(...groups.map((g) => g.ids.length));
+        const progress = assemblyProgress(groups, total);
         count(progress);
         setPocketCount(visiblePocketCount);
         setFreeCount(
           groups.filter((g) => !g.locked && !g.inPocket && g.ids.length === 1)
             .length,
         );
-        const completedNow = progress >= total && !finished;
+        const completedNow =
+          groups.some((g) => g.ids.length === total) && !finished;
         if (completedNow) {
           clock.pause();
           finished = true;
@@ -479,8 +487,8 @@ function App() {
           rows,
           seed,
           geometry,
-          workspaceMargins,
           progress,
+          progressVersion,
           elapsedMs,
           timePartial,
           updatedAt: Date.now(),
@@ -525,7 +533,6 @@ function App() {
         touchTolerance,
         mouseTolerance,
         snapTolerance,
-        workspaceMargins: session.workspaceMargins,
       },
     );
     board.current = instance;
@@ -661,6 +668,8 @@ function App() {
   const cols = chosen?.cols ?? 1,
     rows = chosen?.rows ?? 1;
   const total = session ? session.cols * session.rows : 0;
+  const target = progressTarget(total);
+  const percentage = progressPercent(progress, total);
   return (
     <>
       <header className={"game-header" + (!session ? " home-header" : "")}>
@@ -735,12 +744,12 @@ function App() {
                 <>
                   <Menu.Separator className="menu-divider" />
                   <Menu.Label className="menu-status">
-                    {progress === total ? "Пазл собран!" : "Крупнейшая группа"}
+                    {progress >= target ? "Пазл собран!" : "Прогресс сборки"}
                     <strong>
-                      {progress} из {total} ·{" "}
+                      {progress} из {target} соединений ·{" "}
                       {new Intl.NumberFormat("ru-RU", {
                         maximumFractionDigits: 1,
-                      }).format((progress / total) * 100)}
+                      }).format(percentage)}
                       %
                     </strong>
                   </Menu.Label>
@@ -758,12 +767,12 @@ function App() {
             <div
               className="progress-track"
               role="progressbar"
-              aria-label="Деталей в крупнейшей группе"
+              aria-label="Прогресс сборки"
               aria-valuenow={progress}
               aria-valuemin={0}
-              aria-valuemax={total}
+              aria-valuemax={target}
             >
-              <span style={{ width: (progress / total) * 100 + "%" }} />
+              <span style={{ width: percentage + "%" }} />
             </div>
             <div
               className="game-actions"
@@ -983,6 +992,7 @@ function App() {
                     seed: Math.floor(Math.random() * 2 ** 32),
                     geometry: 4,
                     progress: 0,
+                    progressVersion,
                     elapsedMs: 0,
                     updatedAt: Date.now(),
                   });

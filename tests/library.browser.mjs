@@ -50,9 +50,7 @@ const start = async (name, grid) => {
     }
   }
   await page.getByRole("button", { name: "Начать игру" }).tap();
-  await page
-    .getByRole("progressbar", { name: "Деталей в крупнейшей группе" })
-    .waitFor();
+  await page.getByRole("progressbar", { name: "Прогресс сборки" }).waitFor();
 };
 const deleteParty = async (name) => {
   await page
@@ -87,6 +85,31 @@ try {
       "groups",
     );
     store.put(false, "edgesOnly");
+    // A gallery-era party using the old largest-group metric.
+    store.put(
+      {
+        id: "old-multiple-groups",
+        imageId: "builtin:japan",
+        cols: 3,
+        rows: 2,
+        seed: 17,
+        geometry: 4,
+        progress: 3,
+        elapsedMs: 12000,
+        updatedAt: 12345,
+      },
+      "party-meta:old-multiple-groups",
+    );
+    store.put(
+      {
+        groups: [
+          { ids: [0, 1, 2], x: 0, y: 0, locked: true },
+          { ids: [3, 4, 5], x: 0, y: 200 },
+        ],
+        edgesOnly: false,
+      },
+      "party-data:old-multiple-groups",
+    );
     await new Promise((r, j) => {
       tx.oncomplete = r;
       tx.onerror = j;
@@ -98,17 +121,24 @@ try {
     .getByRole("button", { name: "Мои партии", exact: true, pressed: true })
     .waitFor();
   await card("Горное озеро").waitFor();
-  assert.match(await card("Горное озеро").innerText(), /50%/);
+  assert.match(await card("Горное озеро").innerText(), /33%/);
   console.log("Legacy party migrated intact");
+  await card("Японский сад").waitFor();
+  assert.match(await card("Японский сад").innerText(), /80%/);
+  const oldProgress = card("Японский сад").getByRole("progressbar");
+  assert.equal(await oldProgress.getAttribute("aria-valuenow"), "4");
+  assert.equal(await oldProgress.getAttribute("aria-valuemax"), "5");
+  await page.reload();
+  await card("Японский сад").waitFor();
+  assert.match(await card("Японский сад").innerText(), /80%/);
+  await deleteParty("Японский сад");
   await card("Горное озеро").tap();
-  await page
-    .getByRole("progressbar", { name: "Деталей в крупнейшей группе" })
-    .waitFor();
+  await page.getByRole("progressbar", { name: "Прогресс сборки" }).waitFor();
   assert.equal(
     await page
-      .getByRole("progressbar", { name: "Деталей в крупнейшей группе" })
+      .getByRole("progressbar", { name: "Прогресс сборки" })
       .getAttribute("aria-valuenow"),
-    "2",
+    "1",
   );
   await openTab("Мои партии");
   await deleteParty("Горное озеро");
