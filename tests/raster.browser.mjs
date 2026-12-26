@@ -50,15 +50,34 @@ try {
       const cache = Number((await info.textContent()).match(/(\d+) МиБ/)[1]);
       assert.ok(cache <= 92);
     }
+    const budget = dialog.getByLabel("Лимит кэша деталей");
+    await budget.selectOption(hasTouch ? "48" : "96");
+    const increased = await percent();
+    assert.ok(increased >= enlarged);
+    if (hasTouch) assert.ok(increased > enlarged);
+    await budget.selectOption("12");
+    const reduced = await percent();
+    assert.ok(reduced < increased);
+    const reducedMemory = Number(
+      (await info.textContent()).match(/(\d+) МиБ/)[1],
+    );
+    assert.ok(reducedMemory <= 46);
+    await budget.selectOption("0");
+    assert.equal(await percent(), enlarged);
+    await budget.selectOption("12");
     await dialog.getByRole("button", { name: "Закрыть" }).click();
     assert.equal(await tray.getAttribute("aria-label"), count);
     assert.equal(
       await page.evaluate(() => localStorage.getItem("rasterQuality")),
       "300",
     );
+    assert.equal(
+      await page.evaluate(() => localStorage.getItem("rasterBudget")),
+      "12",
+    );
     assert.deepEqual(errors, []);
     console.log(
-      `${hasTouch ? "Mobile" : "Desktop"}: ${count}, default ${original}%, high ${enlarged}%, start ${startTime} ms, two rebuilds ${Date.now() - before} ms`,
+      `${hasTouch ? "Mobile" : "Desktop"}: ${count}, default ${original}%, high ${enlarged}%, start ${startTime} ms, quality and budget rebuilds ${Date.now() - before} ms`,
     );
     await page.close();
   }

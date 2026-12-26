@@ -1,6 +1,7 @@
 import {
   rasterDimensions,
   validRasterQuality,
+  validRasterBudget,
   type RasterInfo,
 } from "./raster";
 import { cut, bevel, geometryPadding, type GeometryVersion } from "./cut";
@@ -73,6 +74,7 @@ export function game(
     pocketEnabled?: boolean;
     pocketSize?: number;
     rasterQuality?: number;
+    rasterBudget?: number;
     onRasterInfo?: (info: RasterInfo) => void;
     onPocketPitch?: (pitch: number) => void;
     touchTolerance?: number;
@@ -90,6 +92,7 @@ export function game(
     spriteHeight = Math.ceil(h + 2 * pad);
   const mobileRaster = matchMedia("(pointer: coarse)").matches;
   let rasterQuality = validRasterQuality(options.rasterQuality);
+  let rasterBudget = validRasterBudget(options.rasterBudget);
   const dimensions = () =>
     rasterDimensions(
       spriteWidth,
@@ -98,6 +101,7 @@ export function game(
       cols * rows,
       rasterQuality,
       mobileRaster,
+      rasterBudget,
     );
   let raster = dimensions();
   function paintSprite({
@@ -894,6 +898,22 @@ export function game(
   options.onRasterInfo?.(raster);
   reportPocketPitch();
   report();
+  function rebuildRaster() {
+    const next = dimensions();
+    if (next.width === raster.width && next.height === raster.height) {
+      raster = next;
+      options.onRasterInfo?.(raster);
+      return;
+    }
+    cancelDrag();
+    clearPointers();
+    raster = next;
+    // Reuse cached canvases, rather than holding two complete sprite sets.
+    for (const tile of tiles) paintSprite(tile);
+    options.onRasterInfo?.(raster);
+    requestPocket();
+    request();
+  }
   return {
     setTouchTolerance(value: number) {
       touchTolerance = validTouchTolerance(value);
@@ -906,20 +926,11 @@ export function game(
     },
     setRasterQuality(value: number) {
       rasterQuality = validRasterQuality(value);
-      const next = dimensions();
-      if (next.width === raster.width && next.height === raster.height) {
-        raster = next;
-        options.onRasterInfo?.(raster);
-        return;
-      }
-      cancelDrag();
-      clearPointers();
-      raster = next;
-      // Reuse cached canvases, rather than holding two complete sprite sets.
-      for (const tile of tiles) paintSprite(tile);
-      options.onRasterInfo?.(raster);
-      requestPocket();
-      request();
+      rebuildRaster();
+    },
+    setRasterBudget(value: number) {
+      rasterBudget = validRasterBudget(value);
+      rebuildRaster();
     },
     setPocketSize(value: number) {
       cancelDrag();

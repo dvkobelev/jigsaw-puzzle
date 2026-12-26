@@ -457,13 +457,15 @@ footer {
   font-variant-numeric: tabular-nums;
 }
 .settings-dialog,
-.restart-dialog {
+.restart-dialog,
+.update-dialog {
   width: min(420px, calc(100% - 32px));
   padding: 24px;
   max-height: calc(100dvh - 24px);
   overflow: auto;
 }
-.restart-dialog p {
+.restart-dialog p,
+.update-dialog p {
   line-height: 1.5;
   color: #56615c;
   margin: 16px 0 20px;
@@ -617,7 +619,8 @@ aside {
     gap: 8px;
   }
   .settings-dialog,
-  .restart-dialog {
+  .restart-dialog,
+  .update-dialog {
     padding: 18px;
   }
   .swatches button {
@@ -1088,11 +1091,14 @@ main.pocket-right > canvas {
 .update-notice button {
   white-space: nowrap;
 }
-.update-dialog p {
-  line-height: 1.5;
+.update-dialog > small {
+  display: block;
+  margin-top: 12px;
+  white-space: normal;
 }
 
-#raster-quality {
+#raster-quality,
+#raster-budget {
   width: 100%;
   min-height: 44px;
 }

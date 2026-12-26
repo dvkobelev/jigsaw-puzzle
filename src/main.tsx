@@ -49,6 +49,10 @@ import {
 } from "./library";
 import {
   defaultRasterQuality,
+  autoRasterBudget,
+  budgetMiB,
+  rasterBudgetOptions,
+  validRasterBudget,
   rasterQualityOptions,
   validRasterQuality,
   type RasterInfo,
@@ -226,6 +230,9 @@ function App() {
     [rasterQuality, setRasterQuality] = useState(() =>
       readNumberSetting("rasterQuality", validRasterQuality),
     ),
+    [rasterBudget, setRasterBudget] = useState(() =>
+      readNumberSetting("rasterBudget", validRasterBudget),
+    ),
     [rasterInfo, setRasterInfo] = useState<RasterInfo>(),
     [windowSize, setWindowSize] = useState(() => ({
       width: innerWidth,
@@ -343,6 +350,12 @@ function App() {
     setRasterQuality(value);
     storeSetting("rasterQuality", String(value));
     board.current?.setRasterQuality(value);
+  }
+  function changeRasterBudget(value: number) {
+    value = validRasterBudget(value);
+    setRasterBudget(value);
+    storeSetting("rasterBudget", String(value));
+    board.current?.setRasterBudget(value);
   }
   function changePocketSize(value: number) {
     value = validPocketSize(value);
@@ -504,6 +517,7 @@ function App() {
         pocketEnabled,
         pocketSize,
         rasterQuality,
+        rasterBudget,
         onRasterInfo: setRasterInfo,
         onPocketPitch: setSidePitch,
         touchTolerance,
@@ -1247,14 +1261,33 @@ function App() {
             {rasterQualityOptions.map((value) => (
               <option key={value} value={value}>
                 {value === 100
-                  ? "Исходное (100%)"
+                  ? "До 100% (без увеличения)"
                   : `До ${value}%${value === defaultRasterQuality ? " (по умолчанию)" : ""}`}
               </option>
             ))}
           </select>
           <small>
-            Повышает чёткость контура и рельефа. Ограничено бюджетом памяти
-            устройства.
+            Повышает чёткость контура и рельефа в пределах лимита кэша.
+          </small>
+        </div>
+        <div className="touch-setting">
+          <label htmlFor="raster-budget">Лимит кэша деталей</label>
+          <select
+            id="raster-budget"
+            value={rasterBudget}
+            onChange={(e) => changeRasterBudget(Number(e.target.value))}
+          >
+            {rasterBudgetOptions.map((value) => (
+              <option key={value} value={value}>
+                {value === 0
+                  ? `Авто (≈ ${budgetMiB(autoRasterBudget(matchMedia("(pointer: coarse)").matches))} МиБ)`
+                  : `${value} Мп (≈ ${budgetMiB(value)} МиБ)`}
+              </option>
+            ))}
+          </select>
+          <small>
+            Высокий лимит может замедлить создание деталей и вызвать
+            перезагрузку вкладки из-за нехватки памяти.
           </small>
           {session && rasterInfo && (
             <small role="status">

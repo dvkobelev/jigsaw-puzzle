@@ -6,6 +6,22 @@ export function validRasterQuality(value: unknown) {
     : defaultRasterQuality;
 }
 
+// A zero value selects the existing device-specific automatic policy.
+// Manual values are real limits, including on desktop.
+export const rasterBudgetOptions = [0, 12, 24, 32, 48, 64, 96, 128] as const;
+export function validRasterBudget(value: unknown): number {
+  return typeof value === "number" &&
+    rasterBudgetOptions.some((option) => option === value)
+    ? value
+    : 0;
+}
+export function autoRasterBudget(mobile: boolean) {
+  return mobile ? 24 : 64;
+}
+export function budgetMiB(megapixels: number) {
+  return Math.round((megapixels * 4_000_000) / 1048576);
+}
+
 export function rasterDimensions(
   width: number,
   height: number,
@@ -13,6 +29,7 @@ export function rasterDimensions(
   count: number,
   quality: number,
   mobile: boolean,
+  budgetSetting = 0,
 ) {
   // Upsample only small pieces. 128 px is the target for the unpadded
   // shorter side, not a limit on the resolution of larger originals.
@@ -20,13 +37,15 @@ export function rasterDimensions(
     validRasterQuality(quality) / 100,
     Math.max(1, 128 / pieceSide),
   );
-  const budget = mobile ? 24_000_000 : 64_000_000;
+  const manualBudget = validRasterBudget(budgetSetting);
+  const budget = (manualBudget || autoRasterBudget(mobile)) * 1_000_000;
   const budgetScale = Math.sqrt(budget / (count * width * height));
   const sizeScale = 4096 / Math.max(width, height);
-  // Preserve native desktop resolution even if it exceeds the upscale budget.
+  // Auto mode preserves native desktop resolution, as in previous versions.
+  // A manual budget is a hard cap on both desktop and mobile.
   const scale = Math.min(
     desired,
-    mobile ? budgetScale : Math.max(1, budgetScale),
+    mobile || manualBudget ? budgetScale : Math.max(1, budgetScale),
     mobile ? sizeScale : Math.max(1, sizeScale),
   );
   const pixelWidth = Math.max(1, Math.floor(width * scale));

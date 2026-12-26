@@ -85,11 +85,56 @@ try {
     0,
     "first installation is not an update",
   );
+  // The dialog must have the same inset and viewport-safe width as the
+  // other dialogs, even with a short up-to-date message.
+  const checkDialogLayout = async (dialog) => {
+    const layout = await dialog.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const children = [...element.querySelectorAll("h1, p, button")].map(
+        (child) => {
+          const rect = child.getBoundingClientRect();
+          return {
+            left: rect.left - box.left,
+            right: box.right - rect.right,
+            top: rect.top - box.top,
+            bottom: box.bottom - rect.bottom,
+          };
+        },
+      );
+      return {
+        width: box.width,
+        height: box.height,
+        viewportWidth: innerWidth,
+        viewportHeight: innerHeight,
+        children,
+      };
+    });
+    assert.ok(layout.width <= layout.viewportWidth - 30);
+    assert.ok(layout.height <= layout.viewportHeight - 22);
+    assert.ok(
+      layout.children.every(
+        (child) =>
+          Math.min(child.left, child.right, child.top, child.bottom) >= 16,
+      ),
+    );
+  };
+  await page.getByRole("button", { name: "Меню игры" }).click();
+  await page.getByRole("menuitem", { name: "Проверить обновления" }).click();
+  const currentDialog = page.getByRole("dialog", { name: "Обновление игры" });
+  await currentDialog.getByText("Установлена актуальная версия.").waitFor();
+  await checkDialogLayout(currentDialog);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await checkDialogLayout(currentDialog);
+  await page.setViewportSize({ width: 320, height: 500 });
+  await checkDialogLayout(currentDialog);
+  await currentDialog.getByRole("button", { name: "Закрыть" }).first().click();
+  await page.setViewportSize({ width: 390, height: 844 });
   release = 2;
   await page.getByRole("button", { name: "Меню игры" }).click();
   await page.getByRole("menuitem", { name: "Проверить обновления" }).click();
   const dialog = page.getByRole("dialog", { name: "Обновление игры" });
   await dialog.getByText("Доступна новая версия.", { exact: false }).waitFor();
+  await checkDialogLayout(dialog);
   await page.waitForFunction(
     async () => !!(await navigator.serviceWorker.getRegistration()).waiting,
   );

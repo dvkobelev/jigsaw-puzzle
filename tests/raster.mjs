@@ -3,6 +3,9 @@ import {
   rasterDimensions,
   validRasterQuality,
   defaultRasterQuality,
+  validRasterBudget,
+  autoRasterBudget,
+  budgetMiB,
 } from "../src/raster.ts";
 
 assert.equal(validRasterQuality(undefined), defaultRasterQuality);
@@ -26,3 +29,18 @@ assert.ok(
 );
 assert.equal(rasterDimensions(315, 315, 180, 1000, 300, false).scale, 1);
 console.log("Adaptive raster quality, mobile and desktop limits passed");
+
+assert.equal(validRasterBudget(undefined), 0);
+assert.equal(validRasterBudget(999), 0);
+assert.equal(validRasterBudget(48), 48);
+assert.equal(autoRasterBudget(true), 24);
+assert.equal(autoRasterBudget(false), 64);
+assert.equal(budgetMiB(128), 488);
+const higherBudget = rasterDimensions(74, 74, 40, 1000, 300, true, 48);
+assert.ok(
+  higherBudget.scale > mobile.scale && higherBudget.pixels <= 48_000_000,
+);
+const lowerDesktop = rasterDimensions(315, 315, 180, 1000, 100, false, 24);
+assert.ok(lowerDesktop.scale < 1 && lowerDesktop.pixels <= 24_000_000);
+assert.deepEqual(rasterDimensions(74, 74, 40, 1000, 300, true, 0), mobile);
+console.log("Manual budget, auto defaults and desktop cap passed");
