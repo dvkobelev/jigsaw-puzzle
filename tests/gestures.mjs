@@ -398,15 +398,34 @@ const overviewGame = game(
 );
 Math.random = originalOverviewRandom;
 flush();
-assert.equal(sprites.length, 300, "no extra canvas at startup");
+assert.equal(sprites.length, 300, "no extra canvas in the initial paint");
 overviewGame.zoom(0.01);
 flush();
 assert.equal(sprites.length, 301, "one bounded composition canvas");
 const combined = sprites[300];
 assert.ok(combined.width * combined.height <= 2_500_000);
-assert.equal(combined.drawCalls.length, 300);
+assert.ok(combined.drawCalls.length <= 32, "no synchronous full composition");
+assert.ok(
+  overviewDraws.every(([sprite]) => sprite !== combined),
+  "no partial cache displayed",
+);
+function finishComposition(canvas, total) {
+  for (let i = 0; i < 1000 && canvas.drawCalls.length < total; i++) {
+    const before = canvas.drawCalls.length;
+    flush();
+    assert.ok(
+      canvas.drawCalls.length - before <= 32,
+      "bounded composition batch",
+    );
+  }
+  assert.equal(canvas.drawCalls.length, total);
+}
+finishComposition(combined, 300);
+overviewGame.zoom(1.025);
+flush();
 assert.equal(overviewDraws.length, 1);
 assert.equal(overviewDraws[0][0], combined);
+const [, , , worldWidth, worldHeight] = overviewDraws[0];
 for (let i = 0; i < 5; i++) {
   overviewGame.zoom(1.025);
   flush();
@@ -425,6 +444,35 @@ flush();
 assert.equal(overviewDraws.length, 1);
 assert.equal(combined.drawCalls.length, 300);
 overviewTop.onpointerup(e(90, 160, 310, "mouse", 1));
+// At medium zoom with many visible pieces, both zooming and panning use
+// a cropped cached preview, then restore sharp sprites after navigation.
+const nativeScale = Math.min(
+  combined.width / worldWidth,
+  combined.height / worldHeight,
+);
+const mediumScale = nativeScale * 1.15;
+overviewGame.zoom(mediumScale / overviewBase.ctx.transform.scale);
+flush();
+assert.equal(overviewDraws.length, 1, "medium zoom remains cached");
+assert.equal(overviewDraws[0][0], combined);
+assert.equal(overviewDraws[0].length, 9, "enlarged preview crops to viewport");
+await new Promise((resolve) => setTimeout(resolve, 165));
+flush();
+assert.ok(overviewDraws.length >= 64, "full detail restored after zoom");
+assert.ok(overviewDraws.every(([sprite]) => sprite !== combined));
+overviewTop.onpointerdown(e(92, 150, 300, "mouse", 1));
+overviewTop.onpointermove(e(92, 155, 305, "mouse", 1));
+flush();
+assert.equal(overviewDraws.length, 1, "medium pan remains cached");
+assert.equal(overviewDraws[0][0], combined);
+overviewTop.onpointerup(e(92, 155, 305, "mouse", 1));
+await new Promise((resolve) => setTimeout(resolve, 165));
+flush();
+assert.ok(overviewDraws.length >= 64, "full detail restored after pan");
+overviewGame.zoom(0.01);
+flush();
+assert.equal(overviewDraws.length, 1, "zooming out reuses the same cache");
+assert.equal(combined.drawCalls.length, 300);
 // A piece move renders the normal scene, then a later camera gesture
 // builds a fresh composition; it must never leave the old piece behind.
 overviewGame.zoom(0.01);
@@ -435,17 +483,45 @@ const center = screen(
   piece.x + (((piece.ids[0] % 20) + 0.5) * 1448) / 20,
   piece.y + ((Math.floor(piece.ids[0] / 20) + 0.5) * 1086) / 15,
 );
+const beforePinch = overviewGroups.map(({ x, y }) => ({ x, y }));
+overviewTop.onpointerdown(e(93, center.x / 2, center.y / 2));
+flush();
+assert.ok(overviewDraws.every(([sprite]) => sprite !== combined));
+overviewTop.onpointerdown(e(94, center.x / 2 + 60, center.y / 2 + 30));
+overviewTop.onpointermove(e(94, center.x / 2 + 85, center.y / 2 + 30));
+flush();
+assert.equal(
+  overviewDraws.length,
+  1,
+  "touch pinch starting on a tile keeps cache",
+);
+assert.equal(overviewDraws[0][0], combined);
+assert.equal(combined.drawCalls.length, 300);
+assert.deepEqual(
+  overviewGroups.map(({ x, y }) => ({ x, y })),
+  beforePinch,
+);
+overviewTop.onpointerup(e(94, center.x / 2 + 85, center.y / 2 + 30));
+overviewTop.onpointerup(e(93, center.x / 2, center.y / 2));
+overviewGame.zoom(0.01);
+flush();
+const dragCenter = screen(
+  overviewBase.ctx.transform,
+  piece.x + (((piece.ids[0] % 20) + 0.5) * 1448) / 20,
+  piece.y + ((Math.floor(piece.ids[0] / 20) + 0.5) * 1086) / 15,
+);
 const oldPosition = { x: piece.x, y: piece.y };
-overviewTop.onpointerdown(e(91, center.x / 2, center.y / 2));
-overviewTop.onpointermove(e(91, center.x / 2 + 5, center.y / 2 + 5));
+overviewTop.onpointerdown(e(91, dragCenter.x / 2, dragCenter.y / 2));
+overviewTop.onpointermove(e(91, dragCenter.x / 2 + 5, dragCenter.y / 2 + 5));
 flush();
 assert.ok(
   overviewDraws.every(([sprite]) => sprite !== combined),
   "drag uses current individual sprites",
 );
-overviewTop.onpointerup(e(91, center.x / 2 + 5, center.y / 2 + 5));
+overviewTop.onpointerup(e(91, dragCenter.x / 2 + 5, dragCenter.y / 2 + 5));
 flush();
 assert.notDeepEqual({ x: piece.x, y: piece.y }, oldPosition);
+finishComposition(combined, 600);
 overviewGame.zoom(1.025);
 flush();
 assert.equal(overviewDraws.length, 1);
@@ -457,6 +533,7 @@ assert.equal(
 );
 overviewGame.setEdgesOnly(true);
 flush();
+finishComposition(combined, 666);
 overviewGame.zoom(0.01);
 flush();
 assert.equal(overviewDraws.length, 1);
@@ -470,8 +547,11 @@ overviewGame.setRasterQuality(100);
 flush();
 overviewGame.zoom(0.01);
 flush();
-assert.equal(overviewDraws.length, 1);
 const rebuilt = sprites[301];
+finishComposition(rebuilt, 300);
+overviewGame.zoom(1.025);
+flush();
+assert.equal(overviewDraws.length, 1);
 assert.equal(
   combined.width,
   0,
@@ -487,13 +567,13 @@ overviewGame.zoom(20);
 flush();
 assert.ok(
   overviewDraws.every(([sprite]) => sprite !== rebuilt),
-  "close zoom never upscales the overview",
+  "close zoom with few visible pieces uses detailed sprites",
 );
 overviewGame.destroy();
 assert.ok(sprites.every((canvas) => canvas.width === 0 && canvas.height === 0));
 globalThis.devicePixelRatio = 1;
 console.log(
-  "300-piece phone overview: one draw per camera frame, live drag, filter, raster and cleanup passed",
+  "300-piece phone overview: batched preparation, medium zoom and pan previews, sharp idle rendering, drag, filter, raster and cleanup passed",
 );
 
 // Pocket resources belong to the same groups and cached sprites as the board.

@@ -1,7 +1,6 @@
 // The overview is a single, bounded field-composition buffer, separate from
-// the detailed piece textures. Its scale must cover the screen pixels used.
+// the detailed piece textures. It is temporarily enlarged during dense camera gestures.
 export const overviewMinimumPieces = 64;
-export const overviewMaxPiecePixels = 112;
 export function overviewRaster(
   worldWidth: number,
   worldHeight: number,

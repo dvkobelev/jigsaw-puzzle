@@ -1,8 +1,4 @@
-import {
-  overviewRaster,
-  overviewMinimumPieces,
-  overviewMaxPiecePixels,
-} from "./overview";
+import { overviewRaster, overviewMinimumPieces } from "./overview";
 import {
   transferDistance,
   transferScale,
@@ -319,7 +315,7 @@ export function game(
   const flashDuration = 420,
     waveDelay = 65;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  // Static pieces are composited once at overview zoom. Camera-only changes
+  // Static pieces are composited incrementally between board edits. Camera-only changes
   // then draw one bitmap instead of hundreds of separate canvas textures.
   type OverviewPiece = { sprite: HTMLCanvasElement; x: number; y: number };
   type OverviewPlan = {
@@ -333,9 +329,20 @@ export function game(
   let overviewPlan: OverviewPlan | null | undefined;
   let overviewCanvas: HTMLCanvasElement | undefined;
   let overviewReady = false;
+  let overviewBuildFrame = 0;
+  let overviewBuilt = 0;
+  let overviewRestore: ReturnType<typeof setTimeout> | undefined;
+  function cancelOverviewRestore() {
+    clearTimeout(overviewRestore);
+    overviewRestore = undefined;
+  }
   function invalidateOverview() {
+    cancelAnimationFrame(overviewBuildFrame);
+    overviewBuildFrame = 0;
+    cancelOverviewRestore();
     overviewPlan = undefined;
     overviewReady = false;
+    overviewBuilt = 0;
   }
   function releaseOverview() {
     if (overviewCanvas) overviewCanvas.width = overviewCanvas.height = 0;
@@ -353,19 +360,30 @@ export function game(
   function orderedGroups(list: Group[]) {
     return [...list.filter((g) => g.locked), ...list.filter((g) => !g.locked)];
   }
-  function drawOverview(ctx: CanvasRenderingContext2D, list: Group[]) {
+  // Prepare the next composition after the current scene has been painted.
+  // Limit both the number of draws and CPU time per frame.
+  function scheduleOverview() {
     if (
+      overviewBuildFrame ||
+      overviewReady ||
+      overviewPlan === null ||
       tiles.length < overviewMinimumPieces ||
-      scale * Math.max(spriteWidth, spriteHeight) > overviewMaxPiecePixels
+      drag ||
+      settling
     )
-      return false;
+      return;
+    overviewBuildFrame = requestAnimationFrame(buildOverview);
+  }
+  function buildOverview() {
+    overviewBuildFrame = 0;
+    if (drag || settling) return;
     if (overviewPlan === undefined) {
       const pieces: OverviewPiece[] = [];
       let left = Infinity,
         top = Infinity,
         right = -Infinity,
         bottom = -Infinity;
-      for (const group of orderedGroups(list)) {
+      for (const group of orderedGroups(groups)) {
         if (!onBoard(group)) continue;
         for (const id of group.ids) {
           const tile = tiles[id];
@@ -381,7 +399,8 @@ export function game(
       const width = right - left,
         height = bottom - top;
       overviewPlan =
-        pieces.length >= overviewMinimumPieces
+        pieces.length >= overviewMinimumPieces &&
+        !(groups.length === 1 && groups[0].ids.length === tiles.length)
           ? {
               pieces,
               left,
@@ -405,55 +424,114 @@ export function game(
       }
     }
     const plan = overviewPlan;
-    // Never upscale the overview: detailed textures take over at close zoom.
-    if (!plan || scale > plan.raster.maxScale) return false;
+    if (!plan) return;
     try {
-      if (!overviewReady) {
-        // Avoid allocating a large composition for a sparse visible region.
-        let visibleCount = 0;
-        for (const piece of plan.pieces) {
-          if (
-            visibleSprite(piece.x, piece.y, base) &&
-            ++visibleCount >= overviewMinimumPieces
-          )
-            break;
-        }
-        if (visibleCount < overviewMinimumPieces) return false;
-        const canvas = (overviewCanvas ??= document.createElement("canvas"));
+      const canvas = (overviewCanvas ??= document.createElement("canvas"));
+      if (!overviewBuilt) {
         canvas.width = plan.raster.width;
         canvas.height = plan.raster.height;
-        const cache = canvas.getContext("2d");
-        if (!cache) throw new Error("Overview canvas unavailable");
-        cache.setTransform(
-          plan.raster.scaleX,
-          0,
-          0,
-          plan.raster.scaleY,
-          -plan.left * plan.raster.scaleX,
-          -plan.top * plan.raster.scaleY,
-        );
-        cache.imageSmoothingEnabled = true;
-        for (const piece of plan.pieces)
-          cache.drawImage(
-            piece.sprite,
-            piece.x,
-            piece.y,
-            spriteWidth,
-            spriteHeight,
-          );
-        cache.resetTransform();
-        overviewReady = true;
       }
-      ctx.drawImage(
-        overviewCanvas!,
-        plan.left,
-        plan.top,
-        plan.width,
-        plan.height,
+      const cache = canvas.getContext("2d");
+      if (!cache) throw new Error("Overview canvas unavailable");
+      cache.setTransform(
+        plan.raster.scaleX,
+        0,
+        0,
+        plan.raster.scaleY,
+        -plan.left * plan.raster.scaleX,
+        -plan.top * plan.raster.scaleY,
       );
+      cache.imageSmoothingEnabled = true;
+      const deadline = performance.now() + 2;
+      const limit = Math.min(overviewBuilt + 32, plan.pieces.length);
+      do {
+        const piece = plan.pieces[overviewBuilt++];
+        cache.drawImage(
+          piece.sprite,
+          piece.x,
+          piece.y,
+          spriteWidth,
+          spriteHeight,
+        );
+      } while (overviewBuilt < limit && performance.now() < deadline);
+      cache.resetTransform();
+      overviewReady = overviewBuilt === plan.pieces.length;
+      scheduleOverview();
+    } catch {
+      releaseOverview();
+      overviewPlan = null;
+    }
+  }
+  function drawOverview(ctx: CanvasRenderingContext2D) {
+    const plan = overviewPlan;
+    if (!plan || !overviewReady) return false;
+    const sharpLimit = plan.raster.maxScale;
+    // While navigating, keep the overview if individual rendering would
+    // still require many draws. The visible count, rather than a fixed zoom
+    // threshold, determines when switching to individual sprites is cheap.
+    // Restore detailed textures after the camera stops.
+    const preview = scale > sharpLimit;
+    if (preview) {
+      let count = 0;
+      for (const piece of plan.pieces) {
+        if (
+          visibleSprite(piece.x, piece.y, base) &&
+          ++count >= overviewMinimumPieces
+        )
+          break;
+      }
+      if (count < overviewMinimumPieces) return false;
+    }
+    try {
+      if (preview) {
+        // Crop to the viewport plus a one-source-pixel sampling margin.
+        // Avoid drawing a huge scaled destination when zoomed in.
+        const { scaleX, scaleY, width, height } = plan.raster;
+        const x = Math.max(
+          0,
+          Math.floor((-ox / scale - plan.left) * scaleX) - 1,
+        );
+        const y = Math.max(
+          0,
+          Math.floor((-oy / scale - plan.top) * scaleY) - 1,
+        );
+        const right = Math.min(
+          width,
+          Math.ceil(((base.width - ox) / scale - plan.left) * scaleX) + 1,
+        );
+        const bottom = Math.min(
+          height,
+          Math.ceil(((base.height - oy) / scale - plan.top) * scaleY) + 1,
+        );
+        if (right <= x || bottom <= y) return false;
+        ctx.drawImage(
+          overviewCanvas!,
+          x,
+          y,
+          right - x,
+          bottom - y,
+          plan.left + x / scaleX,
+          plan.top + y / scaleY,
+          (right - x) / scaleX,
+          (bottom - y) / scaleY,
+        );
+        overviewRestore = setTimeout(() => {
+          overviewRestore = undefined;
+          baseDirty = true;
+          overviewForCamera = false;
+          request(false);
+        }, 140);
+      } else {
+        ctx.drawImage(
+          overviewCanvas!,
+          plan.left,
+          plan.top,
+          plan.width,
+          plan.height,
+        );
+      }
       return true;
     } catch {
-      // An unavailable or lost backing canvas must not break gameplay.
       releaseOverview();
       overviewPlan = null;
       return false;
@@ -481,7 +559,7 @@ export function game(
       ctx.resetTransform();
       return;
     }
-    if (canvas === base && overviewForCamera && drawOverview(ctx, list)) {
+    if (canvas === base && overviewForCamera && drawOverview(ctx)) {
       ctx.resetTransform();
       return;
     }
@@ -506,6 +584,7 @@ export function game(
       invalidateOverview();
     }
     if (baseDirty) {
+      cancelOverviewRestore();
       render(
         base,
         drag || settling
@@ -514,6 +593,7 @@ export function game(
       );
       baseDirty = false;
       overviewForCamera = false;
+      scheduleOverview();
     }
     render(top, drag && !transfer ? [drag] : []);
     paintTransfer(now);
@@ -551,6 +631,13 @@ export function game(
       invalidateOverview();
     }
     if (!frame) frame = requestAnimationFrame(paint);
+  }
+  // Lifting or cancelling a piece does not edit the committed board.
+  // Keep the overview available for a pinch that starts on a piece.
+  function requestUnchangedScene() {
+    baseDirty = true;
+    overviewForCamera = false;
+    request(false);
   }
   function requestCamera() {
     baseDirty = true;
@@ -1043,7 +1130,7 @@ export function game(
     transfer = undefined;
     if (pocket) pocket.dataset.dropActive = "false";
     requestPocket();
-    request();
+    requestUnchangedScene();
   }
   function clearPointers() {
     stopPocketFling();
@@ -1113,7 +1200,7 @@ export function game(
           ),
         };
       }
-      request();
+      requestUnchangedScene();
     }
   };
   top.onpointermove = (e) => {
