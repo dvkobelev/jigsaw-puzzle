@@ -1,3 +1,8 @@
+import {
+  rasterDimensions,
+  validRasterQuality,
+  type RasterInfo,
+} from "./raster";
 import { cut, bevel, geometryPadding, type GeometryVersion } from "./cut";
 import {
   connect,
@@ -15,6 +20,8 @@ import { boardPalette, defaultBackground } from "./colors";
 import {
   pocketSlot as slot,
   pocketLayout,
+  pocketMetrics,
+  validPocketSize,
   clampPocketScroll,
   firstPocketIndex,
   reflowPocketScroll,
@@ -64,6 +71,10 @@ export function game(
     pocket?: HTMLCanvasElement;
     pocketArea?: HTMLElement;
     pocketEnabled?: boolean;
+    pocketSize?: number;
+    rasterQuality?: number;
+    onRasterInfo?: (info: RasterInfo) => void;
+    onPocketPitch?: (pitch: number) => void;
     touchTolerance?: number;
     mouseTolerance?: number;
     snapTolerance?: number;
@@ -77,37 +88,56 @@ export function game(
     pad = Math.ceil(margin) + 2;
   const spriteWidth = Math.ceil(w + 2 * pad),
     spriteHeight = Math.ceil(h + 2 * pad);
-  // Mobile browsers have tighter canvas memory limits. Retain the original
-  // image and logical tile sizes, but cap the total cached sprite pixel count.
-  const rasterScale = matchMedia("(pointer: coarse)").matches
-    ? Math.min(
-        1,
-        Math.sqrt(24_000_000 / (cols * rows * spriteWidth * spriteHeight)),
-        4096 / Math.max(spriteWidth, spriteHeight),
-      )
-    : 1;
-  // A group stores a single offset relative to solved coordinates.
+  const mobileRaster = matchMedia("(pointer: coarse)").matches;
+  let rasterQuality = validRasterQuality(options.rasterQuality);
+  const dimensions = () =>
+    rasterDimensions(
+      spriteWidth,
+      spriteHeight,
+      u,
+      cols * rows,
+      rasterQuality,
+      mobileRaster,
+    );
+  let raster = dimensions();
+  function paintSprite({
+    x,
+    y,
+    path,
+    sprite,
+  }: {
+    x: number;
+    y: number;
+    path: Path2D;
+    sprite: HTMLCanvasElement;
+  }) {
+    // Assigning the dimensions resets the old clipped context and its bitmap.
+    sprite.width = raster.width;
+    sprite.height = raster.height;
+    const ctx = sprite.getContext("2d")!;
+    ctx.scale(sprite.width / spriteWidth, sprite.height / spriteHeight);
+    ctx.translate(pad, pad);
+    ctx.clip(path);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(
+      image,
+      x - pad,
+      y - pad,
+      spriteWidth,
+      spriteHeight,
+      -pad,
+      -pad,
+      spriteWidth,
+      spriteHeight,
+    );
+    bevel(ctx, path, u, pad, geometry, spriteWidth, spriteHeight);
+  }
+  // Raster changes do not alter the geometry or the world-space tile size.
   const tiles = cut(cols, rows, w, h, seed, geometry).map(
     ({ x, y, path, bounds }, i) => {
       const sprite = document.createElement("canvas");
-      sprite.width = Math.max(1, Math.floor(spriteWidth * rasterScale));
-      sprite.height = Math.max(1, Math.floor(spriteHeight * rasterScale));
-      const ctx = sprite.getContext("2d")!;
-      ctx.scale(sprite.width / spriteWidth, sprite.height / spriteHeight);
-      ctx.translate(pad, pad);
-      ctx.clip(path);
-      ctx.drawImage(
-        image,
-        x - pad,
-        y - pad,
-        spriteWidth,
-        spriteHeight,
-        -pad,
-        -pad,
-        spriteWidth,
-        spriteHeight,
-      );
-      bevel(ctx, path, u, pad, geometry, spriteWidth, spriteHeight);
+      paintSprite({ x, y, path, sprite });
       return {
         x,
         y,
@@ -146,6 +176,7 @@ export function game(
   }
   const groups = saved ?? workspace.scatter();
   const pocket = options.pocket;
+  let pocketSize = validPocketSize(options.pocketSize);
   let pocketEnabled = !!pocket && !!options.pocketEnabled;
   let touchTolerance = validTouchTolerance(options.touchTolerance);
   let mouseTolerance = validMouseTolerance(options.mouseTolerance);
@@ -317,21 +348,27 @@ export function game(
       e.clientY < rect.top + rect.height
     );
   }
+  function thumbnailMetrics(vertical: boolean, height: number) {
+    return pocketMetrics(
+      vertical,
+      height,
+      pocketSize,
+      spriteWidth,
+      spriteHeight,
+      maxShapeWidth,
+      maxShapeHeight,
+    );
+  }
+  function reportPocketPitch() {
+    options.onPocketPitch?.(thumbnailMetrics(true, Infinity).pitchX);
+  }
   function currentPocketLayout(rect = pocketRect()) {
     if (!rect?.width || !rect.height) return undefined;
     const vertical = pocket?.dataset.position === "right";
-    // Preserve the previous thumbnail scale, but size the cells from the
-    // bounded silhouette rather than the padded raster sprite.
-    const thumbnailScale = Math.max(
-      0,
-      Math.min(
-        84 / spriteWidth,
-        (vertical ? 88 : Math.min(102, rect.height + 4)) / spriteHeight,
-        vertical ? Infinity : (rect.height - 4) / maxShapeHeight,
-      ),
+    const { thumbnailScale, pitchX, pitchY } = thumbnailMetrics(
+      vertical,
+      rect.height,
     );
-    const pitchX = Math.ceil(Math.max(66, maxShapeWidth * thumbnailScale + 6));
-    const pitchY = Math.ceil(Math.max(66, maxShapeHeight * thumbnailScale + 6));
     const layout = {
       ...pocketLayout(
         vertical ? "right" : "bottom",
@@ -854,6 +891,8 @@ export function game(
     resize();
   }
   watchDpr();
+  options.onRasterInfo?.(raster);
+  reportPocketPitch();
   report();
   return {
     setTouchTolerance(value: number) {
@@ -864,6 +903,35 @@ export function game(
     },
     setSnapTolerance(value: number) {
       snapTolerance = validSnapTolerance(value);
+    },
+    setRasterQuality(value: number) {
+      rasterQuality = validRasterQuality(value);
+      const next = dimensions();
+      if (next.width === raster.width && next.height === raster.height) {
+        raster = next;
+        options.onRasterInfo?.(raster);
+        return;
+      }
+      cancelDrag();
+      clearPointers();
+      raster = next;
+      // Reuse cached canvases, rather than holding two complete sprite sets.
+      for (const tile of tiles) paintSprite(tile);
+      options.onRasterInfo?.(raster);
+      requestPocket();
+      request();
+    },
+    setPocketSize(value: number) {
+      cancelDrag();
+      clearPointers();
+      pocketSize = validPocketSize(value);
+      reportPocketPitch();
+      requestPocket();
+    },
+    prepareForUpdate() {
+      cancelDrag();
+      clearPointers();
+      report();
     },
     setPocketEnabled(value: boolean) {
       cancelDrag();

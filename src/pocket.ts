@@ -26,6 +26,42 @@ export function maxPocketWidth(viewportWidth: number) {
   return Math.max(100, Math.min(500, Math.floor(viewportWidth * 0.45)));
 }
 
+export const defaultPocketSize = 100;
+export function validPocketSize(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(60, Math.min(150, Math.round(value / 5) * 5))
+    : defaultPocketSize;
+}
+export function pocketMetrics(
+  vertical: boolean,
+  height: number,
+  size: number,
+  spriteWidth: number,
+  spriteHeight: number,
+  maxShapeWidth: number,
+  maxShapeHeight: number,
+) {
+  const factor = validPocketSize(size) / 100;
+  const thumbnailScale = Math.max(
+    0,
+    Math.min(
+      (84 * factor) / spriteWidth,
+      (vertical ? 88 * factor : Math.min(102 * factor, height + 4 * factor)) /
+        spriteHeight,
+      vertical ? Infinity : (height - 4 * factor) / maxShapeHeight,
+    ),
+  );
+  return {
+    thumbnailScale,
+    pitchX: Math.ceil(
+      Math.max(66 * factor, maxShapeWidth * thumbnailScale + 6 * factor),
+    ),
+    pitchY: Math.ceil(
+      Math.max(66 * factor, maxShapeHeight * thumbnailScale + 6 * factor),
+    ),
+  };
+}
+
 export function pocketLayout(
   position: PocketPosition,
   width: number,

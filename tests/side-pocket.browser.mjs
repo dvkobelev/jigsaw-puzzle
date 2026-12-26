@@ -100,7 +100,11 @@ try {
   await tray.waitFor();
   await wait();
   assert.equal(await tray.getAttribute("data-position"), "right");
-  assert.equal((await tray.boundingBox()).width, 200);
+  const separator = page.getByRole("separator", { name: "Ширина кармана" });
+  const pitch = Number(await separator.getAttribute("aria-valuemin"));
+  const initialWidth = (await tray.boundingBox()).width;
+  assert.equal(initialWidth, Math.floor(200 / pitch) * pitch);
+  assert.equal(initialWidth % pitch, 0);
   assert.equal(await count(), 99);
   const img = await base.evaluate((c) => c.toDataURL());
   await page.getByRole("button", { name: "Края", exact: true }).click();
@@ -137,7 +141,8 @@ try {
     -140,
     0,
   );
-  assert.equal((await tray.boundingBox()).width, 340);
+  const resizedWidth = Math.round((initialWidth + 140) / pitch) * pitch;
+  assert.equal((await tray.boundingBox()).width, resizedWidth);
   const after = await camera();
   assert.ok(
     Math.abs(before.scale - after.scale) < 1e-8 &&
@@ -145,8 +150,8 @@ try {
       Math.abs(before.y - after.y) < 1,
   );
   assert.equal(
-    await page.evaluate(() => localStorage.getItem("pocketWidth")),
-    "340",
+    await page.evaluate(() => localStorage.getItem("pocketColumns")),
+    String(resizedWidth / pitch),
   );
   // Scroll along the side and pull a piece from the visible row.
   const box = await tray.boundingBox();
@@ -184,7 +189,25 @@ try {
   assert.equal(await tray.getAttribute("data-position"), "bottom");
   await settings("auto");
   assert.equal(await tray.getAttribute("data-position"), "right");
-  assert.equal((await tray.boundingBox()).width, 340);
+  assert.equal((await tray.boundingBox()).width, resizedWidth);
+  await page.getByRole("button", { name: "Меню игры" }).click();
+  await page.getByRole("menuitem", { name: "Настройки" }).click();
+  await page.locator("#pocket-size").fill("125");
+  await page
+    .getByRole("dialog", { name: "Настройки" })
+    .getByRole("button", { name: "Закрыть" })
+    .click();
+  await wait();
+  const largerPitch = Number(await separator.getAttribute("aria-valuemin"));
+  assert.ok(largerPitch > pitch);
+  assert.equal((await tray.boundingBox()).width % largerPitch, 0);
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem("pocketSize")),
+    "125",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await wait();
+  assert.equal((await tray.boundingBox()).height, 112.5);
   assert.deepEqual(errors, []);
   console.log(
     "Automatic/manual pocket layout, resize, camera, edge filtering and side gestures passed",

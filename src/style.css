@@ -255,7 +255,7 @@ main {
   background: #dfe3df;
 }
 main.with-pocket {
-  --pocket-space: 94px;
+  --pocket-space: calc(94px * var(--pocket-scale, 1));
 }
 main > canvas {
   position: absolute;
@@ -592,7 +592,7 @@ aside {
     height: 44px;
   }
   main.with-pocket {
-    --pocket-space: 90px;
+    --pocket-space: calc(90px * var(--pocket-scale, 1));
   }
   section {
     padding-top: 12px;
@@ -644,7 +644,7 @@ aside {
     --header-height: 54px;
   }
   main.with-pocket {
-    --pocket-space: 70px;
+    --pocket-space: calc(70px * var(--pocket-scale, 1));
   }
   .image-dialog canvas {
     max-height: calc(100dvh - 100px);
@@ -1065,5 +1065,34 @@ main.pocket-right > canvas {
   font-size: 14px;
 }
 .pocket-position-setting select {
+  min-height: 44px;
+}
+
+.update-notice {
+  position: fixed;
+  z-index: 15;
+  top: calc(var(--header-total) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 16px);
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #eef4ef;
+  color: #23332d;
+  box-shadow: 0 2px 12px #0003;
+  font-size: 13px;
+}
+.update-notice button {
+  white-space: nowrap;
+}
+.update-dialog p {
+  line-height: 1.5;
+}
+
+#raster-quality {
+  width: 100%;
   min-height: 44px;
 }

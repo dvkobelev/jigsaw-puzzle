@@ -288,6 +288,58 @@ mobile.destroy();
 assert.ok(sprites.every((s) => s.width === 0 && s.height === 0));
 console.log("1000-piece mobile sprite budget and cleanup passed");
 
+// A small source benefits from supersampled edges and relief. Quality changes
+// reuse the same canvases, preserve logical positions and obey mobile limits.
+sprites.length = 0;
+const smallBase = new Canvas(),
+  smallTop = new Canvas();
+let smallInfo;
+let reportedGroups;
+const smallGame = game(
+  smallBase,
+  smallTop,
+  { width: 1448, height: 1086 },
+  36,
+  27,
+  73,
+  undefined,
+  (groups) => {
+    reportedGroups = groups;
+  },
+  false,
+  undefined,
+  4,
+  {
+    rasterQuality: 250,
+    onRasterInfo: (info) => {
+      smallInfo = info;
+    },
+  },
+);
+flush();
+assert.ok(smallInfo.scale > 1 && smallInfo.pixels <= 24_000_000);
+const initialWidth = sprites[0].width;
+const oldGroups = JSON.stringify(reportedGroups);
+const oldCamera = { ...smallBase.ctx.transform };
+const firstSprite = sprites[0];
+smallGame.setRasterQuality(100);
+flush();
+assert.equal(smallInfo.scale, 1);
+assert.ok(sprites[0].width < initialWidth);
+assert.equal(sprites[0], firstSprite);
+assert.equal(JSON.stringify(reportedGroups), oldGroups);
+assert.deepEqual(smallBase.ctx.transform, oldCamera);
+smallGame.setRasterQuality(300);
+flush();
+assert.ok(smallInfo.pixels <= 24_000_000);
+assert.equal(JSON.stringify(reportedGroups), oldGroups);
+assert.equal(sprites.length, 972);
+smallGame.destroy();
+assert.ok(sprites.every((s) => !s.width && !s.height));
+console.log(
+  "Small image supersampling and live quality changes preserve camera and groups",
+);
+
 // Pocket resources belong to the same groups and cached sprites as the board.
 const pBase = new Canvas(),
   pTop = new Canvas(),

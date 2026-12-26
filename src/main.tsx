@@ -13,6 +13,8 @@ import { GridPicker } from "./grid-picker";
 import {
   validPocketMode,
   validPocketWidth,
+  validPocketSize,
+  defaultPocketSize,
   resolvePocketPosition,
   maxPocketWidth,
   type PocketMode,
@@ -45,6 +47,13 @@ import {
   type Party,
   type GalleryImage,
 } from "./library";
+import {
+  defaultRasterQuality,
+  rasterQualityOptions,
+  validRasterQuality,
+  type RasterInfo,
+} from "./raster";
+import { useAppUpdate } from "./update";
 import { playClock, formatPlayTime } from "./play-time";
 
 type Session = Party & {
@@ -124,6 +133,8 @@ function RangeSetting({
   label,
   value,
   max,
+  min = 0,
+  step = 1,
   unit,
   onChange,
   hint,
@@ -132,6 +143,8 @@ function RangeSetting({
   label: string;
   value: number;
   max: number;
+  min?: number;
+  step?: number;
   unit: string;
   onChange: (value: number) => void;
   hint?: string;
@@ -146,9 +159,9 @@ function RangeSetting({
       <input
         id={id}
         type="range"
-        min="0"
+        min={min}
         max={max}
-        step="1"
+        step={step}
         value={value}
         aria-valuetext={display}
         onChange={(e) => onChange(Number(e.target.value))}
@@ -196,15 +209,30 @@ function App() {
         return "auto";
       }
     }),
-    [pocketWidth, setPocketWidth] = useState(() =>
+    [legacyPocketWidth] = useState(() =>
       readNumberSetting("pocketWidth", validPocketWidth),
     ),
+    [pocketColumns, setPocketColumns] = useState(() =>
+      readNumberSetting("pocketColumns", (v) =>
+        typeof v === "number" && Number.isFinite(v)
+          ? Math.max(1, Math.min(20, Math.round(v)))
+          : 0,
+      ),
+    ),
+    [pocketSize, setPocketSize] = useState(() =>
+      readNumberSetting("pocketSize", validPocketSize),
+    ),
+    [sidePitch, setSidePitch] = useState(76),
+    [rasterQuality, setRasterQuality] = useState(() =>
+      readNumberSetting("rasterQuality", validRasterQuality),
+    ),
+    [rasterInfo, setRasterInfo] = useState<RasterInfo>(),
     [windowSize, setWindowSize] = useState(() => ({
       width: innerWidth,
       height: innerHeight,
     })),
     [modal, setModal] = useState<
-      "settings" | "restart" | "preview" | "complete" | null
+      "settings" | "restart" | "preview" | "complete" | "update" | null
     >(null),
     [result, setResult] = useState<Party>(),
     [pocketCount, setPocketCount] = useState(0),
@@ -222,7 +250,7 @@ function App() {
     previewTrigger = useRef<HTMLButtonElement>(null),
     menuTrigger = useRef<HTMLButtonElement>(null),
     openingModal = useRef(false),
-    lastSave = useRef<Promise<void>>(Promise.resolve()),
+    lastSave = useRef<Promise<boolean>>(Promise.resolve(true)),
     pocketResize = useRef<{
       id: number;
       x: number;
@@ -234,8 +262,20 @@ function App() {
     windowSize.width,
     windowSize.height,
   );
-  const pocketMaxWidth = maxPocketWidth(windowSize.width);
-  const effectivePocketWidth = Math.min(pocketWidth, pocketMaxWidth);
+  const updater = useAppUpdate();
+  const [hideUpdateNotice, setHideUpdateNotice] = useState(false);
+  const maxColumns = Math.max(
+    1,
+    Math.floor(maxPocketWidth(windowSize.width) / sidePitch),
+  );
+  const effectiveColumns = Math.min(
+    maxColumns,
+    pocketColumns || Math.max(1, Math.floor(legacyPocketWidth / sidePitch)),
+  );
+  const effectivePocketWidth = effectiveColumns * sidePitch;
+  useEffect(() => {
+    if (!updater.available) setHideUpdateNotice(false);
+  }, [updater.available]);
   useEffect(() => {
     const resize = () =>
       setWindowSize({ width: innerWidth, height: innerHeight });
@@ -244,10 +284,10 @@ function App() {
   }, []);
   function persistPocketResize() {
     if (!pocketResize.current) return;
-    storeSetting("pocketWidth", String(pocketResize.current.current));
+    storeSetting("pocketColumns", String(pocketResize.current.current));
     pocketResize.current = null;
   }
-  function openMenuModal(value: "settings" | "restart") {
+  function openMenuModal(value: "settings" | "restart" | "update") {
     openingModal.current = true;
     setModal(value);
   }
@@ -297,6 +337,24 @@ function App() {
     setSnapTolerance(value);
     storeSetting("snapTolerance", String(value));
     board.current?.setSnapTolerance(value);
+  }
+  function changeRasterQuality(value: number) {
+    value = validRasterQuality(value);
+    setRasterQuality(value);
+    storeSetting("rasterQuality", String(value));
+    board.current?.setRasterQuality(value);
+  }
+  function changePocketSize(value: number) {
+    value = validPocketSize(value);
+    // Keep the number of columns stable while changing their size.
+    if (!pocketColumns) {
+      const columns = Math.max(1, Math.floor(legacyPocketWidth / sidePitch));
+      setPocketColumns(columns);
+      storeSetting("pocketColumns", String(columns));
+    }
+    setPocketSize(value);
+    storeSetting("pocketSize", String(value));
+    board.current?.setPocketSize(value);
   }
   function changePocket(value: boolean) {
     setPocketEnabled(value);
@@ -356,7 +414,13 @@ function App() {
       setParties((items) =>
         items.map((item) => (item.id === party.id ? party : item)),
       );
-      lastSave.current = savePartyMetadata(party).catch(storageError);
+      lastSave.current = savePartyMetadata(party).then(
+        () => true,
+        () => {
+          storageError();
+          return false;
+        },
+      );
     }
     function pause() {
       clock.pause();
@@ -415,7 +479,13 @@ function App() {
         lastSave.current = saveParty(party, {
           groups,
           edgesOnly: filtered,
-        }).catch(storageError);
+        }).then(
+          () => true,
+          () => {
+            storageError();
+            return false;
+          },
+        );
         if (completedNow) {
           setResult(party);
           // Let the final connection animation finish before showing the result.
@@ -432,6 +502,10 @@ function App() {
         pocket: pocket.current!,
         pocketArea: pocketArea.current!,
         pocketEnabled,
+        pocketSize,
+        rasterQuality,
+        onRasterInfo: setRasterInfo,
+        onPocketPitch: setSidePitch,
         touchTolerance,
         mouseTolerance,
         snapTolerance,
@@ -632,6 +706,15 @@ function App() {
               <Menu.Item onSelect={() => openMenuModal("settings")}>
                 <GameIcon name="settings" /> Настройки
               </Menu.Item>
+              <Menu.Item
+                onSelect={() => {
+                  openMenuModal("update");
+                  void updater.check();
+                }}
+              >
+                <GameIcon name="restart" />{" "}
+                {updater.available ? "Обновить игру" : "Проверить обновления"}
+              </Menu.Item>
               {session && (
                 <>
                   <Menu.Separator className="menu-divider" />
@@ -714,6 +797,21 @@ function App() {
           </>
         )}
       </header>
+      {updater.available && !hideUpdateNotice && !modal && !busy && (
+        <div className="update-notice" role="status">
+          Доступно обновление
+          <button type="button" onClick={() => setModal("update")}>
+            Обновить
+          </button>
+          <button
+            type="button"
+            aria-label="Отложить обновление"
+            onClick={() => setHideUpdateNotice(true)}
+          >
+            ×
+          </button>
+        </div>
+      )}
       {session && (
         <main
           className={
@@ -726,6 +824,7 @@ function App() {
             {
               background: boardPalette(background).surface,
               "--pocket-width": effectivePocketWidth + "px",
+              "--pocket-scale": pocketSize / 100,
             } as CSSProperties
           }
         >
@@ -744,9 +843,10 @@ function App() {
                 role="separator"
                 aria-label="Ширина кармана"
                 aria-orientation="vertical"
-                aria-valuemin={100}
-                aria-valuemax={pocketMaxWidth}
+                aria-valuemin={sidePitch}
+                aria-valuemax={maxColumns * sidePitch}
                 aria-valuenow={effectivePocketWidth}
+                aria-valuetext={`${effectiveColumns} ст.`}
                 tabIndex={0}
                 onPointerDown={(e) => {
                   if (e.button !== 0 || pocketResize.current) return;
@@ -755,18 +855,21 @@ function App() {
                     id: e.pointerId,
                     x: e.clientX,
                     start: effectivePocketWidth,
-                    current: effectivePocketWidth,
+                    current: effectiveColumns,
                   };
                   e.currentTarget.setPointerCapture(e.pointerId);
                 }}
                 onPointerMove={(e) => {
                   const drag = pocketResize.current;
                   if (!drag || drag.id !== e.pointerId) return;
-                  drag.current = Math.min(
-                    pocketMaxWidth,
-                    validPocketWidth(drag.start + drag.x - e.clientX),
+                  drag.current = Math.max(
+                    1,
+                    Math.min(
+                      maxColumns,
+                      Math.round((drag.start + drag.x - e.clientX) / sidePitch),
+                    ),
                   );
-                  setPocketWidth(drag.current);
+                  setPocketColumns(drag.current);
                 }}
                 onPointerUp={persistPocketResize}
                 onPointerCancel={persistPocketResize}
@@ -774,28 +877,25 @@ function App() {
                 onKeyDown={(e) => {
                   const value =
                     e.key === "ArrowLeft"
-                      ? effectivePocketWidth + 20
+                      ? effectiveColumns + 1
                       : e.key === "ArrowRight"
-                        ? effectivePocketWidth - 20
+                        ? effectiveColumns - 1
                         : e.key === "Home"
-                          ? 100
+                          ? 1
                           : e.key === "End"
-                            ? pocketMaxWidth
+                            ? maxColumns
                             : undefined;
                   if (value === undefined) return;
                   e.preventDefault();
-                  const width = Math.min(
-                    pocketMaxWidth,
-                    validPocketWidth(value),
-                  );
-                  setPocketWidth(width);
-                  storeSetting("pocketWidth", String(width));
+                  const columns = Math.max(1, Math.min(maxColumns, value));
+                  setPocketColumns(columns);
+                  storeSetting("pocketColumns", String(columns));
                 }}
               />
             )}
             <div
               className="pocket-track"
-              style={{ background: boardPalette(background).field }}
+              style={{ background: boardPalette(background).pocket }}
             >
               <canvas
                 ref={pocket}
@@ -981,6 +1081,61 @@ function App() {
         </div>
       </Modal>
       <Modal
+        open={modal === "update"}
+        onOpenChange={(open) => !open && !updater.applying && setModal(null)}
+        title="Обновление игры"
+        className="update-dialog"
+        returnFocus={menuTrigger}
+      >
+        <p role="status">
+          {updater.applying
+            ? "Установка обновления…"
+            : updater.available
+              ? "Доступна новая версия. Текущая партия и изображения сохранятся."
+              : updater.checking
+                ? "Проверка обновлений…"
+                : updater.message}
+        </p>
+        <div className="dialog-actions">
+          <button
+            type="button"
+            disabled={updater.applying}
+            onClick={() => setModal(null)}
+          >
+            Закрыть
+          </button>
+          {updater.available ? (
+            <button
+              type="button"
+              className="primary"
+              disabled={updater.applying || busy}
+              onClick={async () => {
+                board.current?.prepareForUpdate();
+                if (!(await lastSave.current)) {
+                  warn("Не удалось сохранить партию. Обновление отложено.");
+                  return;
+                }
+                await updater.apply();
+              }}
+            >
+              Обновить
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="primary"
+              disabled={updater.checking}
+              onClick={() => void updater.check()}
+            >
+              Проверить
+            </button>
+          )}
+        </div>
+        {updater.available && updater.message && (
+          <small>{updater.message}</small>
+        )}
+      </Modal>
+      <Modal
         open={modal === "settings"}
         onOpenChange={(open) => !open && setModal(null)}
         title="Настройки"
@@ -1082,6 +1237,44 @@ function App() {
             <option value="right">Справа</option>
           </select>
         </label>
+        <div className="touch-setting">
+          <label htmlFor="raster-quality">Разрешение мелких деталей</label>
+          <select
+            id="raster-quality"
+            value={rasterQuality}
+            onChange={(e) => changeRasterQuality(Number(e.target.value))}
+          >
+            {rasterQualityOptions.map((value) => (
+              <option key={value} value={value}>
+                {value === 100
+                  ? "Исходное (100%)"
+                  : `До ${value}%${value === defaultRasterQuality ? " (по умолчанию)" : ""}`}
+              </option>
+            ))}
+          </select>
+          <small>
+            Повышает чёткость контура и рельефа. Ограничено бюджетом памяти
+            устройства.
+          </small>
+          {session && rasterInfo && (
+            <small role="status">
+              Фактически: {Math.round(rasterInfo.scale * 100)}% ·{" "}
+              {rasterInfo.width} × {rasterInfo.height} px · кэш ≈{" "}
+              {Math.round((rasterInfo.pixels * 4) / 1048576)} МиБ
+            </small>
+          )}
+        </div>
+        <RangeSetting
+          id="pocket-size"
+          label="Размер деталей в кармане"
+          value={pocketSize}
+          min={60}
+          max={150}
+          step={5}
+          unit="%"
+          onChange={changePocketSize}
+          hint={`По умолчанию: ${defaultPocketSize}%`}
+        />
       </Modal>
       {error && (
         <aside role="alert" onClick={() => warn("")}>

@@ -4,6 +4,8 @@ export default defineConfig({
   base: "/jigsaw-puzzle/",
   plugins: [
     VitePWA({
+      injectRegister: null,
+      registerType: "prompt",
       manifest: {
         name: "Пазлы",
         short_name: "Пазлы",
@@ -23,7 +25,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{html,js,css,svg,png,webp,jpg}"],
-        importScripts: ["share-target.js"],
+        importScripts: ["share-target.js", "update-bridge.js"],
+        skipWaiting: false,
+        clientsClaim: true,
       },
     }),
   ],

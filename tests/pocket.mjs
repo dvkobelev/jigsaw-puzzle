@@ -42,3 +42,16 @@ assert.deepEqual(pocketCell(compact, 4, 10), { x: 79, y: 58 });
 console.log(
   "Pocket auto layout, columns, hit coordinates, scroll bounds and reflow passed",
 );
+const { pocketMetrics, validPocketSize } = await import("../src/pocket.ts");
+const regular = pocketMetrics(true, Infinity, 100, 170, 170, 148, 148);
+const larger = pocketMetrics(true, Infinity, 125, 170, 170, 148, 148);
+assert.equal(larger.thumbnailScale, regular.thumbnailScale * 1.25);
+assert.ok(Math.abs(larger.pitchX - regular.pitchX * 1.25) <= 1);
+assert.equal(validPocketSize(undefined), 100);
+assert.equal(validPocketSize(1000), 150);
+assert.equal(validPocketSize(60), 60);
+assert.equal(
+  pocketLayout("right", larger.pitchX * 3, 500, larger.pitchX, larger.pitchY)
+    .columns,
+  3,
+);
