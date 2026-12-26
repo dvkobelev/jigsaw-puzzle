@@ -29,6 +29,10 @@ import {
   pocketCell,
   pocketIndexAt,
   pocketGestureAxes,
+  pocketMotionAt,
+  pocketMotionDuration,
+  reflowPocketMotion,
+  type PocketMotion,
   type PocketLayout,
 } from "./pocket";
 import {
@@ -203,6 +207,13 @@ export function game(
     pocketScroll = 0;
   let pocketItems: Group[] = [];
   let lastPocketLayout: PocketLayout | undefined;
+  let pocketMotion = new Map<Group, PocketMotion>();
+  let pocketMotionStart = 0,
+    pocketMotionRemaining = 0;
+  function clearPocketMotion() {
+    pocketMotion.clear();
+    pocketMotionRemaining = 0;
+  }
   const maxShapeWidth = Math.max(
     ...tiles.map(({ bounds }) => bounds.right - bounds.left),
   );
@@ -218,16 +229,41 @@ export function game(
         group?: Group;
       }
     | undefined;
-  function refreshPocket() {
-    pocketItems = pocketEnabled
+  function refreshPocket(animate = true) {
+    const next = pocketEnabled
       ? groups.filter((g) => g.inPocket && visible(g))
       : [];
+    const changed =
+      next.length !== pocketItems.length ||
+      next.some((group, i) => group !== pocketItems[i]);
+    if (changed) {
+      if (animate && !reducedMotion && lastPocketLayout && pocketEnabled) {
+        const newScroll = clampPocketScroll(
+          lastPocketLayout,
+          next.length,
+          pocketScroll,
+        );
+        pocketMotion = reflowPocketMotion(
+          pocketItems,
+          next,
+          lastPocketLayout,
+          pocketScroll,
+          newScroll,
+          pocketMotion,
+          pocketMotionRemaining,
+        );
+        pocketScroll = newScroll;
+        pocketMotionStart = performance.now();
+        pocketMotionRemaining = 1;
+      } else clearPocketMotion();
+    } else if (!animate) clearPocketMotion();
+    pocketItems = next;
     pocketDirty = true;
   }
-  function report() {
+  function report(animatePocket = true) {
     frameComplete = workspace.frameComplete(groups);
     if (frameComplete) edgesOnly = false;
-    refreshPocket();
+    refreshPocket(animatePocket);
     update(
       groups,
       frameComplete,
@@ -302,7 +338,7 @@ export function game(
       baseDirty = false;
     }
     render(top, drag ? [drag] : []);
-    if (pocketDirty) paintPocket();
+    if (pocketDirty || pocketMotion.size) paintPocket(now);
     if (flashes.size) {
       const ctx = top.getContext("2d")!;
       ctx.setTransform(scale, 0, 0, scale, ox, oy);
@@ -383,6 +419,17 @@ export function game(
       ),
       thumbnailScale,
     };
+    if (
+      lastPocketLayout &&
+      (lastPocketLayout.vertical !== layout.vertical ||
+        lastPocketLayout.columns !== layout.columns ||
+        lastPocketLayout.cellWidth !== layout.cellWidth ||
+        lastPocketLayout.cellHeight !== layout.cellHeight ||
+        lastPocketLayout.pitch !== layout.pitch ||
+        lastPocketLayout.gridLeft !== layout.gridLeft ||
+        lastPocketLayout.length !== layout.length)
+    )
+      clearPocketMotion();
     pocketScroll = lastPocketLayout
       ? reflowPocketScroll(
           lastPocketLayout,
@@ -394,23 +441,54 @@ export function game(
     lastPocketLayout = layout;
     return layout;
   }
+  function visualPocketCell(index: number, layout: PocketLayout) {
+    const cell = pocketCell(layout, index, pocketScroll);
+    const motion = pocketMotionAt(
+      pocketMotion.get(pocketItems[index]),
+      pocketMotionRemaining,
+    );
+    return { x: cell.x + motion.x, y: cell.y + motion.y, alpha: motion.alpha };
+  }
   function pocketThumbnailPosition(
-    index: number,
+    group: Group,
+    cell: Point,
     layout: PocketLayout,
     thumbnailScale: number,
   ) {
-    const pos = pocketCell(layout, index, pocketScroll);
-    const { bounds } = tiles[pocketItems[index].ids[0]];
+    const { bounds } = tiles[group.ids[0]];
     return {
       x:
-        pos.x +
+        cell.x +
         layout.cellWidth / 2 -
         (pad + (bounds.left + bounds.right) / 2) * thumbnailScale,
       y:
-        pos.y +
+        cell.y +
         layout.cellHeight / 2 -
         (pad + (bounds.top + bounds.bottom) / 2) * thumbnailScale,
     };
+  }
+  // In the stationary case keep the original virtualized range. During a
+  // reflow, consider displaced cells, but still draw only the visible subset.
+  function* visiblePocketCells(layout: PocketLayout, margin = 0) {
+    const active = pocketMotion.size > 0;
+    const first = active
+      ? 0
+      : Math.max(0, Math.floor((pocketScroll - margin) / layout.pitch)) *
+        layout.columns;
+    const end = active
+      ? pocketItems.length
+      : Math.min(
+          pocketItems.length,
+          Math.ceil((pocketScroll + layout.length + margin) / layout.pitch) *
+            layout.columns,
+        );
+    for (let i = first; i < end; i++) {
+      const cell = visualPocketCell(i, layout);
+      const along = layout.vertical ? cell.y : cell.x;
+      if (along + layout.pitch < -margin || along > layout.length + margin)
+        continue;
+      yield { group: pocketItems[i], cell };
+    }
   }
   function pickPocket(
     point: Point,
@@ -420,24 +498,42 @@ export function game(
   ) {
     const x = point.x - rect.left,
       y = point.y - rect.top;
-    if (touch) return pocketItems[pocketIndexAt(layout, x, y, pocketScroll)];
+    if (touch && !pocketMotion.size)
+      return pocketItems[pocketIndexAt(layout, x, y, pocketScroll)];
     const thumbnailScale = layout.thumbnailScale;
     if (!pocket || !thumbnailScale) return undefined;
-    const along = layout.vertical ? y : x;
-    const first =
-      Math.max(
-        0,
-        Math.floor((along + pocketScroll - mouseTolerance) / layout.pitch),
-      ) * layout.columns;
-    const end = Math.min(
-      pocketItems.length,
-      (Math.floor((along + pocketScroll + mouseTolerance) / layout.pitch) + 1) *
-        layout.columns,
-    );
     const candidates = [];
-    for (let i = end - 1; i >= first; i--) {
-      const group = pocketItems[i];
-      const pos = pocketThumbnailPosition(i, layout, thumbnailScale);
+    let nearest: Group | undefined;
+    let nearestDistance = Infinity;
+    // Use the same positions and stacking order as the last painted frame.
+    for (const { group, cell } of [
+      ...visiblePocketCells(layout, mouseTolerance),
+    ].reverse()) {
+      if (cell.alpha < 0.15) continue;
+      if (
+        touch &&
+        x >= cell.x &&
+        x < cell.x + layout.cellWidth &&
+        y >= cell.y &&
+        y < cell.y + layout.cellHeight
+      ) {
+        const distance = Math.hypot(
+          x - cell.x - layout.cellWidth / 2,
+          y - cell.y - layout.cellHeight / 2,
+        );
+        if (distance < nearestDistance) {
+          nearest = group;
+          nearestDistance = distance;
+        }
+      }
+      const pos = pocketThumbnailPosition(group, cell, layout, thumbnailScale);
+      if (
+        x < pos.x - mouseTolerance ||
+        y < pos.y - mouseTolerance ||
+        x > pos.x + spriteWidth * thumbnailScale + mouseTolerance ||
+        y > pos.y + spriteHeight * thumbnailScale + mouseTolerance
+      )
+        continue;
       candidates.push({
         group,
         path: tiles[group.ids[0]].path,
@@ -447,13 +543,30 @@ export function game(
     }
     const ctx = pocket.getContext("2d")!;
     ctx.resetTransform();
-    return pickContours(ctx, candidates, mouseTolerance / thumbnailScale);
+    return (
+      pickContours(
+        ctx,
+        candidates,
+        touch ? 0 : mouseTolerance / thumbnailScale,
+      ) ?? nearest
+    );
   }
-  function paintPocket() {
+  function paintPocket(now: number) {
     pocketDirty = false;
     const rect = pocketRect();
     const layout = currentPocketLayout(rect);
-    if (!pocket || !rect || !layout) return;
+    if (!pocket || !rect || !layout) {
+      clearPocketMotion();
+      return;
+    }
+    if (pocketMotion.size) {
+      const t = Math.max(
+        0,
+        Math.min(1, (now - pocketMotionStart) / pocketMotionDuration),
+      );
+      pocketMotionRemaining = (1 - t) ** 3;
+      if (t >= 1) clearPocketMotion();
+    }
     const pw = Math.max(1, Math.round(rect.width * ratio));
     const ph = Math.max(1, Math.round(rect.height * ratio));
     if (pocket.width !== pw) pocket.width = pw;
@@ -463,16 +576,11 @@ export function game(
     ctx.clearRect(0, 0, pw, ph);
     ctx.setTransform(pw / rect.width, 0, 0, ph / rect.height, 0, 0);
     const thumbnailScale = layout.thumbnailScale;
-    const first = firstPocketIndex(layout, pocketScroll);
-    const end = Math.min(
-      pocketItems.length,
-      Math.ceil((pocketScroll + layout.length) / layout.pitch) * layout.columns,
-    );
-    for (let i = first; i < end; i++) {
-      const group = pocketItems[i],
-        tile = tiles[group.ids[0]];
-      const pos = pocketThumbnailPosition(i, layout, thumbnailScale);
-      ctx.globalAlpha = group === drag ? 0.25 : 1;
+    for (const { group, cell } of visiblePocketCells(layout)) {
+      if (cell.alpha <= 0) continue;
+      const tile = tiles[group.ids[0]];
+      const pos = pocketThumbnailPosition(group, cell, layout, thumbnailScale);
+      ctx.globalAlpha = cell.alpha * (group === drag ? 0.25 : 1);
       ctx.drawImage(
         tile.sprite,
         pos.x,
@@ -483,6 +591,7 @@ export function game(
     }
     ctx.globalAlpha = 1;
     ctx.resetTransform();
+    if (pocketMotion.size) request(false);
   }
   function requestPocket() {
     pocketDirty = true;
@@ -952,7 +1061,7 @@ export function game(
         for (const group of groups) delete group.inPocket;
         pocketScroll = 0;
       }
-      report();
+      report(false);
       request();
     },
     collectPocket() {
@@ -968,7 +1077,7 @@ export function game(
       shuffle(collected);
       groups.splice(0, groups.length, ...remaining, ...collected);
       pocketScroll = 0;
-      report();
+      report(false);
       request();
     },
     setBackground(color: string) {

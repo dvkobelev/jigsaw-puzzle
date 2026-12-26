@@ -9,9 +9,13 @@ import {
   clampPocketScroll,
   pocketGestureAxes,
   maxPocketWidth,
+  reflowPocketMotion,
+  pocketMotionAt,
 } from "../src/pocket.ts";
 assert.equal(resolvePocketPosition("auto", 390, 844), "bottom");
-assert.equal(resolvePocketPosition("auto", 844, 390), "bottom");
+assert.equal(resolvePocketPosition("auto", 844, 390), "right");
+assert.equal(resolvePocketPosition("auto", 667, 375), "right");
+assert.equal(resolvePocketPosition("auto", 1000, 800), "bottom");
 assert.equal(resolvePocketPosition("auto", 1600, 900), "right");
 assert.equal(resolvePocketPosition("bottom", 1920, 1080), "bottom");
 assert.equal(resolvePocketPosition("right", 390, 844), "right");
@@ -54,4 +58,67 @@ assert.equal(
   pocketLayout("right", larger.pitchX * 3, 500, larger.pitchX, larger.pitchY)
     .columns,
   3,
+);
+
+// Removing the first piece slides its neighbours from the old visual cells.
+const removal = reflowPocketMotion(
+  ["a", "b", "c"],
+  ["b", "c"],
+  bottom,
+  0,
+  0,
+  new Map(),
+  0,
+);
+assert.deepEqual(removal.get("b"), { x: 92, y: 0, alpha: 1 });
+assert.deepEqual(pocketMotionAt(removal.get("b"), 0.5), {
+  x: 46,
+  y: 0,
+  alpha: 1,
+});
+assert.deepEqual(pocketMotionAt(removal.get("b"), 0), { x: 0, y: 0, alpha: 1 });
+const interrupted = reflowPocketMotion(
+  ["b", "c"],
+  ["c"],
+  bottom,
+  0,
+  0,
+  removal,
+  0.5,
+);
+assert.deepEqual(interrupted.get("c"), { x: 138, y: 0, alpha: 1 });
+const inserted = reflowPocketMotion(
+  ["b", "c"],
+  ["a", "b", "c"],
+  bottom,
+  0,
+  0,
+  new Map(),
+  0,
+);
+assert.deepEqual(inserted.get("a"), { x: 0, y: 0, alpha: 0 });
+assert.deepEqual(inserted.get("b"), { x: -92, y: 0, alpha: 1 });
+const sideRemoval = reflowPocketMotion(
+  ["a", "b", "c", "d"],
+  ["b", "c", "d"],
+  right,
+  0,
+  0,
+  new Map(),
+  0,
+);
+assert.deepEqual(sideRemoval.get("b"), { x: 92, y: 0, alpha: 1 });
+assert.deepEqual(sideRemoval.get("c"), { x: -92, y: 92, alpha: 1 });
+const nearEnd = reflowPocketMotion(
+  ["a", "b", "c", "d", "e"],
+  ["a", "b", "c", "d"],
+  bottom,
+  60,
+  0,
+  new Map(),
+  0,
+);
+assert.equal(nearEnd.get("a").x, -60);
+console.log(
+  "Animated pocket removal, insertion, interruptions, row wrapping and scroll clamping passed",
 );

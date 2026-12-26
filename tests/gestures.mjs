@@ -89,10 +89,10 @@ globalThis.requestAnimationFrame = (cb) => {
   return nextId;
 };
 globalThis.cancelAnimationFrame = (id) => frames.delete(id);
-function flush() {
+function flush(now = performance.now() + 1000) {
   for (const [id, cb] of [...frames]) {
     frames.delete(id);
-    cb(performance.now() + 1000);
+    cb(now);
   }
 }
 const base = new Canvas(),
@@ -369,14 +369,17 @@ let boardDraws = 0,
   trayDraws = 0;
 pBase.ctx.drawImage = () => boardDraws++;
 let trayPositions = [];
+let traySprites = new Map();
 let trayWidth;
 tray.ctx.clearRect = () => {
   trayPositions = [];
+  traySprites = new Map();
 };
 tray.ctx.drawImage = (_sprite, x, _y, width) => {
   trayWidth = width;
   trayDraws++;
   trayPositions.push(x);
+  traySprites.set(_sprite, { x, y: _y, width });
 };
 // Fake a simple rectangular piece contour in local tile coordinates.
 tray.ctx.isPointInPath = (_path, x, y) =>
@@ -517,8 +520,35 @@ equal(first.y, previousPocketPosition.y);
 dispatch(tray, "move", 12, 20, 640);
 assert.notDeepEqual({ x: first.x, y: first.y }, previousPocketPosition);
 dispatch(tray, "move", 12, 140, 130);
-dispatch(tray, "up", 12, 140, 130);
 flush();
+const secondSprite = [...traySprites.keys()][1];
+const beforeShift = traySprites.get(secondSprite).x;
+dispatch(tray, "up", 12, 140, 130);
+const animationStart = performance.now();
+flush(animationStart + 20);
+const early = traySprites.get(secondSprite).x;
+assert.ok(early < beforeShift, "piece starts sliding");
+// The shifted piece is still nearer to its previous cell than its target
+// cell. A mouse press at the painted center must pick the same group.
+const movingGroup = savedPocket[0];
+const movingBefore = { x: movingGroup.x, y: movingGroup.y };
+const movingCenter = traySprites.get(secondSprite);
+const movingX = 10 + movingCenter.x + movingCenter.width / 2;
+dispatch(tray, "down", 24, movingX, 743, "mouse");
+dispatch(tray, "move", 24, movingX, 640, "mouse");
+assert.notDeepEqual(
+  { x: movingGroup.x, y: movingGroup.y },
+  movingBefore,
+  "hit follows the animated piece",
+);
+dispatch(tray, "cancel", 24, movingX, 640, "mouse");
+assert.deepEqual({ x: movingGroup.x, y: movingGroup.y }, movingBefore);
+flush(animationStart + 90);
+const middle = traySprites.get(secondSprite).x;
+assert.ok(middle < early, "piece continues sliding");
+flush(animationStart + 500);
+const settled = traySprites.get(secondSprite).x;
+assert.ok(settled < middle, "piece settles instead of jumping to destination");
 assert.equal(shownPocket, 8);
 assert.ok(!first.inPocket);
 assert.equal(first.ids.length, 1, "cannot connect to pieces stored in pocket");

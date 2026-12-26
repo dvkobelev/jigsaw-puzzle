@@ -12,10 +12,8 @@ export function resolvePocketPosition(
   height: number,
 ): PocketPosition {
   if (mode !== "auto") return mode;
-  // A wide desktop/tablet, not a narrow phone turned sideways.
-  return width >= 960 && height >= 500 && width / height >= 1.3
-    ? "right"
-    : "bottom";
+  // Wide viewports benefit from a side pocket, including landscape phones.
+  return width / height >= 1.3 ? "right" : "bottom";
 }
 export function validPocketWidth(value: unknown) {
   return typeof value === "number" && Number.isFinite(value)
@@ -150,4 +148,53 @@ export function pocketIndexAt(
 }
 export function pocketGestureAxes(vertical: boolean, dx: number, dy: number) {
   return vertical ? { along: dy, outward: dx } : { along: dx, outward: dy };
+}
+
+// A short, interruptible FLIP-style reflow. Offsets are relative to the
+// destination cell, so scroll stays immediate while pieces are settling.
+export const pocketMotionDuration = 180;
+export type PocketMotion = { x: number; y: number; alpha: number };
+export function pocketMotionAt(
+  motion: PocketMotion | undefined,
+  remaining: number,
+): PocketMotion {
+  return motion
+    ? {
+        x: motion.x * remaining,
+        y: motion.y * remaining,
+        alpha: 1 - (1 - motion.alpha) * remaining,
+      }
+    : { x: 0, y: 0, alpha: 1 };
+}
+export function reflowPocketMotion<T>(
+  previous: T[],
+  next: T[],
+  layout: PocketLayout,
+  beforeScroll: number,
+  afterScroll: number,
+  running: ReadonlyMap<T, PocketMotion>,
+  remaining: number,
+) {
+  const previousIndices = new Map(previous.map((item, index) => [item, index]));
+  const motion = new Map<T, PocketMotion>();
+  next.forEach((item, index) => {
+    const oldIndex = previousIndices.get(item);
+    if (oldIndex === undefined) {
+      motion.set(item, { x: 0, y: 0, alpha: 0 });
+      return;
+    }
+    const before = pocketCell(layout, oldIndex, beforeScroll);
+    const after = pocketCell(layout, index, afterScroll);
+    const current = pocketMotionAt(running.get(item), remaining);
+    const x = before.x + current.x - after.x;
+    const y = before.y + current.y - after.y;
+    // Filtering hundreds of items must not cause a parade of pieces flying
+    // through the visible strip. Distant pieces fade into their new cells.
+    if (Math.abs(layout.vertical ? y : x) > layout.length * 1.5) {
+      motion.set(item, { x: 0, y: 0, alpha: 0 });
+    } else if (x || y || current.alpha < 1) {
+      motion.set(item, { x, y, alpha: current.alpha });
+    }
+  });
+  return motion;
 }

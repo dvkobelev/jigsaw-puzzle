@@ -5,17 +5,20 @@ const browser = await chromium.launch({
 });
 const url = process.argv[2] || "http://127.0.0.1:4173/jigsaw-puzzle/";
 try {
-  for (const [width, height, expected] of [
-    [390, 844, 90],
-    [1000, 800, 94],
-    [844, 390, 70],
+  for (const [width, height, expected, manualBottom] of [
+    [390, 844, 90, false],
+    [1000, 800, 94, false],
+    [844, 390, 70, true],
   ]) {
     const page = await browser.newPage({
       viewport: { width, height },
       deviceScaleFactor: 2,
       hasTouch: width === 390,
     });
-    await page.addInitScript(() => localStorage.setItem("mouseTolerance", "0"));
+    await page.addInitScript((manualBottom) => {
+      localStorage.setItem("mouseTolerance", "0");
+      if (manualBottom) localStorage.setItem("pocketMode", "bottom");
+    }, manualBottom);
     await page.goto(url);
     await page
       .locator(".library-card-main")
@@ -62,6 +65,30 @@ try {
     await page.mouse.up();
     await page.waitForTimeout(100);
     assert.equal(await count(), initial - 1);
+    if (width === 390) {
+      // Resize the same active mobile game as on device rotation.
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.waitForTimeout(200);
+      assert.equal(await tray.getAttribute("data-position"), "right");
+      assert.ok((await tray.boundingBox()).height > 250);
+      assert.equal(await count(), initial - 1);
+      const side = await tray.boundingBox();
+      const old = await snap();
+      await page.mouse.move(side.x + side.width / 2, side.y + 180);
+      await page.mouse.down();
+      await page.mouse.move(side.x + side.width / 2, side.y + 40, { steps: 8 });
+      await page.mouse.up();
+      await page.waitForTimeout(100);
+      assert.notEqual(await snap(), old);
+      assert.equal(await count(), initial - 1);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForTimeout(200);
+      assert.equal(await tray.getAttribute("data-position"), "bottom");
+      assert.equal(await count(), initial - 1);
+      console.log(
+        "Mobile auto pocket switches sides on rotation and preserves the party",
+      );
+    }
     console.log(
       `${width} × ${height}: enlarged pocket, mouse scroll and contour hit passed`,
     );
