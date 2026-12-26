@@ -1,4 +1,9 @@
 import {
+  overviewRaster,
+  overviewMinimumPieces,
+  overviewMaxPiecePixels,
+} from "./overview";
+import {
   transferDistance,
   transferScale,
   transferSettleDuration,
@@ -309,10 +314,151 @@ export function game(
     | undefined;
   let layerPainted = false;
   let baseDirty = true;
+  let overviewForCamera = false;
   const flashes = new Map<number, { start: number; intensity: number }>();
   const flashDuration = 420,
     waveDelay = 65;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // Static pieces are composited once at overview zoom. Camera-only changes
+  // then draw one bitmap instead of hundreds of separate canvas textures.
+  type OverviewPiece = { sprite: HTMLCanvasElement; x: number; y: number };
+  type OverviewPlan = {
+    pieces: OverviewPiece[];
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+    raster: ReturnType<typeof overviewRaster>;
+  };
+  let overviewPlan: OverviewPlan | null | undefined;
+  let overviewCanvas: HTMLCanvasElement | undefined;
+  let overviewReady = false;
+  function invalidateOverview() {
+    overviewPlan = undefined;
+    overviewReady = false;
+  }
+  function releaseOverview() {
+    if (overviewCanvas) overviewCanvas.width = overviewCanvas.height = 0;
+    overviewCanvas = undefined;
+    invalidateOverview();
+  }
+  function visibleSprite(x: number, y: number, canvas: HTMLCanvasElement) {
+    return !(
+      x * scale + ox > canvas.width ||
+      y * scale + oy > canvas.height ||
+      (x + spriteWidth) * scale + ox < 0 ||
+      (y + spriteHeight) * scale + oy < 0
+    );
+  }
+  function orderedGroups(list: Group[]) {
+    return [...list.filter((g) => g.locked), ...list.filter((g) => !g.locked)];
+  }
+  function drawOverview(ctx: CanvasRenderingContext2D, list: Group[]) {
+    if (
+      tiles.length < overviewMinimumPieces ||
+      scale * Math.max(spriteWidth, spriteHeight) > overviewMaxPiecePixels
+    )
+      return false;
+    if (overviewPlan === undefined) {
+      const pieces: OverviewPiece[] = [];
+      let left = Infinity,
+        top = Infinity,
+        right = -Infinity,
+        bottom = -Infinity;
+      for (const group of orderedGroups(list)) {
+        if (!onBoard(group)) continue;
+        for (const id of group.ids) {
+          const tile = tiles[id];
+          const x = tile.x + group.x - pad,
+            y = tile.y + group.y - pad;
+          pieces.push({ sprite: tile.sprite, x, y });
+          left = Math.min(left, x);
+          top = Math.min(top, y);
+          right = Math.max(right, x + spriteWidth);
+          bottom = Math.max(bottom, y + spriteHeight);
+        }
+      }
+      const width = right - left,
+        height = bottom - top;
+      overviewPlan =
+        pieces.length >= overviewMinimumPieces
+          ? {
+              pieces,
+              left,
+              top,
+              width,
+              height,
+              raster: overviewRaster(
+                width,
+                height,
+                Math.min(
+                  raster.width / spriteWidth,
+                  raster.height / spriteHeight,
+                ),
+                mobileRaster,
+              ),
+            }
+          : null;
+      if (!overviewPlan && overviewCanvas) {
+        overviewCanvas.width = overviewCanvas.height = 0;
+        overviewCanvas = undefined;
+      }
+    }
+    const plan = overviewPlan;
+    // Never upscale the overview: detailed textures take over at close zoom.
+    if (!plan || scale > plan.raster.maxScale) return false;
+    try {
+      if (!overviewReady) {
+        // Avoid allocating a large composition for a sparse visible region.
+        let visibleCount = 0;
+        for (const piece of plan.pieces) {
+          if (
+            visibleSprite(piece.x, piece.y, base) &&
+            ++visibleCount >= overviewMinimumPieces
+          )
+            break;
+        }
+        if (visibleCount < overviewMinimumPieces) return false;
+        const canvas = (overviewCanvas ??= document.createElement("canvas"));
+        canvas.width = plan.raster.width;
+        canvas.height = plan.raster.height;
+        const cache = canvas.getContext("2d");
+        if (!cache) throw new Error("Overview canvas unavailable");
+        cache.setTransform(
+          plan.raster.scaleX,
+          0,
+          0,
+          plan.raster.scaleY,
+          -plan.left * plan.raster.scaleX,
+          -plan.top * plan.raster.scaleY,
+        );
+        cache.imageSmoothingEnabled = true;
+        for (const piece of plan.pieces)
+          cache.drawImage(
+            piece.sprite,
+            piece.x,
+            piece.y,
+            spriteWidth,
+            spriteHeight,
+          );
+        cache.resetTransform();
+        overviewReady = true;
+      }
+      ctx.drawImage(
+        overviewCanvas!,
+        plan.left,
+        plan.top,
+        plan.width,
+        plan.height,
+      );
+      return true;
+    } catch {
+      // An unavailable or lost backing canvas must not break gameplay.
+      releaseOverview();
+      overviewPlan = null;
+      return false;
+    }
+  }
   function render(canvas: HTMLCanvasElement, list: Group[]) {
     const ctx = canvas.getContext("2d")!;
     ctx.resetTransform();
@@ -335,23 +481,18 @@ export function game(
       ctx.resetTransform();
       return;
     }
-    const ordered =
-      canvas === base
-        ? [...list.filter((g) => g.locked), ...list.filter((g) => !g.locked)]
-        : list;
+    if (canvas === base && overviewForCamera && drawOverview(ctx, list)) {
+      ctx.resetTransform();
+      return;
+    }
+    const ordered = canvas === base ? orderedGroups(list) : list;
     for (const group of ordered)
       if (canvas === top ? pocketEnabled || visible(group) : onBoard(group))
         for (const id of group.ids) {
           const t = tiles[id],
             x = t.x + group.x - pad,
             y = t.y + group.y - pad;
-          if (
-            x * scale + ox > canvas.width ||
-            y * scale + oy > canvas.height ||
-            (x + spriteWidth) * scale + ox < 0 ||
-            (y + spriteHeight) * scale + oy < 0
-          )
-            continue;
+          if (!visibleSprite(x, y, canvas)) continue;
           ctx.drawImage(t.sprite, x, y, spriteWidth, spriteHeight);
         }
     ctx.resetTransform();
@@ -361,6 +502,8 @@ export function game(
     if (settling && now >= settling.start + transferSettleDuration) {
       settling = undefined;
       baseDirty = true;
+      overviewForCamera = false;
+      invalidateOverview();
     }
     if (baseDirty) {
       render(
@@ -370,6 +513,7 @@ export function game(
           : groups,
       );
       baseDirty = false;
+      overviewForCamera = false;
     }
     render(top, drag && !transfer ? [drag] : []);
     paintTransfer(now);
@@ -401,8 +545,17 @@ export function game(
     }
   }
   function request(redrawBase = true) {
-    baseDirty ||= redrawBase;
+    if (redrawBase) {
+      baseDirty = true;
+      overviewForCamera = false;
+      invalidateOverview();
+    }
     if (!frame) frame = requestAnimationFrame(paint);
+  }
+  function requestCamera() {
+    baseDirty = true;
+    overviewForCamera = true;
+    request(false);
   }
   function pocketRect() {
     return pocketEnabled ? pocket?.getBoundingClientRect() : undefined;
@@ -862,7 +1015,7 @@ export function game(
     const at = { x, y };
     setCamera(transformCamera(camera(), at, at, boundedScale(factor)));
     clampCamera();
-    request();
+    requestCamera();
   }
   function localPoint(e: MouseEvent): Point {
     const rect = top.getBoundingClientRect();
@@ -1005,7 +1158,8 @@ export function game(
       }
     }
     pointers.set(e.pointerId, current);
-    request(!drag);
+    if (drag) request(false);
+    else requestCamera();
   };
   function finish() {
     if (!drag) return;
@@ -1307,6 +1461,7 @@ export function game(
     }
     cancelDrag();
     clearPointers();
+    releaseOverview();
     raster = next;
     // Reuse cached canvases, rather than holding two complete sprite sets.
     for (const tile of tiles) paintSprite(tile);
@@ -1390,6 +1545,7 @@ export function game(
       dprQuery.removeEventListener("change", watchDpr);
       clearPointers();
       cancelAnimationFrame(frame);
+      releaseOverview();
       if (dragLayer) dragLayer.width = dragLayer.height = 0;
       for (const { sprite } of tiles) sprite.width = sprite.height = 0;
       if (pocket) {

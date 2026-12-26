@@ -44,3 +44,24 @@ const lowerDesktop = rasterDimensions(315, 315, 180, 1000, 100, false, 24);
 assert.ok(lowerDesktop.scale < 1 && lowerDesktop.pixels <= 24_000_000);
 assert.deepEqual(rasterDimensions(74, 74, 40, 1000, 300, true, 0), mobile);
 console.log("Manual budget, auto defaults and desktop cap passed");
+
+const { overviewRaster } = await import("../src/overview.ts");
+for (const mobile of [true, false]) {
+  for (const [w, h] of [
+    [4500, 6200],
+    [3000, 3000],
+    [600000, 30],
+    [30, 600000],
+  ]) {
+    const overview = overviewRaster(w, h, 2.5, mobile);
+    assert.ok(
+      overview.width * overview.height <= (mobile ? 2_500_000 : 4_000_000),
+    );
+    assert.ok(
+      Math.max(overview.width, overview.height) <= (mobile ? 3072 : 4096),
+    );
+    assert.ok(overview.maxScale <= 2.5);
+    assert.equal(overview.maxScale, Math.min(overview.scaleX, overview.scaleY));
+  }
+}
+console.log("Overview composition obeys a separate bounded pixel budget");

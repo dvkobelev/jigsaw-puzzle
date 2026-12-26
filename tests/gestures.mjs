@@ -351,6 +351,151 @@ console.log(
   "Small image supersampling and live quality changes preserve camera and groups",
 );
 
+// The reported case: 300 pieces, a 1448x1086 image, phone overview.
+// An untouched field needs a single cached draw on subsequent camera frames.
+sprites.length = 0;
+globalThis.devicePixelRatio = 2;
+globalThis.document = {
+  createElement: () => {
+    const canvas = new Canvas();
+    canvas.drawCalls = [];
+    canvas.ctx.drawImage = (...args) => canvas.drawCalls.push(args);
+    sprites.push(canvas);
+    return canvas;
+  },
+};
+const overviewBase = new Canvas(),
+  overviewTop = new Canvas();
+overviewBase.cssWidth = overviewTop.cssWidth = 390;
+overviewBase.cssHeight = overviewTop.cssHeight = 700;
+let overviewDraws = [],
+  overviewGroups;
+overviewBase.ctx.clearRect = () => {
+  overviewDraws = [];
+};
+overviewBase.ctx.drawImage = (...args) => overviewDraws.push(args);
+const originalOverviewRandom = Math.random;
+let randomState = 123;
+Math.random = () => {
+  randomState = (Math.imul(randomState, 1664525) + 1013904223) >>> 0;
+  return randomState / 2 ** 32;
+};
+const overviewGame = game(
+  overviewBase,
+  overviewTop,
+  { width: 1448, height: 1086 },
+  20,
+  15,
+  123,
+  undefined,
+  (groups) => {
+    overviewGroups = groups;
+  },
+  false,
+  undefined,
+  4,
+  { touchTolerance: 0, mouseTolerance: 0, snapTolerance: 0 },
+);
+Math.random = originalOverviewRandom;
+flush();
+assert.equal(sprites.length, 300, "no extra canvas at startup");
+overviewGame.zoom(0.01);
+flush();
+assert.equal(sprites.length, 301, "one bounded composition canvas");
+const combined = sprites[300];
+assert.ok(combined.width * combined.height <= 2_500_000);
+assert.equal(combined.drawCalls.length, 300);
+assert.equal(overviewDraws.length, 1);
+assert.equal(overviewDraws[0][0], combined);
+for (let i = 0; i < 5; i++) {
+  overviewGame.zoom(1.025);
+  flush();
+  assert.equal(overviewDraws.length, 1, "one draw per camera frame");
+  assert.equal(overviewDraws[0][0], combined);
+  assert.equal(
+    combined.drawCalls.length,
+    300,
+    "no sprite recomposition during zoom",
+  );
+}
+// Panning also reuses the buffer.
+overviewTop.onpointerdown(e(90, 150, 300, "mouse", 1));
+overviewTop.onpointermove(e(90, 160, 310, "mouse", 1));
+flush();
+assert.equal(overviewDraws.length, 1);
+assert.equal(combined.drawCalls.length, 300);
+overviewTop.onpointerup(e(90, 160, 310, "mouse", 1));
+// A piece move renders the normal scene, then a later camera gesture
+// builds a fresh composition; it must never leave the old piece behind.
+overviewGame.zoom(0.01);
+flush();
+const piece = overviewGroups[0];
+const center = screen(
+  overviewBase.ctx.transform,
+  piece.x + (((piece.ids[0] % 20) + 0.5) * 1448) / 20,
+  piece.y + ((Math.floor(piece.ids[0] / 20) + 0.5) * 1086) / 15,
+);
+const oldPosition = { x: piece.x, y: piece.y };
+overviewTop.onpointerdown(e(91, center.x / 2, center.y / 2));
+overviewTop.onpointermove(e(91, center.x / 2 + 5, center.y / 2 + 5));
+flush();
+assert.ok(
+  overviewDraws.every(([sprite]) => sprite !== combined),
+  "drag uses current individual sprites",
+);
+overviewTop.onpointerup(e(91, center.x / 2 + 5, center.y / 2 + 5));
+flush();
+assert.notDeepEqual({ x: piece.x, y: piece.y }, oldPosition);
+overviewGame.zoom(1.025);
+flush();
+assert.equal(overviewDraws.length, 1);
+assert.equal(overviewDraws[0][0], combined);
+assert.equal(
+  combined.drawCalls.length,
+  600,
+  "new position is recomposited once",
+);
+overviewGame.setEdgesOnly(true);
+flush();
+overviewGame.zoom(0.01);
+flush();
+assert.equal(overviewDraws.length, 1);
+assert.equal(
+  combined.drawCalls.length,
+  666,
+  "only the 66 edge pieces enter the filtered composition",
+);
+overviewGame.setEdgesOnly(false);
+overviewGame.setRasterQuality(100);
+flush();
+overviewGame.zoom(0.01);
+flush();
+assert.equal(overviewDraws.length, 1);
+const rebuilt = sprites[301];
+assert.equal(
+  combined.width,
+  0,
+  "old composition released before raster rebuild",
+);
+assert.equal(overviewDraws[0][0], rebuilt);
+assert.equal(
+  rebuilt.drawCalls.length,
+  300,
+  "texture changes rebuild the composition",
+);
+overviewGame.zoom(20);
+flush();
+assert.ok(
+  overviewDraws.every(([sprite]) => sprite !== rebuilt),
+  "close zoom never upscales the overview",
+);
+overviewGame.destroy();
+assert.ok(sprites.every((canvas) => canvas.width === 0 && canvas.height === 0));
+globalThis.devicePixelRatio = 1;
+console.log(
+  "300-piece phone overview: one draw per camera frame, live drag, filter, raster and cleanup passed",
+);
+
 // Pocket resources belong to the same groups and cached sprites as the board.
 const pBase = new Canvas(),
   pTop = new Canvas(),
