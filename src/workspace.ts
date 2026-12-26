@@ -6,19 +6,31 @@ export type Group = {
   inPocket?: boolean;
 };
 
+export type WorkspaceMargins = { x: number; y: number };
+
 export function createWorkspace(
   width: number,
   height: number,
   cols: number,
   rows: number,
   pad: number,
+  initialMargins: WorkspaceMargins = { x: width, y: height },
 ) {
   const w = width / cols,
     h = height / rows;
-  const left = -width,
-    right = 2 * width,
-    top = -height,
-    bottom = 2 * height;
+  const margins = { x: width, y: height };
+  function expand(next: WorkspaceMargins) {
+    const x = Number.isFinite(next?.x)
+      ? Math.max(margins.x, next.x)
+      : margins.x;
+    const y = Number.isFinite(next?.y)
+      ? Math.max(margins.y, next.y)
+      : margins.y;
+    if (x === margins.x && y === margins.y) return false;
+    Object.assign(margins, { x, y });
+    return true;
+  }
+  expand(initialMargins);
   const isEdge = (id: number) =>
     id % cols === 0 ||
     id % cols === cols - 1 ||
@@ -30,46 +42,53 @@ export function createWorkspace(
     groups.some((group) => group.ids.filter(isEdge).length === edgeCount);
 
   function scatter(): Group[] {
-    const slots: { x: number; y: number }[] = [];
     // Four non-overlapping strips form the ring surrounding the assembly area.
-    // Allocate cells large enough for each silhouette, including its padding.
+    // Sample distinct slots without allocating every cell (a panorama may
+    // have millions of candidate positions on a tall phone).
+    const { x: mx, y: my } = margins;
     const padX = cols > 1 ? pad : 0,
       padY = rows > 1 ? pad : 0;
-    for (const [x0, y0, areaW, areaH] of [
-      [left, top, 3 * width, height],
-      [left, height, 3 * width, height],
-      [left, 0, width, height],
-      [width, 0, width, height],
-    ]) {
-      const nx = Math.floor(areaW / (w + 2 * padX) + 1e-8),
-        ny = Math.floor(areaH / (h + 2 * padY) + 1e-8);
-      for (let y = 0; y < ny; y++)
-        for (let x = 0; x < nx; x++) {
-          const cellW = areaW / nx,
-            cellH = areaH / ny;
-          slots.push({
-            x:
-              x0 +
-              x * cellW +
-              padX +
-              Math.random() * Math.max(0, cellW - w - 2 * padX),
-            y:
-              y0 +
-              y * cellH +
-              padY +
-              Math.random() * Math.max(0, cellH - h - 2 * padY),
-          });
-        }
-    }
-    for (let i = slots.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [slots[i], slots[j]] = [slots[j], slots[i]];
-    }
-    return Array.from({ length: cols * rows }, (_, id) => ({
-      x: slots[id].x - (id % cols) * w,
-      y: slots[id].y - Math.floor(id / cols) * h,
-      ids: [id],
-    }));
+    const strips = [
+      [-mx, -my, width + 2 * mx, my],
+      [-mx, height, width + 2 * mx, my],
+      [-mx, 0, mx, height],
+      [width, 0, mx, height],
+    ].map(([x, y, aw, ah]) => {
+      const nx = Math.floor(aw / (w + 2 * padX) + 1e-8);
+      const ny = Math.floor(ah / (h + 2 * padY) + 1e-8);
+      return { x, y, aw, ah, nx, ny, count: nx * ny };
+    });
+    let count = strips.reduce((total, strip) => total + strip.count, 0);
+    const swaps = new Map<number, number>();
+    return Array.from({ length: cols * rows }, (_, id) => {
+      const index = Math.floor(Math.random() * count);
+      let slot = swaps.get(index) ?? index;
+      count--;
+      swaps.set(index, swaps.get(count) ?? count);
+      swaps.delete(count);
+      const strip = strips.find((s) => {
+        if (slot < s.count) return true;
+        slot -= s.count;
+        return false;
+      })!;
+      const cellW = strip.aw / strip.nx,
+        cellH = strip.ah / strip.ny;
+      return {
+        x:
+          strip.x +
+          (slot % strip.nx) * cellW +
+          padX +
+          Math.random() * Math.max(0, cellW - w - 2 * padX) -
+          (id % cols) * w,
+        y:
+          strip.y +
+          Math.floor(slot / strip.nx) * cellH +
+          padY +
+          Math.random() * Math.max(0, cellH - h - 2 * padY) -
+          Math.floor(id / cols) * h,
+        ids: [id],
+      };
+    });
   }
   function clamp(group: Group) {
     let minX = Infinity,
@@ -86,19 +105,31 @@ export function createWorkspace(
     }
     const margin = pad;
     group.x = Math.max(
-      left - minX + (cols > 1 ? margin : 0),
-      Math.min(right - maxX - (cols > 1 ? margin : 0), group.x),
+      -margins.x - minX + (cols > 1 ? margin : 0),
+      Math.min(width + margins.x - maxX - (cols > 1 ? margin : 0), group.x),
     );
     group.y = Math.max(
-      top - minY + (rows > 1 ? margin : 0),
-      Math.min(bottom - maxY - (rows > 1 ? margin : 0), group.y),
+      -margins.y - minY + (rows > 1 ? margin : 0),
+      Math.min(height + margins.y - maxY - (rows > 1 ? margin : 0), group.y),
     );
   }
   return {
-    left,
-    right,
-    top,
-    bottom,
+    get left() {
+      return -margins.x;
+    },
+    get right() {
+      return width + margins.x;
+    },
+    get top() {
+      return -margins.y;
+    },
+    get bottom() {
+      return height + margins.y;
+    },
+    get margins() {
+      return { ...margins };
+    },
+    expand,
     isEdge,
     hasEdge,
     frameComplete,

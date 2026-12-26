@@ -5,11 +5,24 @@ import {
   connectionWave,
   validSnapTolerance,
 } from "./assembly";
-import { pickGroup, validTouchTolerance, validMouseTolerance } from "./hit";
+import {
+  pickGroup,
+  pickContours,
+  validTouchTolerance,
+  validMouseTolerance,
+} from "./hit";
 import { boardPalette, defaultBackground } from "./colors";
-import { createWorkspace, type Group } from "./workspace";
+import {
+  createWorkspace,
+  type Group,
+  type WorkspaceMargins,
+} from "./workspace";
 import {
   resizeCamera,
+  imageFitScale,
+  viewportMargins,
+  clampCameraToWorkspace,
+  marginsForCamera,
   transformCamera,
   pinch,
   type Point,
@@ -30,6 +43,7 @@ export function game(
     frameComplete: boolean,
     edgesOnly: boolean,
     visiblePocketCount: number,
+    workspaceMargins: WorkspaceMargins,
   ) => void,
   initialEdgesOnly = false,
   background = defaultBackground,
@@ -41,6 +55,7 @@ export function game(
     touchTolerance?: number;
     mouseTolerance?: number;
     snapTolerance?: number;
+    workspaceMargins?: WorkspaceMargins;
   } = {},
 ) {
   const w = image.width / cols,
@@ -97,7 +112,19 @@ export function game(
   );
   const width = image.width,
     height = image.height;
-  const workspace = createWorkspace(width, height, cols, rows, margin);
+  const initialRect = top.getBoundingClientRect();
+  const workspace = createWorkspace(
+    width,
+    height,
+    cols,
+    rows,
+    margin,
+    viewportMargins(width, height, {
+      x: initialRect.width,
+      y: initialRect.height,
+    }),
+  );
+  if (options.workspaceMargins) workspace.expand(options.workspaceMargins);
   function shuffle(list: Group[]) {
     for (let i = list.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -147,7 +174,13 @@ export function game(
     frameComplete = workspace.frameComplete(groups);
     if (frameComplete) edgesOnly = false;
     refreshPocket();
-    update(groups, frameComplete, edgesOnly, pocketItems.length);
+    update(
+      groups,
+      frameComplete,
+      edgesOnly,
+      pocketItems.length,
+      workspace.margins,
+    );
   }
   const owner: Group[] = [];
   groups.forEach((g) => g.ids.forEach((id) => (owner[id] = g)));
@@ -169,13 +202,14 @@ export function game(
     const ctx = canvas.getContext("2d")!;
     ctx.resetTransform();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.setTransform(scale, 0, 0, scale, ox, oy);
     if (canvas === base) {
       ctx.fillStyle = palette.surface;
-      ctx.fillRect(workspace.left, workspace.top, width * 3, height * 3);
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    ctx.setTransform(scale, 0, 0, scale, ox, oy);
+    if (canvas === base) {
       ctx.strokeStyle = palette.border;
       ctx.lineWidth = 1 / scale;
-      ctx.strokeRect(workspace.left, workspace.top, width * 3, height * 3);
       ctx.fillStyle = palette.field;
       ctx.fillRect(0, 0, width, height);
       ctx.strokeRect(0, 0, width, height);
@@ -273,6 +307,52 @@ export function game(
       Math.min(Math.max(0, pocketItems.length * slot - viewportWidth), value),
     );
   }
+  function pocketThumbnailScale(rect: DOMRect) {
+    return Math.max(
+      0,
+      Math.min((slot - 8) / spriteWidth, (rect.height - 4) / spriteHeight),
+    );
+  }
+  function pocketThumbnailPosition(
+    index: number,
+    rect: DOMRect,
+    thumbnailScale: number,
+  ) {
+    return {
+      x:
+        index * slot - pocketScroll + (slot - spriteWidth * thumbnailScale) / 2,
+      y: (rect.height - spriteHeight * thumbnailScale) / 2,
+    };
+  }
+  function pickPocket(point: Point, rect: DOMRect, touch: boolean) {
+    const x = point.x - rect.left,
+      y = point.y - rect.top;
+    if (touch) return pocketItems[Math.floor((x + pocketScroll) / slot)];
+    const thumbnailScale = pocketThumbnailScale(rect);
+    if (!pocket || !thumbnailScale) return undefined;
+    const first = Math.max(
+      0,
+      Math.floor((x + pocketScroll - mouseTolerance) / slot),
+    );
+    const end = Math.min(
+      pocketItems.length - 1,
+      Math.floor((x + pocketScroll + mouseTolerance) / slot),
+    );
+    const candidates = [];
+    for (let i = end; i >= first; i--) {
+      const group = pocketItems[i];
+      const pos = pocketThumbnailPosition(i, rect, thumbnailScale);
+      candidates.push({
+        group,
+        path: tiles[group.ids[0]].path,
+        x: (x - pos.x) / thumbnailScale - pad,
+        y: (y - pos.y) / thumbnailScale - pad,
+      });
+    }
+    const ctx = pocket.getContext("2d")!;
+    ctx.resetTransform();
+    return pickContours(ctx, candidates, mouseTolerance / thumbnailScale);
+  }
   function paintPocket() {
     pocketDirty = false;
     const rect = pocketRect();
@@ -286,10 +366,7 @@ export function game(
     ctx.clearRect(0, 0, pw, ph);
     ctx.setTransform(pw / rect.width, 0, 0, ph / rect.height, 0, 0);
     pocketScroll = clampPocketScroll(pocketScroll, rect.width);
-    const thumbnailScale = Math.max(
-      0,
-      Math.min((slot - 8) / spriteWidth, (rect.height - 4) / spriteHeight),
-    );
+    const thumbnailScale = pocketThumbnailScale(rect);
     const first = Math.floor(pocketScroll / slot);
     const end = Math.min(
       pocketItems.length,
@@ -298,11 +375,12 @@ export function game(
     for (let i = first; i < end; i++) {
       const group = pocketItems[i],
         tile = tiles[group.ids[0]];
+      const pos = pocketThumbnailPosition(i, rect, thumbnailScale);
       ctx.globalAlpha = group === drag ? 0.25 : 1;
       ctx.drawImage(
         tile.sprite,
-        i * slot - pocketScroll + (slot - spriteWidth * thumbnailScale) / 2,
-        (rect.height - spriteHeight * thumbnailScale) / 2,
+        pos.x,
+        pos.y,
         spriteWidth * thumbnailScale,
         spriteHeight * thumbnailScale,
       );
@@ -325,19 +403,10 @@ export function game(
   function setCamera(next: ReturnType<typeof camera>) {
     ({ scale, x: ox, y: oy } = next);
   }
-  const minScale = () =>
-    0.96 * Math.min(base.width / (3 * width), base.height / (3 * height));
+  const viewSize = () => ({ x: base.width, y: base.height });
+  const minScale = () => imageFitScale(width, height, viewSize());
   function clampCamera() {
-    // Limit the world point at the centre, not the viewport edges.
-    // The camera therefore stays stable when a resize exposes extra space.
-    ox = Math.max(
-      base.width / 2 - workspace.right * scale,
-      Math.min(base.width / 2 - workspace.left * scale, ox),
-    );
-    oy = Math.max(
-      base.height / 2 - workspace.bottom * scale,
-      Math.min(base.height / 2 - workspace.top * scale, oy),
-    );
+    setCamera(clampCameraToWorkspace(camera(), viewSize(), workspace));
   }
   function fit() {
     cancelDrag();
@@ -605,13 +674,13 @@ export function game(
       const rect = pocketRect();
       if (!rect) return;
       const point = { x: e.clientX, y: e.clientY };
-      const index = Math.floor((point.x - rect.left + pocketScroll) / slot);
+      pocketScroll = clampPocketScroll(pocketScroll, rect.width);
       pocketGesture = {
         id: e.pointerId,
         start: point,
         last: point,
         mode: "pending",
-        group: pocketItems[index],
+        group: pickPocket(point, rect, e.pointerType === "touch"),
       };
       pocket.setPointerCapture(e.pointerId);
     };
@@ -621,15 +690,15 @@ export function game(
       const dx = e.clientX - g.start.x,
         dy = e.clientY - g.start.y;
       const rect = pocketRect();
-      // A mouse or pen grabs the selected piece in any direction. A finger
-      // can scroll horizontally, then lift that same piece out of the tray.
+      // Horizontal movement scrolls for both input types. An upward gesture
+      // lifts the selected piece, even after scrolling out of the initial slot.
       const exitsUp = !!rect && dy < -8 && e.clientY < rect.top;
       const wantsDrag =
         g.group &&
         ((g.mode === "pending" &&
           (e.pointerType === "touch"
             ? dy < -8 && -dy >= Math.abs(dx) * 0.7
-            : Math.hypot(dx, dy) > 4)) ||
+            : dy < -6 && -dy >= Math.abs(dx))) ||
           (g.mode !== "drag" && exitsUp));
       if (wantsDrag) {
         g.mode = "drag";
@@ -687,18 +756,19 @@ export function game(
       c.height = next.height;
     }
     ratio = nextRatio;
-    if (viewport) {
-      setCamera(resizeCamera(camera(), viewport, next));
-      request();
-    } else if (pocketEnabled && groups.every((g) => g.inPocket)) {
-      // If the entire puzzle lives in the pocket, start with the actual
-      // assembly rectangle filling the viewport, not the empty 3× workspace.
-      scale = 0.94 * Math.min(base.width / width, base.height / height);
-      ox = (base.width - width * scale) / 2;
-      oy = (base.height - height * scale) / 2;
+    const previous = viewport;
+    let expanded = workspace.expand(viewportMargins(width, height, viewSize()));
+    if (previous) {
+      setCamera(resizeCamera(camera(), previous, next));
+      expanded =
+        workspace.expand(
+          marginsForCamera(width, height, viewSize(), camera()),
+        ) || expanded;
+      clampCamera();
       request();
     } else fit();
     viewport = next;
+    if (previous && expanded) report();
   }
   const observer = new ResizeObserver(resize);
   observer.observe(top);

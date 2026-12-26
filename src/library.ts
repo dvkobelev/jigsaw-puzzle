@@ -1,0 +1,222 @@
+import { delMany, get, getMany, keys, setMany } from "idb-keyval";
+import type { GeometryVersion } from "./cut";
+import type { Group, WorkspaceMargins } from "./workspace";
+import { landscape } from "./scene";
+
+export type GalleryImage = {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  thumbnail?: Blob;
+  builtin?: true;
+  source?: string;
+  thumbSource?: string;
+};
+
+export type Party = {
+  id: string;
+  imageId: string;
+  cols: number;
+  rows: number;
+  seed: number;
+  geometry: GeometryVersion;
+  workspaceMargins?: WorkspaceMargins;
+  progress: number;
+  updatedAt: number;
+};
+export type PartyState = { groups: Group[]; edgesOnly: boolean };
+const assets = import.meta.env.BASE_URL + "images/";
+export const builtins: GalleryImage[] = [
+  {
+    id: "builtin:dolomites",
+    name: "Доломиты",
+    width: 1448,
+    height: 1086,
+    builtin: true,
+    source: assets + "dolomites.webp",
+    thumbSource: assets + "dolomites-thumb.webp",
+  },
+  {
+    id: "builtin:japan",
+    name: "Японский сад",
+    width: 1448,
+    height: 1086,
+    builtin: true,
+    source: assets + "japan.webp",
+    thumbSource: assets + "japan-thumb.webp",
+  },
+  {
+    id: "builtin:mediterranean",
+    name: "Средиземноморье",
+    width: 1448,
+    height: 1086,
+    builtin: true,
+    source: assets + "mediterranean.webp",
+    thumbSource: assets + "mediterranean-thumb.webp",
+  },
+  {
+    id: "builtin:classic",
+    name: "Горное озеро",
+    width: 4096,
+    height: 3072,
+    builtin: true,
+  },
+];
+const imageMeta = (id: string) => "gallery-meta:" + id;
+const imageData = (id: string) => "gallery-data:" + id;
+const partyMeta = (id: string) => "party-meta:" + id;
+const partyData = (id: string) => "party-data:" + id;
+export const newId = () => crypto.randomUUID();
+
+export async function decodeImage(blob: Blob) {
+  const raw = await createImageBitmap(blob);
+  const factor = Math.min(
+    1,
+    6144 / Math.max(raw.width, raw.height),
+    Math.sqrt(18_000_000 / (raw.width * raw.height)),
+  );
+  if (factor === 1) return raw;
+  try {
+    return await createImageBitmap(raw, {
+      resizeWidth: Math.max(1, Math.round(raw.width * factor)),
+      resizeHeight: Math.max(1, Math.round(raw.height * factor)),
+    });
+  } finally {
+    raw.close();
+  }
+}
+
+async function thumbnail(image: ImageBitmap): Promise<Blob> {
+  const canvas = document.createElement("canvas");
+  const scale = Math.min(1, 420 / Math.max(image.width, image.height));
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("thumbnail failed"))),
+      "image/webp",
+      0.83,
+    ),
+  );
+}
+async function describeImage(
+  file: File,
+  id: string = newId(),
+): Promise<GalleryImage> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    return {
+      id,
+      name: file.name,
+      width: bitmap.width,
+      height: bitmap.height,
+      thumbnail: await thumbnail(bitmap),
+    };
+  } finally {
+    bitmap.close();
+  }
+}
+export async function importImage(file: File) {
+  const meta = await describeImage(file);
+  await setMany([
+    [imageMeta(meta.id), meta],
+    [imageData(meta.id), file],
+  ]);
+  return meta;
+}
+export async function openImage(image: GalleryImage) {
+  if (image.id === "builtin:classic") return landscape();
+  let blob: Blob | undefined;
+  if (image.source) {
+    const response = await fetch(image.source);
+    if (!response.ok) throw new Error("builtin image unavailable");
+    blob = await response.blob();
+  } else blob = await get<Blob>(imageData(image.id));
+  if (!blob) throw new Error("image missing");
+  return decodeImage(blob);
+}
+export function saveParty(party: Party, state: PartyState) {
+  // Snapshot mutable groups before the asynchronous IndexedDB transaction.
+  return setMany([
+    [partyMeta(party.id), party],
+    [partyData(party.id), structuredClone(state)],
+  ]);
+}
+export function openParty(id: string) {
+  return get<PartyState>(partyData(id));
+}
+export function deleteParty(id: string) {
+  return delMany([partyMeta(id), partyData(id)]);
+}
+
+async function allMetadata() {
+  const allKeys = await keys<string>();
+  const images = await getMany<GalleryImage>(
+    allKeys.filter(
+      (k) => typeof k === "string" && k.startsWith("gallery-meta:"),
+    ),
+  );
+  const parties = await getMany<Party>(
+    allKeys.filter((k) => typeof k === "string" && k.startsWith("party-meta:")),
+  );
+  return {
+    images: [...builtins, ...images.filter((i): i is GalleryImage => !!i)],
+    parties: parties
+      .filter((p): p is Party => !!p)
+      .sort((a, b) => b.updatedAt - a.updatedAt),
+  };
+}
+export async function deleteImage(id: string) {
+  if (builtins.some((image) => image.id === id)) throw new Error("builtin");
+  const { parties } = await allMetadata();
+  if (parties.some((p) => p.imageId === id)) throw new Error("in use");
+  return delMany([imageMeta(id), imageData(id)]);
+}
+
+// Preserve the single saved game from pre-gallery versions. All new keys
+// are written atomically; the old keys are removed only after success.
+async function migrateLegacy() {
+  if (await get("gallery-migrated")) return;
+  const cfg = await get<{
+    file?: File;
+    cols: number;
+    rows: number;
+    seed?: number;
+    geometry?: GeometryVersion;
+    workspaceMargins?: WorkspaceMargins;
+  }>("config");
+  const groups = await get<Group[]>("groups");
+  const edgesOnly = await get<boolean>("edgesOnly");
+  const entries: [string, unknown][] = [["gallery-migrated", true]];
+  if (cfg && groups?.length) {
+    let imageId = "builtin:classic";
+    if (cfg.file) {
+      const image = await describeImage(cfg.file, "legacy-image");
+      imageId = image.id;
+      entries.push([imageMeta(imageId), image], [imageData(imageId), cfg.file]);
+    }
+    const party: Party = {
+      id: "legacy-party",
+      imageId,
+      cols: cfg.cols,
+      rows: cfg.rows,
+      seed: cfg.seed ?? 17,
+      geometry: cfg.geometry ?? 1,
+      workspaceMargins: cfg.workspaceMargins,
+      progress: Math.max(...groups.map((g) => g.ids.length)),
+      updatedAt: Date.now(),
+    };
+    entries.push(
+      [partyMeta(party.id), party],
+      [partyData(party.id), { groups, edgesOnly: !!edgesOnly }],
+    );
+  }
+  await setMany(entries);
+  await delMany(["config", "groups", "edgesOnly"]).catch(() => {});
+}
+export async function loadLibrary() {
+  await migrateLegacy();
+  return allMetadata();
+}

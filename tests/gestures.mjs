@@ -103,7 +103,8 @@ const groups = [
   { ids: [2], x: -380, y: 380 },
   { ids: [3], x: 600, y: 380 },
 ];
-let reports = 0;
+let reports = 0,
+  savedMargins;
 const board = game(
   base,
   top,
@@ -112,7 +113,10 @@ const board = game(
   2,
   123,
   groups,
-  () => reports++,
+  (_groups, _complete, _filtered, _pocketCount, margins) => {
+    reports++;
+    savedMargins = margins;
+  },
 );
 const e = (id, x, y, type = "touch", button = 0) => ({
   pointerId: id,
@@ -129,6 +133,10 @@ const position = () => ({ ...base.ctx.transform });
 const screen = (c, x, y) => ({ x: x * c.scale + c.x, y: y * c.scale + c.y });
 flush();
 let c = position();
+equal(c.scale, 0.94 * Math.min(base.width / 600, base.height / 400));
+equal(c.x + 300 * c.scale, base.width / 2);
+equal(c.y + 200 * c.scale, base.height / 2);
+const initialMargins = { ...savedMargins };
 const g = groups[0],
   saved = { x: g.x, y: g.y };
 const finger = screen(c, g.x + 150, g.y + 100);
@@ -178,6 +186,11 @@ c = position();
 equal(c.scale, panned.scale);
 equal(c.x, panned.x);
 equal(c.y, panned.y);
+assert(
+  savedMargins.x >= initialMargins.x && savedMargins.y > initialMargins.y,
+  "rotation expands margins instead of losing the camera or pieces",
+);
+const reportsAfterResize = reports;
 // A pointer cancellation must restore a dragged piece instead of snapping.
 const f = screen(c, g.x + 150, g.y + 100);
 send("down", 3, f.x, f.y);
@@ -186,13 +199,27 @@ assert.notEqual(g.x, saved.x);
 send("cancel", 3, f.x + 16, f.y + 10);
 equal(g.x, saved.x);
 equal(g.y, saved.y);
-assert.equal(reports, 1);
+assert.equal(reports, reportsAfterResize);
 // Mouse dragging still works and commits on pointer-up.
 send("down", 4, f.x, f.y, "mouse");
 send("move", 4, f.x + 12, f.y + 6, "mouse");
 send("up", 4, f.x + 12, f.y + 6, "mouse");
 assert.notEqual(g.x, saved.x);
-assert.equal(reports, 2);
+assert.equal(reports, reportsAfterResize + 1);
+const marginsBeforeZoom = { ...savedMargins };
+board.fit();
+flush();
+equal(position().scale, 0.94 * Math.min(base.width / 600, base.height / 400));
+board.zoom(0.01);
+flush();
+equal(position().scale, 0.94 * Math.min(base.width / 600, base.height / 400));
+board.zoom(2);
+flush();
+assert.deepEqual(
+  savedMargins,
+  marginsBeforeZoom,
+  "zoom never changes workspace",
+);
 board.destroy();
 console.log(
   "Touch drag, pinch, post-pinch pan, cancellation, desktop resize and mouse drag passed",
@@ -261,7 +288,23 @@ let savedPocket, shownPocket;
 let boardDraws = 0,
   trayDraws = 0;
 pBase.ctx.drawImage = () => boardDraws++;
-tray.ctx.drawImage = () => trayDraws++;
+let trayPositions = [];
+tray.ctx.clearRect = () => {
+  trayPositions = [];
+};
+tray.ctx.drawImage = (_sprite, x) => {
+  trayDraws++;
+  trayPositions.push(x);
+};
+// Fake a simple rectangular piece contour in local tile coordinates.
+tray.ctx.isPointInPath = (_path, x, y) =>
+  x >= 0 && x <= 200 && y >= 0 && y <= 400 / 3;
+tray.ctx.isPointInStroke = function (_path, x, y) {
+  return (
+    Math.hypot(Math.max(0, -x, x - 200), Math.max(0, -y, y - 400 / 3)) <=
+    this.lineWidth / 2
+  );
+};
 const savedRandom = Math.random;
 Math.random = () => 0;
 const pocketGame = game(
@@ -279,7 +322,7 @@ const pocketGame = game(
   false,
   undefined,
   4,
-  { pocket: tray, pocketEnabled: true, touchTolerance: 0 },
+  { pocket: tray, pocketEnabled: true, touchTolerance: 0, mouseTolerance: 0 },
 );
 Math.random = savedRandom;
 flush();
@@ -331,15 +374,49 @@ flush();
 assert.equal(shownPocket, 9);
 equal(first.x, previousPocketPosition.x);
 equal(first.y, previousPocketPosition.y);
-// Mouse lateral movement grabs the original piece instead of scrolling.
+// Starting on a real piece and moving horizontally scrolls, not drags.
+const initialTrayPositions = [...trayPositions];
 dispatch(tray, "down", 20, 51, 735, "mouse");
-dispatch(tray, "move", 20, 160, 735, "mouse");
+dispatch(tray, "move", 20, 20, 735, "mouse");
+flush();
+assert.notDeepEqual(
+  trayPositions,
+  initialTrayPositions,
+  "mouse scrolls the tray",
+);
+assert.deepEqual({ x: first.x, y: first.y }, previousPocketPosition);
+dispatch(tray, "move", 20, 20, 640, "mouse");
 assert.notDeepEqual({ x: first.x, y: first.y }, previousPocketPosition);
-dispatch(tray, "cancel", 20, 160, 735, "mouse");
+dispatch(tray, "cancel", 20, 20, 640, "mouse");
 flush();
 assert.equal(shownPocket, 9);
 equal(first.x, previousPocketPosition.x);
 equal(first.y, previousPocketPosition.y);
+tray.onkeydown({ key: "Home", preventDefault() {} });
+flush();
+// The unpainted part of a slot is not a mouse hit, even when dragged out.
+dispatch(tray, "down", 21, 11, 701, "mouse");
+dispatch(tray, "move", 21, 11, 640, "mouse");
+dispatch(tray, "up", 21, 11, 640, "mouse");
+flush();
+assert.equal(shownPocket, 9);
+assert.deepEqual({ x: first.x, y: first.y }, previousPocketPosition);
+// The same empty space can still be used to scroll.
+dispatch(tray, "down", 22, 51, 701, "mouse");
+dispatch(tray, "move", 22, 20, 701, "mouse");
+dispatch(tray, "up", 22, 20, 701, "mouse");
+flush();
+assert.notDeepEqual(trayPositions, initialTrayPositions);
+assert.equal(shownPocket, 9);
+tray.onkeydown({ key: "Home", preventDefault() {} });
+flush();
+// A direct upward mouse gesture also grabs the piece.
+dispatch(tray, "down", 23, 51, 735, "mouse");
+dispatch(tray, "move", 23, 51, 640, "mouse");
+assert.notDeepEqual({ x: first.x, y: first.y }, previousPocketPosition);
+dispatch(tray, "cancel", 23, 51, 640, "mouse");
+flush();
+assert.equal(shownPocket, 9);
 // A touch swipe can turn upward after starting horizontal scrolling.
 dispatch(tray, "down", 12, 51, 735);
 dispatch(tray, "move", 12, 20, 735);
@@ -382,7 +459,7 @@ flush();
 assert.equal(shownPocket, 9);
 pocketGame.destroy();
 console.log(
-  "Pocket scrolling, mouse lateral drag, touch swipe-to-drag, filter, cancellation, toggle and restoration passed",
+  "Pocket scrolling, precise mouse hits, mouse and touch swipe-to-drag, filter, cancellation, toggle and restoration passed",
 );
 
 // Saved pockets reopen with the same membership; joined/anchored groups

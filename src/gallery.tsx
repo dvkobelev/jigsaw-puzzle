@@ -1,0 +1,205 @@
+import { useEffect, useRef, useState } from "react";
+import type { GalleryImage, Party } from "./library";
+import { landscape } from "./scene";
+import { GameIcon } from "./icons";
+
+export type LibraryTab = "gallery" | "parties";
+
+let classicThumbnail: string | undefined;
+function Thumb({ image }: { image: GalleryImage }) {
+  const [url, setUrl] = useState(image.thumbSource);
+  useEffect(() => {
+    if (image.thumbSource) {
+      setUrl(image.thumbSource);
+    } else if (image.thumbnail) {
+      const objectUrl = URL.createObjectURL(image.thumbnail);
+      setUrl(objectUrl);
+      return () => URL.revokeObjectURL(objectUrl);
+    } else {
+      classicThumbnail ??= landscape(0.4).toDataURL("image/webp", 0.83);
+      setUrl(classicThumbnail);
+    }
+  }, [image]);
+  return url ? <img src={url} alt="" loading="lazy" decoding="async" /> : null;
+}
+
+export function LibraryScreen({
+  images,
+  parties,
+  tab,
+  setTab,
+  busy,
+  onImport,
+  onImage,
+  onParty,
+  onDeleteImage,
+  onDeleteParty,
+}: {
+  images: GalleryImage[];
+  parties: Party[];
+  tab: LibraryTab;
+  setTab: (tab: LibraryTab) => void;
+  busy: boolean;
+  onImport: (files: File[]) => void;
+  onImage: (image: GalleryImage) => void;
+  onParty: (party: Party) => void;
+  onDeleteImage: (image: GalleryImage) => void;
+  onDeleteParty: (party: Party) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <section
+      className="library-screen"
+      aria-label="Библиотека пазлов"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        if (!busy) {
+          setTab("gallery");
+          onImport(Array.from(e.dataTransfer.files));
+        }
+      }}
+    >
+      <div className="library-content">
+        <nav className="library-tabs" aria-label="Разделы библиотеки">
+          <button
+            aria-pressed={tab === "gallery"}
+            onClick={() => setTab("gallery")}
+          >
+            Галерея
+          </button>
+          <button
+            aria-pressed={tab === "parties"}
+            onClick={() => setTab("parties")}
+          >
+            Мои партии
+          </button>
+        </nav>
+        {tab === "gallery" ? (
+          <>
+            <input
+              hidden
+              ref={input}
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={(e) => {
+                onImport(Array.from(e.target.files ?? []));
+                e.target.value = "";
+              }}
+            />
+            <div className="library-grid">
+              <button
+                type="button"
+                className="add-image"
+                disabled={busy}
+                onClick={() => input.current?.click()}
+              >
+                <GameIcon name="new" />
+                <span>{busy ? "Подождите…" : "Добавить изображения"}</span>
+              </button>
+              {images.map((image) => (
+                <div className="library-card" key={image.id}>
+                  <button
+                    type="button"
+                    className="library-card-main"
+                    disabled={busy}
+                    onClick={() => onImage(image)}
+                  >
+                    <div className="library-thumb">
+                      <Thumb image={image} />
+                    </div>
+                    <div className="library-card-info">
+                      <strong title={image.name}>{image.name}</strong>
+                      <small>
+                        {image.width} × {image.height}
+                      </small>
+                    </div>
+                  </button>
+                  {!image.builtin && (
+                    <button
+                      className="library-delete"
+                      type="button"
+                      title="Удалить изображение"
+                      aria-label={`Удалить ${image.name}`}
+                      disabled={busy}
+                      onClick={() => onDeleteImage(image)}
+                    >
+                      <GameIcon name="delete" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </>
+        ) : parties.length ? (
+          <div className="library-grid">
+            {parties.map((party) => {
+              const image = images.find((i) => i.id === party.imageId);
+              const total = party.cols * party.rows,
+                finished = party.progress >= total;
+              const percentage = Math.min(
+                100,
+                Math.round((party.progress / total) * 100),
+              );
+              return (
+                <div className="library-card" key={party.id}>
+                  <button
+                    type="button"
+                    className="library-card-main"
+                    disabled={busy || !image}
+                    onClick={() => onParty(party)}
+                  >
+                    <div className="library-thumb">
+                      {image && <Thumb image={image} />}
+                    </div>
+                    <div className="library-card-info">
+                      <strong title={image?.name}>
+                        {image?.name ?? "Изображение недоступно"}
+                      </strong>
+                      <small>
+                        {total} деталей ·{" "}
+                        {finished ? "Собрано" : percentage + "%"}
+                      </small>
+                      <div
+                        className="party-progress"
+                        role="progressbar"
+                        aria-label="Прогресс сборки"
+                        aria-valuenow={party.progress}
+                        aria-valuemin={0}
+                        aria-valuemax={total}
+                      >
+                        <span style={{ width: percentage + "%" }} />
+                      </div>
+                      <small>
+                        {new Date(party.updatedAt).toLocaleDateString("ru-RU")}
+                      </small>
+                    </div>
+                  </button>
+                  <button
+                    className="library-delete"
+                    type="button"
+                    title="Удалить партию"
+                    aria-label={`Удалить партию: ${image?.name ?? ""}, ${total} деталей`}
+                    disabled={busy}
+                    onClick={() => onDeleteParty(party)}
+                  >
+                    <GameIcon name="delete" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="library-empty">
+            <GameIcon name="edges" />
+            <p>Пока нет партий</p>
+            <button className="primary" onClick={() => setTab("gallery")}>
+              Выбрать изображение
+            </button>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

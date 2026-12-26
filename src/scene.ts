@@ -1,10 +1,10 @@
 // Fixed seed keeps the sample identical after restoring a game.
-export function landscape() {
+export function landscape(pixelScale = 4) {
   const c = document.createElement("canvas");
-  c.width = 4096;
-  c.height = 3072;
+  c.width = Math.round(1024 * pixelScale);
+  c.height = Math.round(768 * pixelScale);
   const g = c.getContext("2d")!;
-  g.scale(4, 4);
+  g.scale(pixelScale, pixelScale);
   let seed = 17;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   function gradient(y: number, h: number, ...colors: string[]) {

@@ -1,12 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { get, setMany } from "idb-keyval";
 import { game, type Group, type Picture } from "./game";
-import { landscape } from "./scene";
 import "./style.css";
-import { gridsFor, nearestGrid } from "./grid";
+import { gridsFor, nearestGrid, type Grid } from "./grid";
 import { boardPalette, defaultBackground, validBackground } from "./colors";
-import type { GeometryVersion } from "./cut";
 import {
   defaultTouchTolerance,
   validTouchTolerance,
@@ -18,45 +15,76 @@ import * as Menu from "@radix-ui/react-dropdown-menu";
 import { Modal } from "./modal";
 import { version } from "../package.json";
 import { GameIcon } from "./icons";
+import { LibraryScreen, type LibraryTab } from "./gallery";
+import {
+  builtins,
+  loadLibrary,
+  importImage,
+  openImage,
+  openParty,
+  saveParty,
+  deleteParty,
+  deleteImage,
+  newId,
+  type Party,
+  type GalleryImage,
+} from "./library";
 
-type Config = {
-  cols: number;
-  rows: number;
-  file?: File;
-  seed?: number;
-  geometry?: GeometryVersion;
-};
-type Session = Config & {
+type Session = Party & {
   image: Picture;
   groups?: Group[];
   edgesOnly?: boolean;
 };
-async function decode(file?: File) {
-  if (!file) return landscape();
-  const raw = await createImageBitmap(file);
-  const factor = Math.min(
-    1,
-    6144 / Math.max(raw.width, raw.height),
-    Math.sqrt(18000000 / (raw.width * raw.height)),
-  );
-  if (factor === 1) return raw;
-  const result = await createImageBitmap(raw, {
-    resizeWidth: Math.max(1, Math.round(raw.width * factor)),
-    resizeHeight: Math.max(1, Math.round(raw.height * factor)),
-  });
-  raw.close();
-  return result;
-}
-function Preview({ image }: { image: Picture }) {
+type DeleteTarget =
+  { type: "image"; item: GalleryImage } | { type: "party"; item: Party };
+function Preview({ image, grid }: { image: Picture; grid?: Grid }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const cols = grid?.cols,
+    rows = grid?.rows;
   useEffect(() => {
     const c = ref.current!;
     const scale = Math.min(1, 960 / Math.max(image.width, image.height));
     c.width = Math.max(1, Math.round(image.width * scale));
     c.height = Math.max(1, Math.round(image.height * scale));
-    c.getContext("2d")!.drawImage(image, 0, 0, c.width, c.height);
-  }, [image]);
-  return <canvas ref={ref} />;
+    const ctx = c.getContext("2d")!;
+    ctx.drawImage(image, 0, 0, c.width, c.height);
+    if (!cols || !rows) return;
+    ctx.beginPath();
+    for (let x = 1; x < cols; x++) {
+      const px = (x * c.width) / cols;
+      ctx.moveTo(px, 0);
+      ctx.lineTo(px, c.height);
+    }
+    for (let y = 1; y < rows; y++) {
+      const py = (y * c.height) / rows;
+      ctx.moveTo(0, py);
+      ctx.lineTo(c.width, py);
+    }
+    // A dark edge and light centre stay legible over light and dark photos.
+    // Fade the lines for exceptionally dense grids to avoid obscuring the photo.
+    const spacing = Math.min(
+      cols > 1 ? c.width / cols : Infinity,
+      rows > 1 ? c.height / rows : Infinity,
+    );
+    ctx.globalAlpha = Math.min(1, spacing / 5);
+    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = "rgba(0,0,0,0.65)";
+    ctx.stroke();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = "rgba(255,255,255,0.84)";
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }, [image, cols, rows]);
+  return (
+    <canvas
+      ref={ref}
+      aria-label={
+        grid
+          ? `Предпросмотр сетки: ${grid.cols} × ${grid.rows}, ${grid.count} деталей`
+          : "Образец изображения"
+      }
+    />
+  );
 }
 function readNumberSetting(key: string, validate: (value: unknown) => number) {
   try {
@@ -106,8 +134,11 @@ function RangeSetting({
 }
 function App() {
   const [session, play] = useState<Session>(),
-    [setup, show] = useState(true),
-    [picture, choose] = useState<{ image: Picture; file?: File }>(),
+    [picture, choose] = useState<{ image: Picture; item: GalleryImage }>(),
+    [images, setImages] = useState<GalleryImage[]>(builtins),
+    [parties, setParties] = useState<Party[]>([]),
+    [tab, setTab] = useState<LibraryTab>("gallery"),
+    [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null),
     [grid, select] = useState("6×4"),
     [background, setBackground] = useState(() => {
       try {
@@ -128,9 +159,9 @@ function App() {
     ),
     [pocketEnabled, setPocketEnabled] = useState(() => {
       try {
-        return localStorage.getItem("pocketEnabled") === "true";
+        return localStorage.getItem("pocketEnabled") !== "false";
       } catch {
-        return false;
+        return true;
       }
     }),
     [modal, setModal] = useState<"settings" | "restart" | "preview" | null>(
@@ -147,11 +178,11 @@ function App() {
     top = useRef<HTMLCanvasElement>(null),
     pocket = useRef<HTMLCanvasElement>(null),
     pocketArea = useRef<HTMLDivElement>(null),
-    input = useRef<HTMLInputElement>(null),
     board = useRef<ReturnType<typeof game> | null>(null),
     previewTrigger = useRef<HTMLButtonElement>(null),
     menuTrigger = useRef<HTMLButtonElement>(null),
-    openingModal = useRef(false);
+    openingModal = useRef(false),
+    lastSave = useRef<Promise<void>>(Promise.resolve());
   function openMenuModal(value: "settings" | "restart") {
     openingModal.current = true;
     setModal(value);
@@ -210,63 +241,59 @@ function App() {
   }
   const storageError = () => warn("Браузер не смог сохранить партию.");
   useEffect(() => {
-    (async () => {
-      try {
-        const cfg = await get<Config>("config"),
-          groups = await get<Group[]>("groups"),
-          savedEdgesOnly = await get<boolean>("edgesOnly");
-        if (cfg && groups) {
-          const image = await decode(cfg.file);
-          choose({ image, file: cfg.file });
-          select(cfg.cols + "×" + cfg.rows);
-          play({ ...cfg, image, groups, edgesOnly: savedEdgesOnly });
-          show(false);
-        } else choose({ image: landscape() });
-      } catch {
-        choose({ image: landscape() });
-        warn("Не удалось восстановить партию.");
-      } finally {
-        wait(false);
-      }
-    })();
+    loadLibrary()
+      .then(({ images, parties }) => {
+        setImages(images);
+        setParties(parties);
+        if (parties.length) setTab("parties");
+      })
+      .catch(() => warn("Не удалось открыть сохранённую библиотеку."))
+      .finally(() => wait(false));
   }, []);
   useEffect(() => {
     if (!session) return;
-    let first = true;
     const instance = game(
       base.current!,
       top.current!,
       session.image,
       session.cols,
       session.rows,
-      session.seed ?? 17,
+      session.seed,
       session.groups,
-      (groups, complete, filtered, visiblePocketCount) => {
+      (groups, complete, filtered, visiblePocketCount, workspaceMargins) => {
         setFrameComplete(complete);
         setEdgesOnly(filtered);
-        count(Math.max(...groups.map((g) => g.ids.length)));
+        const progress = Math.max(...groups.map((g) => g.ids.length));
+        count(progress);
         setPocketCount(visiblePocketCount);
         setFreeCount(
           groups.filter((g) => !g.locked && !g.inPocket && g.ids.length === 1)
             .length,
         );
-        if (first && !session.groups) {
-          const { file, cols, rows, seed, geometry } = session;
-          setMany([
-            ["config", { file, cols, rows, seed, geometry }],
-            ["groups", groups],
-            ["edgesOnly", filtered],
-          ]).catch(storageError);
-        } else
-          setMany([
-            ["groups", groups],
-            ["edgesOnly", filtered],
-          ]).catch(storageError);
-        first = false;
+        const { id, imageId, cols, rows, seed, geometry } = session;
+        const party: Party = {
+          id,
+          imageId,
+          cols,
+          rows,
+          seed,
+          geometry,
+          workspaceMargins,
+          progress,
+          updatedAt: Date.now(),
+        };
+        setParties((items) => [
+          party,
+          ...items.filter((p) => p.id !== party.id),
+        ]);
+        lastSave.current = saveParty(party, {
+          groups,
+          edgesOnly: filtered,
+        }).catch(storageError);
       },
       session.edgesOnly,
       background,
-      session.geometry ?? 1,
+      session.geometry,
       {
         pocket: pocket.current!,
         pocketArea: pocketArea.current!,
@@ -274,6 +301,7 @@ function App() {
         touchTolerance,
         mouseTolerance,
         snapTolerance,
+        workspaceMargins: session.workspaceMargins,
       },
     );
     board.current = instance;
@@ -282,39 +310,110 @@ function App() {
       board.current = null;
     };
   }, [session]);
-  function newGame() {
+  // One decoded image per active game, released on leaving it (not on restart).
+  useEffect(() => {
+    const image = session?.image;
+    return () => {
+      if (image instanceof ImageBitmap) image.close();
+    };
+  }, [session?.image]);
+  function closePicture() {
+    if (picture?.image instanceof ImageBitmap) picture.image.close();
+    choose(undefined);
+  }
+  function home(next: LibraryTab) {
     warn("");
-    show(true);
+    closePicture();
+    play(undefined);
+    setTab(next);
   }
   function restartGame() {
     if (!session) return;
     setModal(null);
     warn("");
-    choose({ image: session.image, file: session.file });
-    select(session.cols + "×" + session.rows);
-    // Keep the exact original grid, profile version and seed. Only the
-    // positions, attachments and saved progress are reset.
     play({
-      image: session.image,
-      file: session.file,
-      cols: session.cols,
-      rows: session.rows,
-      seed: session.seed ?? 17,
-      geometry: session.geometry ?? 1,
+      ...session,
+      groups: undefined,
+      edgesOnly: false,
+      progress: 0,
     });
-    show(false);
   }
-  async function upload(file?: File) {
-    if (!file || busy) return;
+  async function upload(files: File[]) {
+    if (!files.length || busy) return;
+    wait(true);
+    warn("");
+    let failed = 0;
+    for (const file of files) {
+      try {
+        const image = await importImage(file);
+        setImages((items) => [...items, image]);
+      } catch {
+        failed++;
+      }
+    }
+    if (failed)
+      warn(
+        `Не удалось добавить изображений: ${failed}. Проверьте формат и свободное место в браузере.`,
+      );
+    wait(false);
+  }
+  async function selectImage(item: GalleryImage) {
+    if (busy) return;
     wait(true);
     warn("");
     try {
-      const image = await decode(file);
-      choose({ file, image });
+      const image = await openImage(item);
+      choose({ item, image });
     } catch {
-      warn(
-        "Не удалось открыть изображение. Выберите поддерживаемый браузером формат, например JPG, PNG или WebP.",
-      );
+      warn("Не удалось открыть изображение.");
+    } finally {
+      wait(false);
+    }
+  }
+  async function resume(party: Party) {
+    if (busy) return;
+    wait(true);
+    warn("");
+    try {
+      await lastSave.current;
+      const item = images.find((i) => i.id === party.imageId);
+      const state = await openParty(party.id);
+      if (!item || !state) throw new Error("Missing party or image");
+      const image = await openImage(item);
+      play({ ...party, image, ...state });
+    } catch {
+      warn("Не удалось восстановить партию.");
+    } finally {
+      wait(false);
+    }
+  }
+  function askDeleteImage(image: GalleryImage) {
+    if (image.builtin) return;
+    if (parties.some((p) => p.imageId === image.id)) {
+      warn("Сначала удалите партии, использующие это изображение.");
+      return;
+    }
+    setDeleteTarget({ type: "image", item: image });
+  }
+  async function confirmDelete() {
+    if (!deleteTarget || busy) return;
+    wait(true);
+    try {
+      await lastSave.current;
+      if (deleteTarget.type === "image") {
+        await deleteImage(deleteTarget.item.id);
+        setImages((items) =>
+          items.filter((i) => i.id !== deleteTarget.item.id),
+        );
+      } else {
+        await deleteParty(deleteTarget.item.id);
+        setParties((items) =>
+          items.filter((p) => p.id !== deleteTarget.item.id),
+        );
+      }
+      setDeleteTarget(null);
+    } catch {
+      warn("Не удалось удалить. Возможно, изображение используется в партии.");
     } finally {
       wait(false);
     }
@@ -324,7 +423,7 @@ function App() {
   const total = session ? session.cols * session.rows : 0;
   return (
     <>
-      <header className="game-header">
+      <header className={"game-header" + (!session ? " home-header" : "")}>
         <Menu.Root>
           <Menu.Trigger asChild>
             <button
@@ -333,6 +432,7 @@ function App() {
               className="toolbar-button menu-trigger"
               aria-label="Меню игры"
               title="Меню игры"
+              disabled={busy}
             >
               <GameIcon name="menu" />
             </button>
@@ -356,21 +456,24 @@ function App() {
                   Пазлы <small>v{version}</small>
                 </span>
               </Menu.Label>
-              <Menu.Item disabled={setup} onSelect={newGame}>
-                <GameIcon name="new" /> Новая игра
+              <Menu.Item
+                disabled={!session && !picture && tab === "gallery"}
+                onSelect={() => home("gallery")}
+              >
+                <GameIcon name="new" /> Галерея
+              </Menu.Item>
+              <Menu.Item
+                disabled={!session && !picture && tab === "parties"}
+                onSelect={() => home("parties")}
+              >
+                <GameIcon name="edges" /> Мои партии
               </Menu.Item>
               {session && (
                 <>
-                  <Menu.Item
-                    disabled={setup}
-                    onSelect={() => openMenuModal("restart")}
-                  >
+                  <Menu.Item onSelect={() => openMenuModal("restart")}>
                     <GameIcon name="restart" /> Начать заново
                   </Menu.Item>
-                  <Menu.Item
-                    disabled={setup}
-                    onSelect={() => board.current?.fit()}
-                  >
+                  <Menu.Item onSelect={() => board.current?.fit()}>
                     <GameIcon name="fit" /> Вместить поле
                   </Menu.Item>
                 </>
@@ -401,7 +504,7 @@ function App() {
           <span className="brand-name">Пазлы</span>
           <small className="version">v{version}</small>
         </div>
-        {session && !setup && (
+        {session && (
           <>
             <div
               className="progress-track"
@@ -462,7 +565,7 @@ function App() {
       {session && (
         <main
           className={pocketEnabled ? "with-pocket" : ""}
-          style={{ background: boardPalette(background).outside }}
+          style={{ background: boardPalette(background).surface }}
         >
           <canvas ref={base} aria-hidden="true" />
           <canvas ref={top} aria-label="Игровое поле" />
@@ -482,94 +585,123 @@ function App() {
                 tabIndex={pocketEnabled ? 0 : -1}
                 aria-label={`Детали в кармане: ${pocketCount}. Прокрутка стрелками или колесом.`}
               />
-              {!pocketCount && (
-                <span className="pocket-empty">
-                  Перетащите сюда одиночные детали
-                </span>
-              )}
             </div>
           </div>
         </main>
       )}
-      {setup && (
-        <section
-          aria-label="Новая игра"
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            upload(e.dataTransfer.files[0]);
-          }}
-        >
-          <article>
-            <div className="heading">
-              <h1>Новая игра</h1>
-              {session && (
-                <button aria-label="Закрыть" onClick={() => show(false)}>
-                  ×
-                </button>
-              )}
-            </div>
-            <div className="preview">
-              {picture && <Preview image={picture.image} />}
-            </div>
-            <div className="line">
-              <small>
-                {picture?.file?.name ?? "Горное озеро"}
-                <br />
-                {picture && picture.image.width + " × " + picture.image.height}
-              </small>
-              <input
-                hidden
-                ref={input}
-                type="file"
-                accept="image/*"
-                onChange={(e) => {
-                  upload(e.target.files?.[0]);
-                  e.target.value = "";
-                }}
-              />
-              <button disabled={busy} onClick={() => input.current?.click()}>
-                Выбрать фото
-              </button>
-            </div>
-            <label>
-              Размер сетки
-              <select
-                value={chosen?.value ?? ""}
-                onChange={(e) => select(e.target.value)}
+      {!session && !picture && (
+        <LibraryScreen
+          images={images}
+          parties={parties}
+          tab={tab}
+          setTab={setTab}
+          busy={busy}
+          onImport={upload}
+          onImage={selectImage}
+          onParty={resume}
+          onDeleteImage={askDeleteImage}
+          onDeleteParty={(item) => setDeleteTarget({ type: "party", item })}
+        />
+      )}
+      {!session && picture && (
+        <section className="setup-screen" aria-label="Новая партия">
+          <article className="setup-card">
+            <div className="setup-heading">
+              <button
+                type="button"
+                className="setup-back"
+                aria-label="Вернуться в галерею"
+                onClick={closePicture}
               >
-                {grids.map((g) => (
-                  <option key={g.value} value={g.value}>
-                    {g.cols} × {g.rows} · {g.count} шт.
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              disabled={busy || !picture}
-              className="primary start"
-              onClick={() => {
-                if (picture) {
-                  select(chosen!.value);
+                <GameIcon name="back" /> Галерея
+              </button>
+              <h1>Новая партия</h1>
+            </div>
+            <div className="preview setup-preview">
+              <Preview image={picture.image} grid={chosen} />
+            </div>
+            <div className="setup-info">
+              <strong title={picture.item.name}>{picture.item.name}</strong>
+              <small>
+                {picture.image.width} × {picture.image.height}
+              </small>
+            </div>
+            <div className="setup-controls">
+              <label>
+                Количество деталей
+                <select
+                  value={chosen?.value ?? ""}
+                  onChange={(e) => select(e.target.value)}
+                >
+                  {grids.map((g) => (
+                    <option key={g.value} value={g.value}>
+                      {g.count} шт. · {g.cols} × {g.rows}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                disabled={busy || !chosen}
+                className="primary start"
+                onClick={() => {
+                  if (!chosen) return;
+                  select(chosen.value);
                   play({
-                    ...picture,
+                    id: newId(),
+                    imageId: picture.item.id,
+                    image: picture.image,
                     cols,
                     rows,
                     seed: Math.floor(Math.random() * 2 ** 32),
                     geometry: 4,
+                    progress: 0,
+                    updatedAt: Date.now(),
                   });
-                  show(false);
-                }
-              }}
-            >
-              {busy ? "Загрузка…" : "Начать игру"}
-            </button>
-            {session && progress !== total && (
-              <footer>Новая игра заменит текущее сохранение</footer>
-            )}
+                  choose(undefined);
+                }}
+              >
+                Начать игру
+              </button>
+            </div>
           </article>
         </section>
       )}
+      <Modal
+        open={!!deleteTarget}
+        onOpenChange={(open) => {
+          if (!open && !busy) setDeleteTarget(null);
+        }}
+        title={
+          deleteTarget?.type === "image"
+            ? "Удалить изображение?"
+            : "Удалить партию?"
+        }
+        className="restart-dialog"
+        returnFocus={menuTrigger}
+        description={
+          deleteTarget?.type === "image"
+            ? "Изображение будет удалено из локальной галереи."
+            : "Прогресс этой партии будет удалён. Изображение останется в галерее."
+        }
+      >
+        <div className="dialog-actions">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setDeleteTarget(null)}
+          >
+            Отмена
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            className="primary"
+            onClick={confirmDelete}
+          >
+            Удалить
+          </button>
+        </div>
+      </Modal>
       {session && (
         <Modal
           open={modal === "preview"}

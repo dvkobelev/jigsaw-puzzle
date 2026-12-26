@@ -25,6 +25,19 @@ type HitContext = Pick<
   | "isPointInStroke"
 >;
 
+type HitCandidate = { group: Group; path: Path2D; x: number; y: number };
+
+export function pickContours(
+  ctx: HitContext,
+  candidates: HitCandidate[],
+  tolerance: number,
+) {
+  for (const { group, path, x, y } of candidates) {
+    if (ctx.isPointInPath(path, x, y)) return group;
+  }
+  return nearestContour(ctx, candidates, tolerance);
+}
+
 // Exact hits always win, in the same stacking order as the board. Only
 // a miss gets a round, contour-based tolerance, not a rectangular hitbox.
 export function pickGroup(
@@ -39,7 +52,7 @@ export function pickGroup(
   pad: number,
   tolerance: number,
 ) {
-  const candidates: { group: Group; path: Path2D; x: number; y: number }[] = [];
+  const candidates: HitCandidate[] = [];
   for (let i = groups.length - 1; i >= 0; i--) {
     const group = groups[i];
     if (group.locked || !visible(group)) continue;
@@ -58,7 +71,15 @@ export function pickGroup(
       if (tolerance > 0) candidates.push({ group, path: t.path, x: a, y: b });
     }
   }
-  if (!candidates.length) return undefined;
+  return nearestContour(ctx, candidates, tolerance);
+}
+
+function nearestContour(
+  ctx: HitContext,
+  candidates: HitCandidate[],
+  tolerance: number,
+) {
+  if (tolerance <= 0 || !candidates.length) return undefined;
   let nearest: Group | undefined,
     best = tolerance;
   ctx.save();

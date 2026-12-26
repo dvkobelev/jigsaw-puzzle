@@ -15,7 +15,7 @@ export default defineConfig({
           type: "image/png",
         })),
       },
-      workbox: { globPatterns: ["**/*.{html,js,css,svg,png}"] },
+      workbox: { globPatterns: ["**/*.{html,js,css,svg,png,webp,jpg}"] },
     }),
   ],
 });

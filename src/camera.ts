@@ -38,3 +38,55 @@ export function pinch(a: Point, b: Point) {
     distance: Math.hypot(a.x - b.x, a.y - b.y),
   };
 }
+
+export function imageFitScale(width: number, height: number, view: Point) {
+  return 0.94 * Math.min(view.x / width, view.y / height);
+}
+
+// One initial viewport of free space on each side, in image coordinates.
+export function viewportMargins(width: number, height: number, view: Point) {
+  const scale = imageFitScale(width, height, view);
+  return scale > 0
+    ? { x: view.x / scale, y: view.y / scale }
+    : { x: width, y: height };
+}
+
+export function clampCameraToWorkspace(
+  camera: Camera,
+  view: Point,
+  bounds: { left: number; right: number; top: number; bottom: number },
+): Camera {
+  function clampAxis(offset: number, size: number, min: number, max: number) {
+    const low = size - max * camera.scale,
+      high = -min * camera.scale;
+    // Defensive fallback if the viewport is larger than the workspace.
+    return low > high
+      ? (low + high) / 2
+      : Math.max(low, Math.min(high, offset));
+  }
+  return {
+    scale: camera.scale,
+    x: clampAxis(camera.x, view.x, bounds.left, bounds.right),
+    y: clampAxis(camera.y, view.y, bounds.top, bounds.bottom),
+  };
+}
+
+// A resize retains zoom and centre; extend the margins only if needed
+// to accommodate the new viewport. No expansion during panning or zooming.
+export function marginsForCamera(
+  width: number,
+  height: number,
+  view: Point,
+  camera: Camera,
+) {
+  return {
+    x: Math.max(
+      camera.x / camera.scale,
+      (view.x - camera.x) / camera.scale - width,
+    ),
+    y: Math.max(
+      camera.y / camera.scale,
+      (view.y - camera.y) / camera.scale - height,
+    ),
+  };
+}

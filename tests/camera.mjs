@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { resizeCamera, transformCamera, pinch } from "../src/camera.ts";
+import {
+  resizeCamera,
+  transformCamera,
+  pinch,
+  viewportMargins,
+  imageFitScale,
+  clampCameraToWorkspace,
+  marginsForCamera,
+} from "../src/camera.ts";
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
 const world = (camera, p) => ({
   x: (p.x - camera.x) / camera.scale,
@@ -34,3 +42,58 @@ const c = transformCamera(
 );
 point(world(c, after.center), world(initial, before.center));
 console.log("Camera resize, DPR changes and pinch focal point passed");
+
+for (const [w, h] of [
+  [1000, 1000],
+  [6000, 100],
+  [100, 6000],
+]) {
+  for (const view of [
+    { x: 390, y: 700 },
+    { x: 1440, y: 700 },
+  ]) {
+    const scale = imageFitScale(w, h, view);
+    const margins = viewportMargins(w, h, view);
+    close(margins.x * scale, view.x);
+    close(margins.y * scale, view.y);
+    const bounds = {
+      left: -margins.x,
+      right: w + margins.x,
+      top: -margins.y,
+      bottom: h + margins.y,
+    };
+    const c = {
+      scale,
+      x: (view.x - w * scale) / 2,
+      y: (view.y - h * scale) / 2,
+    };
+    assert.deepEqual(clampCameraToWorkspace(c, view, bounds), c);
+    const min = clampCameraToWorkspace(
+      { scale, x: -1e9, y: -1e9 },
+      view,
+      bounds,
+    );
+    close((view.x - min.x) / scale, bounds.right);
+    close((view.y - min.y) / scale, bounds.bottom);
+    const max = clampCameraToWorkspace({ scale, x: 1e9, y: 1e9 }, view, bounds);
+    close(-max.x / scale, bounds.left);
+    close(-max.y / scale, bounds.top);
+    const newView = { x: view.x * 10, y: view.y * 10 };
+    const resized = resizeCamera(
+      c,
+      { width: view.x, height: view.y, ratio: 1 },
+      { width: newView.x, height: newView.y, ratio: 1 },
+    );
+    const expanded = marginsForCamera(w, h, newView, resized);
+    const nextBounds = {
+      left: -Math.max(margins.x, expanded.x),
+      right: w + Math.max(margins.x, expanded.x),
+      top: -Math.max(margins.y, expanded.y),
+      bottom: h + Math.max(margins.y, expanded.y),
+    };
+    point(clampCameraToWorkspace(resized, newView, nextBounds), resized);
+  }
+}
+console.log(
+  "Image fit, dynamic viewport margins, strict pan limits and resize expansion passed",
+);

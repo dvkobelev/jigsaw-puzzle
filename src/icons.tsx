@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 type IconName =
+  | "back"
   | "menu"
   | "new"
   | "restart"
@@ -8,8 +9,10 @@ type IconName =
   | "fit"
   | "edges"
   | "pocket"
-  | "preview";
+  | "preview"
+  | "delete";
 const paths: Record<IconName, ReactNode> = {
+  back: <path d="M15 5l-7 7 7 7" />,
   menu: (
     <>
       <path d="M4 6h16M4 12h16M4 18h16" />
@@ -50,6 +53,7 @@ const paths: Record<IconName, ReactNode> = {
       <path d="M14 3l-5 9m2-1 6 3-3 6H5l2-7 4-2Zm-1 3-2 6m5-5-2 5m5-6 2 1" />
     </>
   ),
+  delete: <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" />,
   preview: (
     <>
       <path d="M2 12s3.7-7 10-7 10 7 10 7-3.7 7-10 7-10-7-10-7Z" />
