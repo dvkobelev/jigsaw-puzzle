@@ -1,57 +1,54 @@
 import { useEffect, useRef, useState } from "react";
+import { Workbox } from "workbox-window";
 
-function waitForWorker(worker: ServiceWorker, timeout = 15000) {
+// Manual checks distinguish a downloaded update from an up-to-date app.
+function waitForWorker(worker: ServiceWorker) {
   return new Promise<void>((resolve, reject) => {
-    const finish = () => {
+    const finish = (error?: Error) => {
       clearTimeout(timer);
       worker.removeEventListener("statechange", changed);
+      if (error) reject(error);
+      else resolve();
     };
     const changed = () => {
-      if (
-        ["installed", "activating", "activated", "redundant"].includes(
-          worker.state,
-        )
-      ) {
-        finish();
-        if (worker.state === "redundant")
-          reject(new Error("Installation failed"));
-        else resolve();
-      }
+      if (worker.state === "redundant")
+        finish(new Error("Installation failed"));
+      else if (worker.state !== "installing") finish();
     };
-    const timer = setTimeout(() => {
-      finish();
-      reject(new Error("Update timeout"));
-    }, timeout);
+    const timer = setTimeout(() => finish(new Error("Update timeout")), 15000);
     worker.addEventListener("statechange", changed);
     changed();
   });
 }
 
 export function useAppUpdate() {
-  const registration = useRef<Promise<ServiceWorkerRegistration> | null>(null);
+  const supported = import.meta.env.PROD && "serviceWorker" in navigator;
+  const registration = useRef<Promise<
+    ServiceWorkerRegistration | undefined
+  > | null>(null);
+  const workbox = useRef<Workbox | null>(null);
   const changedController = useRef(false);
   const pendingCheck = useRef<Promise<void> | null>(null);
   const applyingRef = useRef(false);
+  const activationTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   const [available, setAvailable] = useState(false);
   const [checking, setChecking] = useState(false);
   const [applying, setApplying] = useState(false);
   const [message, setMessage] = useState("");
-  const supported = import.meta.env.PROD && "serviceWorker" in navigator;
 
   function check(manual = true) {
     if (!supported) {
       if (manual) setMessage("Обновления доступны в опубликованной версии.");
       return Promise.resolve();
     }
-    if (pendingCheck.current) {
-      if (manual) setChecking(true);
-      return pendingCheck.current;
-    }
     if (manual) {
       setChecking(true);
       setMessage("");
     }
-    const task = (async () => {
+    if (pendingCheck.current) return pendingCheck.current;
+    pendingCheck.current = (async () => {
       try {
         const reg = await registration.current;
         if (!reg) throw new Error("No registration");
@@ -73,8 +70,7 @@ export function useAppUpdate() {
         pendingCheck.current = null;
       }
     })();
-    pendingCheck.current = task;
-    return task;
+    return pendingCheck.current;
   }
 
   useEffect(() => {
@@ -82,42 +78,16 @@ export function useAppUpdate() {
     let previous = navigator.serviceWorker.controller;
     const controllerChanged = () => {
       const current = navigator.serviceWorker.controller;
-      if (previous && current && current !== previous) {
+      if (previous && current && previous !== current) {
         changedController.current = true;
         setAvailable(true);
+        if (applyingRef.current) {
+          clearTimeout(activationTimeout.current);
+          location.reload();
+        }
       }
       previous = current;
     };
-    navigator.serviceWorker.addEventListener(
-      "controllerchange",
-      controllerChanged,
-    );
-    const base = import.meta.env.BASE_URL;
-    registration.current = navigator.serviceWorker.register(base + "sw.js", {
-      scope: base,
-      updateViaCache: "none",
-    });
-    let disposed = false;
-    let cleanup = () => {};
-    registration.current.then(
-      (reg) => {
-        if (disposed) return;
-        const inspect = () => {
-          if (reg.waiting && navigator.serviceWorker.controller)
-            setAvailable(true);
-        };
-        const found = () => {
-          const worker = reg.installing;
-          if (worker) void waitForWorker(worker).then(inspect, () => {});
-        };
-        reg.addEventListener("updatefound", found);
-        cleanup = () => reg.removeEventListener("updatefound", found);
-        inspect();
-        found();
-        void check(false);
-      },
-      () => setMessage("Не удалось подключить службу обновлений."),
-    );
     let last = Date.now();
     const onReturn = () => {
       if (
@@ -128,23 +98,48 @@ export function useAppUpdate() {
         void check(false);
       }
     };
-    document.addEventListener("visibilitychange", onReturn);
-    window.addEventListener("focus", onReturn);
-    window.addEventListener("online", onReturn);
+    const listeners = new AbortController();
+    const options = { signal: listeners.signal };
+    navigator.serviceWorker.addEventListener(
+      "controllerchange",
+      controllerChanged,
+      options,
+    );
+    document.addEventListener("visibilitychange", onReturn, options);
+    window.addEventListener("focus", onReturn, options);
+    window.addEventListener("online", onReturn, options);
+    // Workbox handles waiting workers but leaves reloading to the game.
+    // Keep imported worker scripts out of the HTTP cache during updates.
+    const base = import.meta.env.BASE_URL;
+    const wb = new Workbox(base + "sw.js", {
+      scope: base,
+      updateViaCache: "none",
+    });
+    workbox.current = wb;
+    const waiting = () => {
+      if (navigator.serviceWorker.controller) setAvailable(true);
+    };
+    wb.addEventListener("waiting", waiting);
+    registration.current = wb.register({ immediate: true });
+    void registration.current.then(
+      () => check(false),
+      () => setMessage("Не удалось подключить службу обновлений."),
+    );
     const interval = setInterval(onReturn, 15 * 60 * 1000);
     return () => {
-      disposed = true;
-      cleanup();
       clearInterval(interval);
-      document.removeEventListener("visibilitychange", onReturn);
-      window.removeEventListener("focus", onReturn);
-      window.removeEventListener("online", onReturn);
-      navigator.serviceWorker.removeEventListener(
-        "controllerchange",
-        controllerChanged,
-      );
+      clearTimeout(activationTimeout.current);
+      listeners.abort();
+      wb.removeEventListener("waiting", waiting);
     };
   }, [supported]);
+
+  function failedActivation() {
+    clearTimeout(activationTimeout.current);
+    applyingRef.current = false;
+    setApplying(false);
+    setMessage("Не удалось установить обновление. Попробуйте ещё раз.");
+  }
 
   async function apply() {
     if (applyingRef.current) return;
@@ -153,36 +148,17 @@ export function useAppUpdate() {
     setMessage("");
     try {
       const reg = await registration.current;
-      if (!reg) throw new Error("No registration");
-      if (!changedController.current) {
-        const waiting = reg.waiting;
-        if (!waiting) throw new Error("No waiting worker");
-        await new Promise<void>((resolve, reject) => {
-          const finish = () => {
-            clearTimeout(timer);
-            navigator.serviceWorker.removeEventListener(
-              "controllerchange",
-              changed,
-            );
-          };
-          const changed = () => {
-            finish();
-            resolve();
-          };
-          const timer = setTimeout(() => {
-            finish();
-            reject(new Error("Activation timeout"));
-          }, 15000);
-          navigator.serviceWorker.addEventListener("controllerchange", changed);
-          waiting.postMessage({ type: "SKIP_WAITING" });
-        });
+      if (changedController.current) {
+        location.reload();
+        return;
       }
-      location.reload();
+      if (!reg?.waiting) throw new Error("No waiting worker");
+      activationTimeout.current = setTimeout(failedActivation, 15000);
+      workbox.current?.messageSkipWaiting();
     } catch {
-      setMessage("Не удалось установить обновление. Попробуйте ещё раз.");
-      setApplying(false);
-      applyingRef.current = false;
+      failedActivation();
     }
   }
+
   return { available, checking, applying, message, check, apply };
 }

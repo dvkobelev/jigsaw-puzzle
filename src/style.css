@@ -257,7 +257,7 @@ main {
 main.with-pocket {
   --pocket-space: calc(94px * var(--pocket-scale, 1));
 }
-main > canvas {
+main > canvas:not(.drag-layer) {
   position: absolute;
   inset: 0 env(safe-area-inset-right, 0px) auto env(safe-area-inset-left, 0px);
   width: calc(
@@ -270,7 +270,7 @@ main > canvas {
   -webkit-touch-callout: none;
   cursor: grab;
 }
-main > canvas:active {
+main > canvas:not(.drag-layer):active {
   cursor: grabbing;
 }
 .piece-pocket {
@@ -899,22 +899,13 @@ aside {
 }
 .grid-rail {
   --option-width: clamp(82px, 22vw, 100px);
-  display: flex;
   min-width: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-snap-type: x mandatory;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
+  overflow: hidden;
   padding-block: 4px;
 }
-.grid-rail::-webkit-scrollbar {
-  display: none;
-}
-.grid-rail::before,
-.grid-rail::after {
-  content: "";
-  flex: 0 0 max(0px, calc((100% - var(--option-width)) / 2));
+.grid-slides {
+  display: flex;
+  touch-action: pan-y pinch-zoom;
 }
 .grid-option {
   flex: 0 0 var(--option-width);
@@ -925,7 +916,6 @@ aside {
   justify-content: center;
   gap: 5px;
   padding: 8px 3px;
-  scroll-snap-align: center;
   border: 0;
   background: transparent;
   color: #64736a;
@@ -1019,7 +1009,7 @@ aside {
 main.with-pocket.pocket-right {
   --pocket-space: 0px;
 }
-main.pocket-right > canvas {
+main.pocket-right > canvas:not(.drag-layer) {
   width: max(
     1px,
     calc(
@@ -1101,4 +1091,13 @@ main.pocket-right > canvas {
 #raster-budget {
   width: 100%;
   min-height: 44px;
+}
+
+main > .drag-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  pointer-events: none;
 }

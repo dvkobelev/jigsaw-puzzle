@@ -253,6 +253,7 @@ function App() {
     top = useRef<HTMLCanvasElement>(null),
     pocket = useRef<HTMLCanvasElement>(null),
     pocketArea = useRef<HTMLDivElement>(null),
+    dragLayer = useRef<HTMLCanvasElement>(null),
     board = useRef<ReturnType<typeof game> | null>(null),
     previewTrigger = useRef<HTMLButtonElement>(null),
     menuTrigger = useRef<HTMLButtonElement>(null),
@@ -513,6 +514,7 @@ function App() {
       session.geometry,
       {
         pocket: pocket.current!,
+        dragLayer: dragLayer.current!,
         pocketArea: pocketArea.current!,
         pocketEnabled,
         pocketSize,
@@ -919,6 +921,7 @@ function App() {
               />
             </div>
           </div>
+          <canvas ref={dragLayer} className="drag-layer" aria-hidden="true" />
         </main>
       )}
       {!session && !picture && (

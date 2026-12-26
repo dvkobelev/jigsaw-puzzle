@@ -15,6 +15,7 @@ const mime = {
   ".webmanifest": "application/manifest+json",
 };
 let release = 1;
+let failUpdates = false;
 const server = createServer(async (req, res) => {
   try {
     const path =
@@ -24,6 +25,11 @@ const server = createServer(async (req, res) => {
       ) || "index.html";
     let content = await readFile(resolve("dist", path));
     if (path === "sw.js") {
+      if (failUpdates) {
+        res.writeHead(503);
+        res.end();
+        return;
+      }
       if (release === 0)
         content = Buffer.from(
           content.toString().replace(',"update-bridge.js"', ""),
@@ -49,10 +55,11 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
 });
 try {
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     hasTouch: true,
   });
+  const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript(() =>
@@ -63,6 +70,13 @@ try {
   );
   await page.goto(url);
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  assert.equal(
+    await page.evaluate(
+      async () =>
+        (await navigator.serviceWorker.getRegistration()).updateViaCache,
+    ),
+    "none",
+  );
   await page.waitForFunction(
     async () =>
       !!(await caches.match(
@@ -170,16 +184,64 @@ try {
     ),
     false,
   );
+  // An update accepted in a second tab must not reload the active game.
+  const second = await page.context().newPage();
+  await second.goto(url);
+  await second.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await second.locator(".library-card-main").first().waitFor();
+  await second.waitForTimeout(1000);
+  const loadsBeforeExternalUpdate = await page.evaluate(() =>
+    sessionStorage.getItem("loads"),
+  );
+  release = 3;
+  await second.getByRole("button", { name: "Меню игры" }).click();
+  await second.getByRole("menuitem", { name: "Проверить обновления" }).click();
+  const secondDialog = second.getByRole("dialog", { name: "Обновление игры" });
+  await secondDialog
+    .getByText("Доступна новая версия.", { exact: false })
+    .waitFor();
+  await secondDialog
+    .getByRole("button", { name: "Обновить", exact: true })
+    .click();
+  await page.locator(".update-notice").waitFor();
+  await page.waitForFunction(
+    async () => !(await navigator.serviceWorker.getRegistration()).waiting,
+  );
+  assert.equal(
+    await page.evaluate(() => sessionStorage.getItem("loads")),
+    loadsBeforeExternalUpdate,
+  );
+  await tray.waitFor();
+  await page
+    .locator(".update-notice")
+    .getByRole("button", { name: "Обновить" })
+    .click();
+  await dialog.getByRole("button", { name: "Обновить", exact: true }).click();
+  await page.waitForFunction(
+    (n) => Number(sessionStorage.getItem("loads")) > Number(n),
+    loadsBeforeExternalUpdate,
+  );
+  await second.close();
+  console.log(
+    "Update in another tab preserves the active game until confirmation",
+  );
+  failUpdates = true;
   await page.context().setOffline(true);
   await page.reload();
   await page
     .locator(".library-card-main")
     .filter({ hasText: "Доломиты" })
     .waitFor();
+  await page.getByRole("button", { name: "Меню игры" }).click();
+  await page.getByRole("menuitem", { name: "Проверить обновления" }).click();
+  await dialog
+    .getByText("Не удалось проверить обновления.", { exact: false })
+    .waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "Explicit PWA update, waiting worker, saved game after reload and offline launch passed",
   );
+  failUpdates = false;
   await page.context().setOffline(false);
   await page.close();
   const legacy = await browser.newPage();

@@ -561,11 +561,22 @@ const centerOfFirst = screen(
 // Return the same single piece to the pocket, preserving its last board position.
 const onBoardPosition = { x: first.x, y: first.y };
 dispatch(pTop, "down", 13, centerOfFirst.x + 10, centerOfFirst.y + 50);
-dispatch(pTop, "move", 13, 56, 743);
-dispatch(pTop, "up", 13, 56, 743);
+const pocketBeforeReturn = savedPocket.filter((g) => g.inPocket);
+dispatch(pTop, "move", 13, 250, 743);
+dispatch(pTop, "up", 13, 250, 743);
 flush();
 assert.equal(shownPocket, 9);
 assert.ok(first.inPocket);
+const pocketAfterReturn = savedPocket.filter((g) => g.inPocket);
+assert.ok(
+  pocketAfterReturn.indexOf(first) >= 2,
+  "returned piece lands near the drop point, not at the start",
+);
+assert.deepEqual(
+  pocketAfterReturn.filter((g) => g !== first),
+  pocketBeforeReturn,
+  "other pieces retain their order",
+);
 equal(first.x, onBoardPosition.x);
 equal(first.y, onBoardPosition.y);
 pocketGame.setPocketEnabled(false);

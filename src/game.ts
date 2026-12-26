@@ -1,4 +1,9 @@
 import {
+  transferDistance,
+  transferScale,
+  transferSettleDuration,
+} from "./transfer";
+import {
   rasterDimensions,
   validRasterQuality,
   validRasterBudget,
@@ -24,10 +29,10 @@ import {
   pocketMetrics,
   validPocketSize,
   clampPocketScroll,
-  firstPocketIndex,
   reflowPocketScroll,
   pocketCell,
   pocketIndexAt,
+  pocketInsertionIndex,
   pocketGestureAxes,
   pocketMotionAt,
   pocketMotionDuration,
@@ -74,6 +79,7 @@ export function game(
   geometry: GeometryVersion = 4,
   options: {
     pocket?: HTMLCanvasElement;
+    dragLayer?: HTMLCanvasElement;
     pocketArea?: HTMLElement;
     pocketEnabled?: boolean;
     pocketSize?: number;
@@ -184,6 +190,7 @@ export function game(
   }
   const groups = saved ?? workspace.scatter();
   const pocket = options.pocket;
+  const dragLayer = options.dragLayer;
   let pocketSize = validPocketSize(options.pocketSize);
   let pocketEnabled = !!pocket && !!options.pocketEnabled;
   let touchTolerance = validTouchTolerance(options.touchTolerance);
@@ -227,6 +234,7 @@ export function game(
         last: Point;
         mode: "pending" | "scroll" | "drag";
         group?: Group;
+        anchor?: Point;
       }
     | undefined;
   function refreshPocket(animate = true) {
@@ -283,6 +291,12 @@ export function game(
     viewport: Viewport | undefined,
     ratio = Math.min(devicePixelRatio || 1, 2),
     frame = 0;
+  type TransferPose = Point & { scale: number };
+  let transfer: { pointer: Point; anchor: Point; distance: number } | undefined;
+  let settling:
+    | { group: Group; from: TransferPose; to: TransferPose; start: number }
+    | undefined;
+  let layerPainted = false;
   let baseDirty = true;
   const flashes = new Map<number, { start: number; intensity: number }>();
   const flashDuration = 420,
@@ -333,11 +347,21 @@ export function game(
   }
   function paint(now: number) {
     frame = 0;
+    if (settling && now >= settling.start + transferSettleDuration) {
+      settling = undefined;
+      baseDirty = true;
+    }
     if (baseDirty) {
-      render(base, drag ? groups.filter((g) => g !== drag) : groups);
+      render(
+        base,
+        drag || settling
+          ? groups.filter((g) => g !== drag && g !== settling?.group)
+          : groups,
+      );
       baseDirty = false;
     }
-    render(top, drag ? [drag] : []);
+    render(top, drag && !transfer ? [drag] : []);
+    paintTransfer(now);
     if (pocketDirty || pocketMotion.size) paintPocket(now);
     if (flashes.size) {
       const ctx = top.getContext("2d")!;
@@ -577,7 +601,7 @@ export function game(
     ctx.setTransform(pw / rect.width, 0, 0, ph / rect.height, 0, 0);
     const thumbnailScale = layout.thumbnailScale;
     for (const { group, cell } of visiblePocketCells(layout)) {
-      if (cell.alpha <= 0) continue;
+      if (cell.alpha <= 0 || (transfer && group === drag)) continue;
       const tile = tiles[group.ids[0]];
       const pos = pocketThumbnailPosition(group, cell, layout, thumbnailScale);
       ctx.globalAlpha = cell.alpha * (group === drag ? 0.25 : 1);
@@ -592,6 +616,168 @@ export function game(
     ctx.globalAlpha = 1;
     ctx.resetTransform();
     if (pocketMotion.size) request(false);
+  }
+  function fieldDistance(point: Point) {
+    const rect = pocketDropRect();
+    if (!rect) return transferDistance;
+    return pocket?.dataset.position === "right"
+      ? rect.left - point.x
+      : rect.top - point.y;
+  }
+  function boardPose(group: Group): TransferPose {
+    const rect = top.getBoundingClientRect();
+    const tile = tiles[group.ids[0]];
+    const css = rect.width / Math.max(1, base.width);
+    return {
+      x: rect.left + ((tile.x + group.x - pad) * scale + ox) * css,
+      y: rect.top + ((tile.y + group.y - pad) * scale + oy) * css,
+      scale: scale * css,
+    };
+  }
+  function transferPose(): TransferPose | undefined {
+    if (!drag || !transfer) return undefined;
+    const board = boardPose(drag);
+    const rect = pocketRect();
+    if (!rect) return board;
+    const thumbnail = thumbnailMetrics(
+      pocket?.dataset.position === "right",
+      rect.height,
+    ).thumbnailScale;
+    const distance = fieldDistance(transfer.pointer);
+    const visualScale = transferScale(
+      thumbnail,
+      board.scale,
+      distance,
+      reducedMotion ? 1 : transfer.distance,
+    );
+    if (distance >= (reducedMotion ? 1 : transfer.distance)) return board;
+    return {
+      x: transfer.pointer.x - (transfer.anchor.x + pad) * visualScale,
+      y: transfer.pointer.y - (transfer.anchor.y + pad) * visualScale,
+      scale: visualScale,
+    };
+  }
+  function paintTransfer(now: number) {
+    if (!dragLayer) return;
+    let group = drag;
+    let pose = transferPose();
+    if (settling && !pose) {
+      group = settling.group;
+      const t =
+        1 -
+        (1 -
+          Math.max(
+            0,
+            Math.min(1, (now - settling.start) / transferSettleDuration),
+          )) **
+          3;
+      const { from, to } = settling;
+      pose = {
+        x: from.x + (to.x - from.x) * t,
+        y: from.y + (to.y - from.y) * t,
+        scale: from.scale + (to.scale - from.scale) * t,
+      };
+      request(false);
+    }
+    if (!group || !pose) {
+      if (layerPainted) {
+        dragLayer.width = dragLayer.height = 0;
+        layerPainted = false;
+      }
+      return;
+    }
+    const rect = dragLayer.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const width = Math.max(1, Math.round(rect.width * ratio));
+    const height = Math.max(1, Math.round(rect.height * ratio));
+    if (dragLayer.width !== width) dragLayer.width = width;
+    if (dragLayer.height !== height) dragLayer.height = height;
+    const ctx = dragLayer.getContext("2d")!;
+    ctx.resetTransform();
+    ctx.clearRect(0, 0, width, height);
+    ctx.setTransform(width / rect.width, 0, 0, height / rect.height, 0, 0);
+    ctx.drawImage(
+      tiles[group.ids[0]].sprite,
+      pose.x - rect.left,
+      pose.y - rect.top,
+      spriteWidth * pose.scale,
+      spriteHeight * pose.scale,
+    );
+    ctx.resetTransform();
+    layerPainted = true;
+  }
+  function stopSettling() {
+    if (!settling) return;
+    settling = undefined;
+    request();
+  }
+  function moveTransfer(e: PointerEvent) {
+    if (!drag || !transfer) return;
+    transfer.pointer = { x: e.clientX, y: e.clientY };
+    const at = localPoint(e),
+      tile = tiles[drag.ids[0]];
+    drag.x = (at.x - ox) / scale - tile.x - transfer.anchor.x;
+    drag.y = (at.y - oy) / scale - tile.y - transfer.anchor.y;
+    workspace.clamp(drag);
+  }
+  function returnToPocket(e: PointerEvent) {
+    if (!drag) return;
+    const g = drag;
+    const pose = transferPose();
+    cancelDrag();
+    g.inPocket = true;
+    const rect = pocketRect();
+    const layout = currentPocketLayout(rect);
+    const candidates = pocketItems.filter((item) => item !== g);
+    const insertion =
+      rect && layout
+        ? pocketInsertionIndex(
+            layout,
+            e.clientX - rect.left,
+            e.clientY - rect.top,
+            pocketScroll,
+            candidates.length,
+          )
+        : candidates.length;
+    groups.splice(groups.indexOf(g), 1);
+    const next = candidates[insertion];
+    groups.splice(next ? groups.indexOf(next) : groups.length, 0, g);
+    report();
+    // Hand the moving bitmap over to the animated cell at its current screen
+    // position rather than fading it in at an unrelated location.
+    if (pose && rect && layout && !reducedMotion) {
+      const index = pocketItems.indexOf(g);
+      if (index >= 0) {
+        const cell = pocketCell(layout, index, pocketScroll);
+        const pos = pocketThumbnailPosition(
+          g,
+          cell,
+          layout,
+          layout.thumbnailScale,
+        );
+        if (!pocketMotion.size) {
+          pocketMotionStart = performance.now();
+          pocketMotionRemaining = 1;
+        }
+        // If a reflow was already running, rebase it on its painted positions.
+        if (pocketMotionRemaining < 1) {
+          for (const [item, motion] of pocketMotion)
+            pocketMotion.set(
+              item,
+              pocketMotionAt(motion, pocketMotionRemaining),
+            );
+          pocketMotionStart = performance.now();
+          pocketMotionRemaining = 1;
+        }
+        pocketMotion.set(g, {
+          x: pose.x - rect.left - pos.x,
+          y: pose.y - rect.top - pos.y,
+          alpha: 1,
+        });
+      }
+    }
+    requestPocket();
+    request();
   }
   function requestPocket() {
     pocketDirty = true;
@@ -636,6 +822,7 @@ export function game(
   }
   function zoom(factor: number, x = base.width / 2, y = base.height / 2) {
     if (pointers.size || pocketGesture) return;
+    stopSettling();
     const at = { x, y };
     setCamera(transformCamera(camera(), at, at, boundedScale(factor)));
     clampCamera();
@@ -655,6 +842,7 @@ export function game(
     zoom(Math.exp(-Math.sign(e.deltaY) * 0.18), at.x, at.y);
   };
   function cancelDrag() {
+    stopSettling();
     if (!drag) return;
     if (dragStart) {
       drag.x = dragStart.x;
@@ -663,6 +851,7 @@ export function game(
     drag = undefined;
     dragStart = undefined;
     dragOrigin = undefined;
+    transfer = undefined;
     if (pocket) pocket.dataset.dropActive = "false";
     requestPocket();
     request();
@@ -691,6 +880,7 @@ export function game(
         [...pointers.values()].some((p) => p.type !== "touch"))
     )
       return;
+    stopSettling();
     const point = localPoint(e);
     pointers.set(e.pointerId, { ...point, type: e.pointerType });
     top.setPointerCapture(e.pointerId);
@@ -720,6 +910,18 @@ export function game(
     if (drag) {
       dragStart = { x: drag.x, y: drag.y };
       dragOrigin = "board";
+      if (dragLayer && pocketEnabled && canPocket(drag)) {
+        const tile = tiles[drag.ids[0]];
+        const pointer = { x: e.clientX, y: e.clientY };
+        transfer = {
+          pointer,
+          anchor: { x: x - tile.x - drag.x, y: y - tile.y - drag.y },
+          distance: Math.max(
+            1,
+            Math.min(transferDistance, fieldDistance(pointer)),
+          ),
+        };
+      }
       request();
     }
   };
@@ -748,9 +950,12 @@ export function game(
       const dx = current.x - previous.x,
         dy = current.y - previous.y;
       if (drag) {
-        drag.x += dx / scale;
-        drag.y += dy / scale;
-        workspace.clamp(drag);
+        if (transfer) moveTransfer(e);
+        else {
+          drag.x += dx / scale;
+          drag.y += dy / scale;
+          workspace.clamp(drag);
+        }
         if (pocket)
           pocket.dataset.dropActive = String(
             canPocket(drag) && inside(e, pocketDropRect()),
@@ -767,6 +972,8 @@ export function game(
   function finish() {
     if (!drag) return;
     const a = drag;
+    const from = transferPose();
+    transfer = undefined;
     drag = undefined;
     dragStart = undefined;
     dragOrigin = undefined;
@@ -799,6 +1006,14 @@ export function game(
     }
     workspace.clamp(a);
     groups.push(a);
+    if (from && a.ids.length === 1 && !a.locked && !reducedMotion) {
+      const to = boardPose(a);
+      if (
+        Math.abs(to.scale - from.scale) * spriteWidth > 0.5 ||
+        Math.hypot(to.x - from.x, to.y - from.y) > 0.5
+      )
+        settling = { group: a, from, to, start: performance.now() };
+    }
     report();
     render(top, []);
     request();
@@ -808,22 +1023,10 @@ export function game(
     if (top.hasPointerCapture(e.pointerId))
       top.releasePointerCapture(e.pointerId);
     if (!pointers.size) {
+      if (transfer) moveTransfer(e);
       if (drag && inside(e, pocketDropRect())) {
-        if (canPocket(drag)) {
-          const g = drag;
-          cancelDrag();
-          g.inPocket = true;
-          // Return it to the currently visible part of the strip without
-          // losing the player's working position among hundreds of pieces.
-          groups.splice(groups.indexOf(g), 1);
-          const layout = currentPocketLayout();
-          const next =
-            pocketItems[layout ? firstPocketIndex(layout, pocketScroll) : 0];
-          const index = next ? groups.indexOf(next) : groups.length;
-          groups.splice(Math.max(0, index), 0, g);
-          report();
-          request();
-        } else cancelDrag();
+        if (canPocket(drag)) returnToPocket(e);
+        else cancelDrag();
       } else finish();
     }
   };
@@ -835,6 +1038,11 @@ export function game(
   top.onpointercancel = top.onlostpointercapture = cancelPointer;
   function placePocketDrag(e: PointerEvent) {
     if (!drag) return;
+    if (transfer) {
+      moveTransfer(e);
+      request(false);
+      return;
+    }
     const at = localPoint(e),
       tile = tiles[drag.ids[0]];
     drag.x = (at.x - ox) / scale - tile.x - w / 2;
@@ -888,13 +1096,30 @@ export function game(
       const rect = pocketRect();
       const layout = currentPocketLayout(rect);
       if (!rect || !layout) return;
+      stopSettling();
       const point = { x: e.clientX, y: e.clientY };
+      const group = pickPocket(point, rect, layout, e.pointerType === "touch");
+      let anchor: Point | undefined;
+      if (group && layout.thumbnailScale > 0) {
+        const cell = visualPocketCell(pocketItems.indexOf(group), layout);
+        const pos = pocketThumbnailPosition(
+          group,
+          cell,
+          layout,
+          layout.thumbnailScale,
+        );
+        anchor = {
+          x: (point.x - rect.left - pos.x) / layout.thumbnailScale - pad,
+          y: (point.y - rect.top - pos.y) / layout.thumbnailScale - pad,
+        };
+      }
       pocketGesture = {
         id: e.pointerId,
         start: point,
         last: point,
         mode: "pending",
-        group: pickPocket(point, rect, layout, e.pointerType === "touch"),
+        group,
+        anchor,
       };
       pocket.setPointerCapture(e.pointerId);
     };
@@ -923,6 +1148,12 @@ export function game(
         drag = g.group!;
         dragStart = { x: drag.x, y: drag.y };
         dragOrigin = "pocket";
+        if (dragLayer && g.anchor)
+          transfer = {
+            pointer: { x: e.clientX, y: e.clientY },
+            anchor: g.anchor,
+            distance: transferDistance,
+          };
         requestPocket();
       } else if (g.mode === "pending" && Math.abs(along) > 8) {
         g.mode = "scroll";
@@ -944,6 +1175,9 @@ export function game(
         if (inside(e, top.getBoundingClientRect())) {
           placePocketDrag(e);
           finish();
+        } else if (transfer && inside(e, pocketDropRect())) {
+          moveTransfer(e);
+          returnToPocket(e);
         } else cancelDrag();
       }
     };
@@ -1099,6 +1333,7 @@ export function game(
       dprQuery.removeEventListener("change", watchDpr);
       clearPointers();
       cancelAnimationFrame(frame);
+      if (dragLayer) dragLayer.width = dragLayer.height = 0;
       for (const { sprite } of tiles) sprite.width = sprite.height = 0;
       if (pocket) {
         pocket.oncontextmenu =

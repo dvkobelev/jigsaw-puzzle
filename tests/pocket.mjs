@@ -4,6 +4,7 @@ import {
   pocketLayout,
   pocketCell,
   pocketIndexAt,
+  pocketInsertionIndex,
   reflowPocketScroll,
   firstPocketIndex,
   clampPocketScroll,
@@ -121,4 +122,16 @@ const nearEnd = reflowPocketMotion(
 assert.equal(nearEnd.get("a").x, -60);
 console.log(
   "Animated pocket removal, insertion, interruptions, row wrapping and scroll clamping passed",
+);
+
+assert.equal(pocketInsertionIndex(bottom, 210, 45, 0, 100), 2);
+assert.equal(pocketInsertionIndex(bottom, 210, 45, 184, 100), 4);
+assert.equal(pocketInsertionIndex(bottom, 399, 45, 0, 2), 2);
+assert.equal(pocketInsertionIndex(bottom, 200, 45, 0, 0), 0);
+assert.equal(pocketInsertionIndex(compact, 110, 150, 68, 100), 10);
+assert.equal(pocketInsertionIndex(compact, 0, 150, 68, 100), 9);
+assert.equal(pocketInsertionIndex(compact, 230, 150, 68, 100), 11);
+assert.equal(pocketInsertionIndex(compact, 230, 700, 68, 7), 7);
+console.log(
+  "Drop insertion follows cursor, scroll offset, columns, margins and list end",
 );

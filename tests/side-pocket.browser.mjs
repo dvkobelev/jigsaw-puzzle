@@ -9,7 +9,7 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 const tray = page.locator(".pocket-track canvas");
 const board = page.getByLabel("Игровое поле");
-const base = page.locator('main > canvas[aria-hidden="true"]');
+const base = page.locator('main > canvas[aria-hidden="true"]:not(.drag-layer)');
 const count = async () =>
   Number((await tray.getAttribute("aria-label")).match(/\d+/)[0]);
 const snapshot = () => tray.evaluate((c) => c.toDataURL());

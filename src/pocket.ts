@@ -146,6 +146,32 @@ export function pocketIndexAt(
   }
   return Math.floor((x + scroll) / layout.pitch);
 }
+// A drop on safe-area padding or the side pocket's grid margin still maps
+// to the nearest visible cell. The empty cells after the list append instead.
+export function pocketInsertionIndex(
+  layout: PocketLayout,
+  x: number,
+  y: number,
+  scroll: number,
+  count: number,
+) {
+  const along = Math.max(
+    0,
+    Math.min(layout.length - 0.001, layout.vertical ? y : x),
+  );
+  const row = Math.floor((along + scroll) / layout.pitch);
+  const column = layout.vertical
+    ? Math.max(
+        0,
+        Math.min(
+          layout.columns - 1,
+          Math.floor((x - layout.gridLeft) / layout.cellWidth),
+        ),
+      )
+    : 0;
+  return Math.max(0, Math.min(count, row * layout.columns + column));
+}
+
 export function pocketGestureAxes(vertical: boolean, dx: number, dy: number) {
   return vertical ? { along: dy, outward: dx } : { along: dx, outward: dy };
 }
