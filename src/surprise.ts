@@ -80,7 +80,7 @@ export function paintPreview(
   mode: SurpriseMode,
 ) {
   if (mode === "hidden") {
-    ctx.fillStyle = "#dce2df";
+    ctx.fillStyle = "#aab8b2";
     ctx.fillRect(0, 0, width, height);
   } else if (mode === "mosaic") paintMosaic(ctx, image, width, height);
   else ctx.drawImage(image, 0, 0, width, height);

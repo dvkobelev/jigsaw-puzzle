@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { gridsFor } from "../src/grid.ts";
+import { gridsFor, paintGridRelief } from "../src/grid.ts";
 import { createWorkspace } from "../src/workspace.ts";
 for (const [w, h] of [
   [4096, 3072],
@@ -45,3 +45,45 @@ for (const [w, h] of [
   }
 }
 console.log("Adaptive grids and extreme aspect ratios passed");
+
+const relief = [];
+const ctx = {
+  globalAlpha: 1,
+  save() {},
+  restore() {
+    this.globalAlpha = 1;
+  },
+  createLinearGradient(...axis) {
+    return {
+      axis,
+      stops: [],
+      addColorStop(...stop) {
+        this.stops.push(stop);
+      },
+    };
+  },
+  fillRect(...rect) {
+    relief.push({ rect, gradient: this.fillStyle, alpha: this.globalAlpha });
+  },
+};
+paintGridRelief(ctx, 960, 720, 38, 26);
+assert.equal(relief.length, 37 + 25);
+assert.equal(relief[0].rect[2], 5);
+assert.equal(relief[0].gradient.stops.length, 4);
+assert.equal(relief[0].alpha, 1);
+assert.deepEqual(relief[37].gradient.axis, [
+  0,
+  720 / 26 - 2.5,
+  0,
+  720 / 26 + 2.5,
+]);
+assert.equal(ctx.globalAlpha, 1);
+relief.length = 0;
+paintGridRelief(ctx, 100, 1, 100, 1);
+assert.equal(relief.length, 99);
+assert.equal(relief[0].rect[2], 0.3);
+assert.equal(relief[0].alpha, 0.125);
+relief.length = 0;
+paintGridRelief(ctx, 100, 100, 1, 1);
+assert.equal(relief.length, 0);
+console.log("Preview relief follows the grid and fades on dense layouts");

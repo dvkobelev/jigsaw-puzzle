@@ -41,3 +41,38 @@ export function nearestGrid(grids: Grid[], count: number) {
     grids[0],
   );
 }
+
+// Soft, directional bevel between cells, with no solid contour.
+// Keep the effect narrow and fade it when the cells become very small.
+export function paintGridRelief(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  cols: number,
+  rows: number,
+) {
+  ctx.save();
+  for (const vertical of [true, false]) {
+    const count = vertical ? cols : rows;
+    if (count < 2) continue;
+    const spacing = (vertical ? width : height) / count;
+    const band = Math.min(5, spacing * 0.3);
+    const half = band / 2;
+    ctx.globalAlpha = Math.min(1, spacing / 8);
+    for (let i = 1; i < count; i++) {
+      const start = i * spacing - half;
+      const end = start + band;
+      const gradient = vertical
+        ? ctx.createLinearGradient(start, 0, end, 0)
+        : ctx.createLinearGradient(0, start, 0, end);
+      gradient.addColorStop(0, "rgba(0,0,0,0)");
+      gradient.addColorStop(0.34, "rgba(0,0,0,0.34)");
+      gradient.addColorStop(0.68, "rgba(255,255,255,0.30)");
+      gradient.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = gradient;
+      if (vertical) ctx.fillRect(start, 0, band, height);
+      else ctx.fillRect(0, start, width, band);
+    }
+  }
+  ctx.restore();
+}

@@ -83,8 +83,8 @@ const hiddenCtx = {
 paintPreview(hiddenCtx, picture, 960, 720, "hidden");
 paintPreview(hiddenCtx, { width: 2000, height: 1000 }, 960, 480, "hidden");
 assert.deepEqual(fills, [
-  ["#dce2df", 0, 0, 960, 720],
-  ["#dce2df", 0, 0, 960, 480],
+  ["#aab8b2", 0, 0, 960, 720],
+  ["#aab8b2", 0, 0, 960, 480],
 ]);
 console.log(
   "Surprise mosaic size, shuffled order and spoiler-safe preview passed",

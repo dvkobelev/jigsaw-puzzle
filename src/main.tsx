@@ -8,7 +8,7 @@ import {
 import { createRoot } from "react-dom/client";
 import { game, type Group, type Picture } from "./game";
 import "./style.css";
-import { gridsFor, nearestGrid, type Grid } from "./grid";
+import { gridsFor, nearestGrid, paintGridRelief, type Grid } from "./grid";
 import { GridPicker } from "./grid-picker";
 import {
   validPocketMode,
@@ -103,32 +103,7 @@ function Preview({
     c.height = Math.max(1, Math.round(image.height * scale));
     const ctx = c.getContext("2d")!;
     paintPreview(ctx, image, c.width, c.height, surprise);
-    if (!cols || !rows) return;
-    ctx.beginPath();
-    for (let x = 1; x < cols; x++) {
-      const px = (x * c.width) / cols;
-      ctx.moveTo(px, 0);
-      ctx.lineTo(px, c.height);
-    }
-    for (let y = 1; y < rows; y++) {
-      const py = (y * c.height) / rows;
-      ctx.moveTo(0, py);
-      ctx.lineTo(c.width, py);
-    }
-    // A dark edge and light centre stay legible over light and dark photos.
-    // Fade the lines for exceptionally dense grids to avoid obscuring the photo.
-    const spacing = Math.min(
-      cols > 1 ? c.width / cols : Infinity,
-      rows > 1 ? c.height / rows : Infinity,
-    );
-    ctx.globalAlpha = Math.min(1, spacing / 5);
-    ctx.lineWidth = 2.6;
-    ctx.strokeStyle = "rgba(0,0,0,0.65)";
-    ctx.stroke();
-    ctx.lineWidth = 1.2;
-    ctx.strokeStyle = "rgba(255,255,255,0.84)";
-    ctx.stroke();
-    ctx.globalAlpha = 1;
+    if (cols && rows) paintGridRelief(ctx, c.width, c.height, cols, rows);
   }, [image, cols, rows, surprise]);
   return (
     <canvas
