@@ -191,6 +191,8 @@ export function useGameSession({
         rasterBudget: initial.rasterBudget,
         onRasterInfo: setRasterInfo,
         onPocketPitch: setSidePitch,
+        onPocketSelectionLimit: (limit) =>
+          warn(`Можно выбрать не больше ${limit} деталей.`),
         pocketAnchor: session.pocketAnchor,
         onPocketAnchorChange: (anchor) => {
           clearTimeout(pocketSaveTimer);

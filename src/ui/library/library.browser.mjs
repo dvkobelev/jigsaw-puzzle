@@ -210,6 +210,22 @@ try {
     await card("Доломиты").innerText(),
   );
   await tab("Галерея").tap();
+  await card("Доломиты").waitFor();
+  const galleryTitles = await page
+    .locator(
+      "[data-testid=library-panel][data-active=true] [data-testid=library-card-main] strong",
+    )
+    .allTextContents();
+  assert.deepEqual(
+    galleryTitles.slice(0, 3).sort(),
+    ["Горное озеро", "Доломиты", "Японский сад"].sort(),
+    "started and completed images precede unplayed images",
+  );
+  assert.equal(
+    galleryTitles[2],
+    "Доломиты",
+    "started images precede completed ones",
+  );
   const garden = card("Японский сад");
   const badge = garden.locator("..").getByTestId("library-progress-badge");
   await badge.waitFor();
@@ -475,7 +491,7 @@ try {
       )
       .first()
       .innerText(),
-    /Сюрприз №2/,
+    /Доломиты/,
   );
   await hiddenCard.getByRole("img", { name: "Уже собрано" }).waitFor();
   const cdp = await page.context().newCDPSession(page);
