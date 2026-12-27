@@ -176,12 +176,14 @@ export function LibraryScreen({
         e.preventDefault();
         e.stopPropagation();
       }}
+      onDragStart={(e) => e.preventDefault()}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
-        if (!busy) {
+        const files = Array.from(e.dataTransfer.files);
+        if (!busy && files.length) {
           setTab("gallery");
-          onImport(Array.from(e.dataTransfer.files));
+          onImport(files);
         }
       }}
     >

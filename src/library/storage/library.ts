@@ -86,6 +86,33 @@ export const builtins: GalleryImage[] = [
     height: 3072,
     builtin: true,
   },
+  {
+    id: "builtin:kids-forest",
+    name: "Лесные друзья",
+    width: 1448,
+    height: 1086,
+    builtin: true,
+    source: assets + "kids-forest.webp",
+    thumbSource: assets + "kids-forest-thumb.webp",
+  },
+  {
+    id: "builtin:kids-train",
+    name: "Весёлый паровозик",
+    width: 1448,
+    height: 1086,
+    builtin: true,
+    source: assets + "kids-train.webp",
+    thumbSource: assets + "kids-train-thumb.webp",
+  },
+  {
+    id: "builtin:kids-ocean",
+    name: "Подводный мир",
+    width: 1448,
+    height: 1086,
+    builtin: true,
+    source: assets + "kids-ocean.webp",
+    thumbSource: assets + "kids-ocean-thumb.webp",
+  },
 ];
 const imageMeta = (id: string) => "gallery-meta:" + id;
 const imageData = (id: string) => "gallery-data:" + id;

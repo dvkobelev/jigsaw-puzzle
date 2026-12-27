@@ -23,6 +23,69 @@ const card = (name) =>
   page.locator("[data-testid=library-card-main]").filter({ hasText: name });
 try {
   await page.goto(url);
+  const thumb = card("Доломиты").locator("img");
+  await thumb.waitFor();
+  await thumb.evaluate((image) => image.decode());
+  const cards = page.getByTestId("library-card");
+  const initialCardCount = await cards.count();
+  const bounds = await thumb.boundingBox();
+  assert.ok(bounds);
+  await page.evaluate(() => {
+    window.nativeImageDrags = 0;
+    document.addEventListener("dragstart", (event) => {
+      if (event.target instanceof HTMLImageElement && !event.defaultPrevented)
+        window.nativeImageDrags++;
+    });
+  });
+  // Drag a real gallery thumbnail with the mouse, not a synthetic file drop.
+  await page.mouse.move(
+    bounds.x + bounds.width / 2,
+    bounds.y + bounds.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(8, bounds.y + bounds.height / 2, { steps: 12 });
+  await page.mouse.up();
+  assert.equal(await thumb.getAttribute("draggable"), "false");
+  assert.equal(await page.evaluate(() => window.nativeImageDrags), 0);
+  assert.equal(await cards.count(), initialCardCount);
+
+  // External file drops must still work, while empty/URL drops must do nothing.
+  await page.getByRole("button", { name: "Мои партии", exact: true }).click();
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData("text/uri-list", location.href);
+    document.querySelector("[data-testid=library-screen]").dispatchEvent(
+      new DragEvent("drop", {
+        dataTransfer: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Мои партии", exact: true })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  await page.evaluate(async () => {
+    const blob = await (await fetch("./images/dolomites-thumb.webp")).blob();
+    const data = new DataTransfer();
+    data.items.add(
+      new File([blob], "external-drop.webp", { type: "image/webp" }),
+    );
+    document.querySelector("[data-testid=library-screen]").dispatchEvent(
+      new DragEvent("drop", {
+        dataTransfer: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await card("external-drop.webp").waitFor();
+  assert.equal(await cards.count(), initialCardCount + 1);
+  console.log("Internal thumbnail drag blocked; external file drop preserved");
+
   await add();
   await dialog
     .getByLabel("Прямая ссылка на изображение")
@@ -113,6 +176,34 @@ try {
     window.testShareForm = form;
   });
   await context.setOffline(true);
+  // The new built-in pictures and their thumbnails must be precached too.
+  const kidsSizes = await page.evaluate(async () =>
+    Promise.all(
+      ["forest", "train", "ocean"].flatMap((name) =>
+        ["", "-thumb"].map(async (suffix) => {
+          const response = await fetch(
+            "./images/kids-" + name + suffix + ".webp",
+          );
+          if (!response.ok) throw new Error("Missing offline illustration");
+          const image = await createImageBitmap(await response.blob());
+          const size = [image.width, image.height];
+          image.close();
+          return size;
+        }),
+      ),
+    ),
+  );
+  assert.deepEqual(kidsSizes, [
+    [1448, 1086],
+    [480, 360],
+    [1448, 1086],
+    [480, 360],
+    [1448, 1086],
+    [480, 360],
+  ]);
+  console.log(
+    "All three children's illustrations and thumbnails available offline",
+  );
   await page.evaluate(() => window.testShareForm.submit());
   await card("shared-first.webp").waitFor();
   await card("shared-second.webp").waitFor();

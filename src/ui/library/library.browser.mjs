@@ -208,8 +208,17 @@ try {
   await deleteParty("Доломиты");
   await completed.waitFor({ state: "hidden" });
   await tab("Галерея").tap();
-  assert.equal(await page.locator("[data-testid=library-card]").count(), 4);
+  assert.equal(await page.locator("[data-testid=library-card]").count(), 7);
   assert.equal(await page.locator("[data-testid=library-delete]").count(), 0);
+  for (const name of ["Лесные друзья", "Весёлый паровозик", "Подводный мир"]) {
+    const thumb = card(name).locator("img");
+    await thumb.scrollIntoViewIfNeeded();
+    await thumb.evaluate((image) => image.decode());
+    assert.match(await card(name).innerText(), /1448 × 1086/);
+  }
+  await page.getByTestId("library-screen").evaluate((screen) => {
+    screen.scrollTop = 0;
+  });
   const addBox = await page.locator("[data-testid=add-image]").boundingBox(),
     firstBox = await page
       .locator("[data-testid=library-card]")

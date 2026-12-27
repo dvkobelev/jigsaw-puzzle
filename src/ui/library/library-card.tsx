@@ -38,6 +38,7 @@ function ImageThumb({ image }: { image: GalleryImage }) {
     <img
       src={url}
       alt=""
+      draggable={false}
       data-testid={
         image.surpriseNumber !== undefined ? "surprise-mosaic" : undefined
       }
