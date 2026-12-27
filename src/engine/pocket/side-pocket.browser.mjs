@@ -1,5 +1,6 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
+import { effectivePocketScale } from "./pocket.ts";
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
 });
@@ -183,7 +184,11 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await wait();
   assert.equal(await tray.getAttribute("data-position"), "bottom");
-  assert.equal((await tray.boundingBox()).height, 90);
+  assert.ok(
+    Math.abs(
+      (await tray.boundingBox()).height - 90 * effectivePocketScale(100, 100),
+    ) < 0.1,
+  );
   await settings("right");
   assert.equal(await tray.getAttribute("data-position"), "right");
   assert.ok((await tray.boundingBox()).width <= 175);
@@ -207,12 +212,16 @@ try {
   assert.ok(largerPitch > pitch);
   assert.equal((await tray.boundingBox()).width % largerPitch, 0);
   assert.equal(
-    await page.evaluate(() => localStorage.getItem("pocketSize")),
+    await page.evaluate(() => localStorage.getItem("pocketSizeAdjustment")),
     "125",
   );
   await page.setViewportSize({ width: 390, height: 844 });
   await wait();
-  assert.equal((await tray.boundingBox()).height, 112.5);
+  assert.ok(
+    Math.abs(
+      (await tray.boundingBox()).height - 90 * effectivePocketScale(125, 100),
+    ) < 0.1,
+  );
   // Scroll to an exact cell and leave immediately, before the debounce.
   // The cleanup checkpoint persists the anchor even without a game move.
   await tray.press("Home");

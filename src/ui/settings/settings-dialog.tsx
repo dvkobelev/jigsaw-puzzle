@@ -134,7 +134,9 @@ export function SettingsDialog({
           className={settingsStyles.settingSelect}
           value={overlapEffect}
           aria-describedby="overlap-effect-hint"
-          onChange={(e) => changeOverlapEffect(validOverlapEffect(e.target.value))}
+          onChange={(e) =>
+            changeOverlapEffect(validOverlapEffect(e.target.value))
+          }
         >
           <option value="off">Выкл. (по умолчанию)</option>
           <option value="shadow">Тень</option>
@@ -142,7 +144,8 @@ export function SettingsDialog({
           <option value="both">То и другое</option>
         </select>
         <small id="overlap-effect-hint">
-          Видно после отпускания без сцепления, если деталь целиком лежит поверх других.
+          Видно после отпускания без сцепления, если деталь целиком лежит поверх
+          других.
         </small>
       </div>
       <label className={settingsStyles.pocketSetting}>
@@ -222,7 +225,7 @@ export function SettingsDialog({
         step={5}
         unit="%"
         onChange={(value) => changePocketSize({ value, sidePitch })}
-        hint={`По умолчанию: ${defaultPocketSize}%`}
+        hint={`По умолчанию: ${defaultPocketSize}%. Крупные детали автоматически увеличиваются.`}
       />
     </Modal>
   );

@@ -35,7 +35,7 @@ try {
     await tray.waitFor();
     await page.waitForTimeout(300);
     const box = await tray.boundingBox();
-    assert.equal(box.height, expected);
+    assert.ok(Math.abs(box.height - expected * 1.1) < 0.1);
     const count = async () =>
       Number((await tray.getAttribute("aria-label")).match(/\d+/)[0]);
     const initial = await count();
@@ -96,6 +96,80 @@ try {
     );
     await page.close();
   }
+  // Old 110% is neutral, and a 24-piece game gets a larger pocket that
+  // stays stable as the board zooms or individual pieces are removed.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.addInitScript(() => {
+    localStorage.setItem("pocketSize", "110");
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (sprite, ...args) {
+      if (
+        this.canvas.parentElement?.matches("[data-testid=pocket-track]") &&
+        args.length === 4
+      )
+        this.canvas._thumbnailWidth = args[2];
+      return draw.call(this, sprite, ...args);
+    };
+  });
+  const tray = page.locator("[data-testid=pocket-track] canvas");
+  const board = page.getByLabel("Игровое поле");
+  const height = async () => (await tray.boundingBox()).height;
+  const thumbnailWidth = () => tray.evaluate((c) => c._thumbnailWidth);
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 0.1);
+  async function start(count) {
+    await page
+      .locator(
+        "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",
+      )
+      .filter({ hasText: "Доломиты" })
+      .click();
+    const newParty = page.getByRole("button", {
+      name: "Новая партия",
+      exact: true,
+    });
+    const startButton = page.getByRole("button", { name: "Начать игру" });
+    await newParty.or(startButton).waitFor();
+    if (await newParty.isVisible()) await newParty.click();
+    const radio = page
+      .getByRole("radiogroup", { name: "Количество деталей" })
+      .getByRole("radio", { checked: true });
+    await radio.press("Home");
+    for (let i = 0; i < count; i++) await radio.press("ArrowRight");
+    await startButton.click();
+    await tray.waitFor();
+    await page.waitForFunction(
+      () =>
+        document.querySelector("[data-testid=pocket-track] canvas")
+          ?._thumbnailWidth > 0,
+    );
+  }
+  await page.goto(url);
+  await start(3); // 24 pieces on the built-in 4:3 image.
+  assert.match(await tray.getAttribute("aria-label"), /24\./);
+  near(await height(), 90 * 1.65);
+  const largeWidth = await thumbnailWidth();
+  const field = await board.boundingBox();
+  await page.mouse.move(field.x + field.width / 2, field.y + field.height / 2);
+  await page.mouse.wheel(0, -360);
+  await page.waitForTimeout(100);
+  near(await height(), 90 * 1.65);
+  near(await thumbnailWidth(), largeWidth);
+  await page.getByRole("button", { name: "Меню игры" }).click();
+  await page.getByRole("menuitem", { name: "Настройки" }).click();
+  assert.equal(await page.locator("#pocket-size").inputValue(), "100");
+  await page
+    .getByRole("dialog", { name: "Настройки" })
+    .getByRole("button", { name: "Закрыть" })
+    .click();
+  await page.getByRole("button", { name: "Пазлы — в галерею" }).click();
+  await start(7); // 300 pieces, neutral scale.
+  assert.match(await tray.getAttribute("aria-label"), /300\./);
+  near(await height(), 90 * 1.1);
+  assert.ok(largeWidth > (await thumbnailWidth()) * 1.3);
+  console.log(
+    "Adaptive 24/300-piece pocket, legacy adjustment and zoom stability passed",
+  );
+  await page.close();
 } finally {
   await browser.close();
 }

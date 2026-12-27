@@ -25,6 +25,17 @@ export function maxPocketWidth(viewportWidth: number) {
 }
 
 export const defaultPocketSize = 100;
+// The previous 110% is the new neutral size.
+export const pocketBaseScale = 1.1;
+export function effectivePocketScale(size: number, pieceCount: number) {
+  // Stable for the whole party; neither camera zoom nor the number of
+  // pieces remaining in the pocket affects the logarithmic interpolation.
+  const progress = Math.max(
+    0,
+    Math.min(1, Math.log(300 / Math.max(1, pieceCount)) / Math.log(300 / 24)),
+  );
+  return pocketBaseScale * (validPocketSize(size) / 100) * (1 + 0.5 * progress);
+}
 export function validPocketSize(value: unknown) {
   return typeof value === "number" && Number.isFinite(value)
     ? Math.max(60, Math.min(150, Math.round(value / 5) * 5))
@@ -38,8 +49,9 @@ export function pocketMetrics(
   spriteHeight: number,
   maxShapeWidth: number,
   maxShapeHeight: number,
+  pieceCount = 300,
 ) {
-  const factor = validPocketSize(size) / 100;
+  const factor = effectivePocketScale(size, pieceCount);
   const thumbnailScale = Math.max(
     0,
     Math.min(

@@ -60,7 +60,7 @@ const expected = {
   pocketMode: "right",
   legacyPocketWidth: 315,
   pocketColumns: 3,
-  pocketSize: 130,
+  pocketSize: 120,
   rasterQuality: 200,
   rasterBudget: 48,
 };
@@ -112,7 +112,8 @@ const reloadStore = createStore();
 assert.equal(reloadStore.get(reloaded.background), "#123456");
 assert.equal(reloadStore.get(reloaded.surpriseImport), "hidden");
 assert.equal(reloadStore.get(reloaded.pocketColumns), 4);
-assert.equal(reloadStore.get(reloaded.pocketSize), 130);
+assert.equal(reloadStore.get(reloaded.pocketSize), 120);
+assert.equal(values.has("pocketSizeAdjustment"), false);
 assert.equal(reloadStore.get(reloaded.overlapEffect), "both");
 
 values.set("background", "invalid");
@@ -128,6 +129,20 @@ assert.equal(invalidStore.get(invalid.rasterBudget), 0);
 assert.equal(invalidStore.get(invalid.overlapEffect), "off");
 assert.equal(invalidStore.get(invalid.pocketColumns), 0);
 assert.equal(invalidStore.get(invalid.legacyPocketWidth), 315);
+
+values.set("pocketSize", "110");
+const migrated = (await import(moduleUrl + "#pocket-migration")).settings;
+const migratedStore = createStore();
+assert.equal(migratedStore.get(migrated.pocketSize), 100);
+migratedStore.set(migrated.pocketSize, 125);
+assert.equal(values.get("pocketSizeAdjustment"), "125");
+assert.equal(values.get("pocketSize"), "110");
+const newScale = (await import(moduleUrl + "#pocket-new")).settings;
+assert.equal(createStore().get(newScale.pocketSize), 125);
+values.delete("pocketSizeAdjustment");
+values.delete("pocketSize");
+const defaultScale = (await import(moduleUrl + "#pocket-default")).settings;
+assert.equal(createStore().get(defaultScale.pocketSize), 100);
 
 readBlocked = true;
 const unavailable = (await import(moduleUrl + "#blocked")).settings;

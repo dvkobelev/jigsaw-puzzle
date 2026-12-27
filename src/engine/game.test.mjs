@@ -745,7 +745,13 @@ const pocketGame = game(
   false,
   undefined,
   4,
-  { pocket: tray, pocketEnabled: true, touchTolerance: 0, mouseTolerance: 0 },
+  {
+    pocket: tray,
+    pocketEnabled: true,
+    pocketSize: 60,
+    touchTolerance: 0,
+    mouseTolerance: 0,
+  },
 );
 Math.random = savedRandom;
 flush();
@@ -758,7 +764,7 @@ assert.notDeepEqual(
 assert.equal(savedPocket.filter((g) => g.inPocket).length, 9);
 assert.equal(boardDraws, 0, "pocket pieces are not rendered on field");
 assert.ok(trayDraws <= 5, "only visible pocket slots rendered");
-equal(trayWidth, 84); // 92px slot minus 8px gap (previously 74px)
+equal(trayWidth, 84 * 0.99); // Keep the gesture fixture near its original scale.
 const inner = savedPocket.find((g) => g.ids[0] === 4);
 inner.inPocket = false;
 inner.x = inner.y = 0;
@@ -888,12 +894,12 @@ assert.equal(
 tray.dataset.position = "right";
 tray.cssWidth = 180;
 tray.cssHeight = 220;
-pocketGame.setPocketSize(100);
+pocketGame.setPocketSize(60);
 flingTest(true);
 tray.dataset.position = "bottom";
 tray.cssWidth = 320;
 tray.cssHeight = 86;
-pocketGame.setPocketSize(100);
+pocketGame.setPocketSize(60);
 tray.onkeydown({ key: "Home", preventDefault() {} });
 flush();
 assert.equal(shownPocket, 9);
@@ -1068,7 +1074,7 @@ tray.getBoundingClientRect = () => ({
   left: 910,
   top: 50,
 });
-pocketGame.setPocketSize(100);
+pocketGame.setPocketSize(60);
 tray.onkeydown({ key: "Home", preventDefault() {} });
 flush();
 const rightPiece = savedPocket[0];
@@ -1126,7 +1132,7 @@ tray.dataset.position = "bottom";
 tray.cssWidth = 320;
 tray.cssHeight = 86;
 tray.getBoundingClientRect = bottomRect;
-pocketGame.setPocketSize(100);
+pocketGame.setPocketSize(60);
 flush();
 console.log(
   "Bottom and right pocket outward overshoot returns the piece to the pocket",
@@ -1135,7 +1141,7 @@ console.log(
 // Widen the lower pocket until every piece fits. Both mouse and touch
 // must lift the piece during a horizontal gesture, even inside the pocket.
 tray.cssWidth = 1100;
-pocketGame.setPocketSize(100);
+pocketGame.setPocketSize(60);
 tray.onkeydown({ key: "Home", preventDefault() {} });
 flush();
 for (const pointerType of ["mouse", "touch"]) {
@@ -1161,7 +1167,7 @@ flush();
 assert.deepEqual([...traySprites.entries()], allSlots);
 console.log("Non-scrollable bottom and side pockets allow parallel dragging");
 tray.cssWidth = 320;
-pocketGame.setPocketSize(100);
+pocketGame.setPocketSize(60);
 flush();
 
 pocketGame.setPocketEnabled(false);

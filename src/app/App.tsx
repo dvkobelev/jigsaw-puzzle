@@ -11,7 +11,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useAtom, useAtomValue } from "jotai";
 import { settings, settingsWriteErrors } from "./settings/settings";
 import { gridsFor, nearestGrid } from "../ui/setup/grid";
-import { resolvePocketPosition, maxPocketWidth } from "../engine/pocket/pocket";
+import {
+  resolvePocketPosition,
+  maxPocketWidth,
+  effectivePocketScale,
+} from "../engine/pocket/pocket";
 import { LibraryScreen, type LibraryTab } from "../ui/library/gallery";
 import { latestActiveParties } from "../library/storage/party-summary";
 import { newId } from "../library/storage/library";
@@ -251,7 +255,10 @@ export function App() {
           dragLayer={dragLayer}
           pocketEnabled={pocketEnabled}
           pocketPosition={pocketPosition}
-          pocketSize={pocketSize}
+          pocketScale={effectivePocketScale(
+            pocketSize,
+            session.cols * session.rows,
+          )}
           pocketCount={pocketCount}
           sidePitch={sidePitch}
           maxColumns={maxColumns}

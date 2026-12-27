@@ -13,6 +13,8 @@ import {
   validPocketMode,
   validPocketWidth,
   validPocketSize,
+  pocketBaseScale,
+  defaultPocketSize,
 } from "../../engine/pocket/pocket";
 import {
   validRasterQuality,
@@ -100,7 +102,23 @@ export const settings = {
         : 0,
     false,
   ),
-  pocketSize: numberSettingAtom("pocketSize", validPocketSize),
+  // The new adjustment has a different neutral value. Read legacy sizes
+  // without rewriting them until the user actually changes the setting.
+  pocketSize: settingAtom(
+    "pocketSizeAdjustment",
+    (raw) => {
+      if (raw !== null) return validPocketSize(Number(raw));
+      try {
+        const legacy = localStorage.getItem("pocketSize");
+        return legacy === null
+          ? defaultPocketSize
+          : validPocketSize(Number(legacy) / pocketBaseScale);
+      } catch {
+        return defaultPocketSize;
+      }
+    },
+    validPocketSize,
+  ),
   rasterQuality: numberSettingAtom("rasterQuality", validRasterQuality),
   rasterBudget: numberSettingAtom("rasterBudget", validRasterBudget),
 };

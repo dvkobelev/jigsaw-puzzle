@@ -62,10 +62,22 @@ assert.deepEqual(pocketCell(compact, 4, 10), { x: 79, y: 58 });
 console.log(
   "Pocket auto layout, columns, hit coordinates, scroll bounds and reflow passed",
 );
-const { pocketMetrics, validPocketSize } = await import("./pocket.ts");
+const { pocketMetrics, validPocketSize, effectivePocketScale } =
+  await import("./pocket.ts");
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8);
+near(effectivePocketScale(100, 300), 1.1);
+near(effectivePocketScale(100, 1000), 1.1);
+near(effectivePocketScale(100, 24), 1.65);
+near(effectivePocketScale(100, 12), 1.65);
+near(effectivePocketScale(120, 24), 1.98);
+assert.ok(
+  effectivePocketScale(100, 100) > 1.1 && effectivePocketScale(100, 100) < 1.65,
+);
 const regular = pocketMetrics(true, Infinity, 100, 170, 170, 148, 148);
 const larger = pocketMetrics(true, Infinity, 125, 170, 170, 148, 148);
-assert.equal(larger.thumbnailScale, regular.thumbnailScale * 1.25);
+near(larger.thumbnailScale, regular.thumbnailScale * 1.25);
+const child = pocketMetrics(true, Infinity, 100, 170, 170, 148, 148, 24);
+near(child.thumbnailScale, regular.thumbnailScale * 1.5);
 assert.ok(Math.abs(larger.pitchX - regular.pitchX * 1.25) <= 1);
 assert.equal(validPocketSize(undefined), 100);
 assert.equal(validPocketSize(1000), 150);

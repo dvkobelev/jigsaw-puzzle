@@ -39,7 +39,7 @@ const store = createStore();
 const initial = api.readGameSettings(store);
 assert.equal(initial.background, "#8899aa");
 assert.equal(initial.rasterQuality, 200);
-assert.equal(initial.pocketSize, 130);
+assert.equal(initial.pocketSize, 120);
 assert.equal(initial.overlapEffect, "off");
 const methods = [
   ["background", "setBackground", "#123456"],

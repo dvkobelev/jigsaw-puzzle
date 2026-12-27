@@ -233,6 +233,30 @@ try {
   const badge = garden.locator("..").getByTestId("library-progress-badge");
   await badge.waitFor();
   assert.equal(await badge.innerText(), "80%");
+  const done = card("Доломиты")
+    .locator("..")
+    .getByRole("img", { name: "Уже собрано" });
+  await done.waitFor();
+  const markerStyle = (marker) =>
+    marker.evaluate((el) => {
+      const {
+        backgroundColor,
+        height,
+        borderRadius,
+        boxShadow,
+        pointerEvents,
+      } = getComputedStyle(el);
+      return {
+        backgroundColor,
+        height,
+        borderRadius,
+        boxShadow,
+        pointerEvents,
+      };
+    });
+  assert.deepEqual(await markerStyle(done), await markerStyle(badge));
+  assert.equal((await markerStyle(done)).backgroundColor, "rgb(255, 255, 255)");
+  assert.equal((await markerStyle(done)).pointerEvents, "none");
   await garden.tap();
   const prompt = page.getByTestId("resume-party");
   await prompt.waitFor();

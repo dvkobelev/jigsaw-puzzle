@@ -13,7 +13,7 @@ export function GameBoard({
   dragLayer,
   pocketEnabled,
   pocketPosition,
-  pocketSize,
+  pocketScale,
   pocketCount,
   sidePitch,
   maxColumns,
@@ -31,7 +31,7 @@ export function GameBoard({
   dragLayer: RefObject<HTMLCanvasElement | null>;
   pocketEnabled: boolean;
   pocketPosition: PocketPosition;
-  pocketSize: number;
+  pocketScale: number;
   pocketCount: number;
   sidePitch: number;
   maxColumns: number;
@@ -66,7 +66,7 @@ export function GameBoard({
         {
           background: boardPalette(background).surface,
           "--pocket-width": effectivePocketWidth + "px",
-          "--pocket-scale": pocketSize / 100,
+          "--pocket-scale": pocketScale,
         } as CSSProperties
       }
     >

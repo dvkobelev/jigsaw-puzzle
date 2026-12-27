@@ -1086,6 +1086,7 @@ export function game(
       spriteHeight,
       maxShapeWidth,
       maxShapeHeight,
+      tiles.length,
     );
   }
   function reportPocketPitch() {
