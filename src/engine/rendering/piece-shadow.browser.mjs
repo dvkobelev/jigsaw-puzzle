@@ -13,10 +13,28 @@ try {
   await page.goto(url);
   const mask = await page.evaluate(async () => {
     const { game } = await import("./src/engine/game.ts");
-    const { createPieceEffect } =
+    const { createCoverageTest, createPieceEffect } =
       await import("./src/engine/rendering/piece-shadow.ts");
     const rect = new Path2D();
     rect.rect(0, 0, 100, 100);
+    const { covered, release } = createCoverageTest();
+    const tile = (x, width, path = new Path2D()) => {
+      if (path !== rect) path.rect(0, 0, width, 100);
+      return {
+        x,
+        y: 0,
+        path,
+        bounds: { left: 0, top: 0, right: width, bottom: 100 },
+      };
+    };
+    const upper = tile(0, 100, rect);
+    const coverage = {
+      corner: covered(upper, new Set([{ ...tile(90, 100), y: 90 }])),
+      edge: covered(upper, new Set([tile(4, 100)])),
+      gap: covered(upper, new Set([tile(0, 48), tile(52, 48)])),
+      full: covered(upper, new Set([tile(0, 50), tile(50, 50)])),
+    };
+    release();
     const shadow = createPieceEffect(rect, 180, 180, 40, 100, 1.5, "shadow", 4);
     const relief = createPieceEffect(rect, 180, 180, 40, 100, 1.5, "relief", 4);
     function sample(canvas) {
@@ -83,7 +101,7 @@ try {
     }
     const groups = [
       {
-        ids: [0, 1, 4, 5, 6],
+        ids: [0, 1, 2, 4, 5, 6, 8, 9],
         x: 0,
         y: 0,
         locked: true,
@@ -94,6 +112,7 @@ try {
       window.shadowState = state;
     });
     return {
+      coverage,
       center: alpha(pixels, 135, 135),
       max,
       maxLight,
@@ -104,6 +123,12 @@ try {
       reliefFalloff: alpha(reliefPixels, 65, 135),
       reliefCenter: alpha(reliefPixels, 135, 135),
     };
+  });
+  assert.deepEqual(mask.coverage, {
+    corner: false,
+    edge: false,
+    gap: false,
+    full: true,
   });
   assert.equal(mask.center, 0, "shadow never darkens the interior");
   assert.equal(mask.corner, 0);
@@ -121,20 +146,34 @@ try {
     });
   const setMode = (mode) =>
     page.evaluate((mode) => window.shadowGame.setOverlapEffect(mode), mode);
+  const pieceCount = 9;
+  const shadowIndex = pieceCount - 1;
   await setMode("shadow");
   assert.equal(
     (await draws()).base.length,
-    6,
+    pieceCount,
     "loaded overlaps have no shadow",
   );
   const scale = (500 * 0.94) / 400;
   const at = (world) => (500 - 400 * scale) / 2 + world * scale;
   await page.mouse.move(at(150), at(150));
   await page.mouse.down();
+  await page.mouse.move(at(290), at(290));
+  await page.mouse.up();
+  assert.equal(
+    (await draws()).base.length,
+    pieceCount,
+    "corner overlap has no shadow",
+  );
+  await page.mouse.down();
   await page.mouse.move(at(350), at(350));
   assert.equal((await draws()).top.length, 1, "only the piece while dragging");
   await page.mouse.up();
-  assert.equal((await draws()).base.length, 6, "no shadow on empty field");
+  assert.equal(
+    (await draws()).base.length,
+    pieceCount,
+    "no shadow on empty field",
+  );
   await setMode("off");
   await page.mouse.down();
   await page.mouse.move(at(150), at(150));
@@ -146,16 +185,20 @@ try {
   await page.mouse.up();
   assert.equal(
     (await draws()).base.length,
-    6,
+    pieceCount,
     "stacked drop has no effect by default",
   );
   await setMode("shadow");
   const dropped = await draws();
-  assert.equal(dropped.base.length, 7, "unconnected drop adds one shadow");
-  const halo = dropped.base[5];
+  assert.equal(
+    dropped.base.length,
+    pieceCount + 1,
+    "fully supported drop adds one shadow",
+  );
+  const halo = dropped.base[shadowIndex];
   assert.equal(halo.alpha, 1, "the settings change takes effect immediately");
   assert.ok(
-    halo.drawnWidth > dropped.base[6].drawnWidth,
+    halo.drawnWidth > dropped.base[shadowIndex + 1].drawnWidth,
     "halo is below its piece",
   );
   assert.ok(
@@ -172,12 +215,12 @@ try {
     );
   await zoom(1.05);
   assert.equal(
-    (await draws()).base[5].id,
+    (await draws()).base[shadowIndex].id,
     halo.id,
     "nearby zoom reuses the shadow",
   );
   await zoom(2);
-  const enlarged = (await draws()).base[5];
+  const enlarged = (await draws()).base[shadowIndex];
   assert.notEqual(
     enlarged.id,
     halo.id,
@@ -202,28 +245,42 @@ try {
   );
   await page.waitForFunction(
     (id) =>
-      window.shadowDraws.base.some((draw) => draw.id === id && draw.alpha === 1),
+      window.shadowDraws.base.some(
+        (draw) => draw.id === id && draw.alpha === 1,
+      ),
     enlarged.id,
   );
 
   await setMode("relief");
   const relieved = (await draws()).base;
-  assert.equal(relieved.length, 7, "relief adds one overlay");
+  assert.equal(relieved.length, pieceCount + 1, "relief adds one overlay");
   assert.equal(
-    relieved[5].id,
-    dropped.base[6].id,
+    relieved[shadowIndex].id,
+    dropped.base[shadowIndex + 1].id,
     "relief is drawn over the piece",
   );
-  assert.notEqual(relieved[6].id, halo.id, "relief uses a different texture");
+  assert.notEqual(
+    relieved[shadowIndex + 1].id,
+    halo.id,
+    "relief uses a different texture",
+  );
   await setMode("both");
   const combined = (await draws()).base;
-  assert.equal(combined.length, 8, "both mode draws two effects");
-  assert.equal(combined[6].id, relieved[5].id, "the piece is between the effects");
-  assert.notEqual(combined[5].id, combined[7].id, "the effects use separate textures");
+  assert.equal(combined.length, pieceCount + 2, "both mode draws two effects");
+  assert.equal(
+    combined[shadowIndex + 1].id,
+    relieved[shadowIndex].id,
+    "the piece is between the effects",
+  );
+  assert.notEqual(
+    combined[shadowIndex].id,
+    combined[shadowIndex + 2].id,
+    "the effects use separate textures",
+  );
   await setMode("off");
   assert.equal(
     (await draws()).base.length,
-    6,
+    pieceCount,
     "off removes the overlay immediately",
   );
   await setMode("both");
@@ -231,8 +288,12 @@ try {
   await page.mouse.down();
   await page.waitForFunction(() => {
     const [shadow, piece, relief] = window.shadowDraws.top;
-    return piece?.alpha === 1 && shadow?.alpha > 0 && shadow.alpha < 1 &&
-      shadow.alpha === relief?.alpha;
+    return (
+      piece?.alpha === 1 &&
+      shadow?.alpha > 0 &&
+      shadow.alpha < 1 &&
+      shadow.alpha === relief?.alpha
+    );
   });
   await page.mouse.move(at(250), at(250));
   await page.mouse.up();
@@ -240,7 +301,7 @@ try {
     () => window.shadowState.length === 1 && window.shadowState[0].locked,
   );
   const snapped = await draws();
-  assert.equal(snapped.base.length, 6);
+  assert.equal(snapped.base.length, pieceCount);
   assert.equal(snapped.top.length, 0, "snap does not animate any shadow");
   await page.evaluate(() => window.shadowGame.destroy());
   console.log(

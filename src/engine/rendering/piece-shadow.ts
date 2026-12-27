@@ -11,31 +11,84 @@ export function validOverlapEffect(value: unknown): OverlapEffect {
     : "off";
 }
 
-type Position = { x: number; y: number };
+type Bounds = { left: number; top: number; right: number; bottom: number };
+type Silhouette = { x: number; y: number; bounds: Bounds; path: Path2D };
+type CoverageTest = (piece: Silhouette, below: Set<Silhouette>) => boolean;
 
-// Use nominal tile rectangles to exclude adjacent tabs and test stacking
-// only on board edits, not during camera movement.
+export function createCoverageTest() {
+  const size = 64;
+  let context: CanvasRenderingContext2D | undefined;
+  const covered: CoverageTest = (piece, below) => {
+    if (!context) {
+      const canvas = document.createElement("canvas");
+      canvas.width = size * 2;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) throw new Error("Piece coverage canvas unavailable");
+      context = ctx;
+    }
+    const ctx = context;
+    const { left, top, right, bottom } = piece.bounds;
+    const sx = size / (right - left),
+      sy = size / (bottom - top);
+    const underlay = new Path2D();
+    const offset = new DOMMatrix();
+    for (const lower of below) {
+      offset.e = lower.x - piece.x;
+      offset.f = lower.y - piece.y;
+      underlay.addPath(lower.path, offset);
+    }
+    ctx.resetTransform();
+    ctx.clearRect(0, 0, size * 2, size);
+    function paintMask(path: Path2D, x: number) {
+      const clip = new Path2D();
+      clip.rect(x, 0, size, size);
+      ctx.save();
+      ctx.clip(clip);
+      ctx.setTransform(sx, 0, 0, sy, x - left * sx, -top * sy);
+      ctx.fill(path);
+      ctx.restore();
+    }
+    paintMask(piece.path, 0);
+    paintMask(underlay, size);
+    const { data } = ctx.getImageData(0, 0, size * 2, size);
+    // Ignore subpixel antialiasing at the edges of the sampled silhouettes.
+    for (let row = 0; row < data.length; row += size * 8)
+      for (let i = row + 3; i < row + size * 4; i += 4)
+        if (data[i] >= 128 && data[i + size * 4] < 128) return false;
+    return true;
+  };
+  return {
+    covered,
+    release() {
+      if (context) context.canvas.width = context.canvas.height = 0;
+      context = undefined;
+    },
+  };
+}
+
 export function overlappingPieces(
   groups: readonly Group[],
-  tiles: Position[],
+  tiles: Silhouette[],
   width: number,
   height: number,
   dropped: WeakSet<Group>,
+  covered: CoverageTest,
 ): Set<number> {
   let last = groups.length - 1;
   while (last > 0 && !dropped.has(groups[last])) last--;
   const result = new Set<number>();
   if (last <= 0) return result;
-  const cells = new Map<string, Position[]>();
-  function* keys(x: number, y: number) {
+  const cells = new Map<string, Silhouette[]>();
+  function* keys({ x, y, bounds }: Silhouette) {
     for (
-      let row = Math.floor(y / height);
-      row < Math.ceil((y + height) / height);
+      let row = Math.floor((y + bounds.top) / height);
+      row < Math.ceil((y + bounds.bottom) / height);
       row++
     )
       for (
-        let col = Math.floor(x / width);
-        col < Math.ceil((x + width) / width);
+        let col = Math.floor((x + bounds.left) / width);
+        col < Math.ceil((x + bounds.right) / width);
         col++
       )
         yield col + ":" + row;
@@ -44,28 +97,37 @@ export function overlappingPieces(
     const group = groups[i];
     const positions = group.ids.map((id) => ({
       id,
+      path: tiles[id].path,
+      bounds: tiles[id].bounds,
       x: tiles[id].x + group.x,
       y: tiles[id].y + group.y,
     }));
     if (!group.locked && dropped.has(group))
-      for (const { id, x, y } of positions)
-        for (const key of keys(x, y))
-          if (
-            cells
-              .get(key)
-              ?.some(
-                (p) =>
-                  Math.abs(p.x - x) < width * 0.92 &&
-                  Math.abs(p.y - y) < height * 0.92,
-              )
-          ) {
-            result.add(id);
-            break;
-          }
+      for (const piece of positions) {
+        const centerX = piece.x + width / 2,
+          centerY = piece.y + height / 2;
+        const centerCell = cells.get(
+          Math.floor(centerX / width) + ":" + Math.floor(centerY / height),
+        );
+        if (
+          !centerCell?.some(
+            ({ x, y, bounds }) =>
+              x + bounds.left <= centerX &&
+              centerX <= x + bounds.right &&
+              y + bounds.top <= centerY &&
+              centerY <= y + bounds.bottom,
+          )
+        )
+          continue;
+        const below = new Set<Silhouette>();
+        for (const key of keys(piece))
+          for (const lower of cells.get(key) ?? []) below.add(lower);
+        if (covered(piece, below)) result.add(piece.id);
+      }
     // Insert after checking so the parts of one group never shade each other.
     if (i === last) break;
     for (const p of positions)
-      for (const key of keys(p.x, p.y)) {
+      for (const key of keys(p)) {
         const cell = cells.get(key);
         if (cell) cell.push(p);
         else cells.set(key, [p]);
@@ -92,7 +154,17 @@ export function createPieceEffect(
   ctx.translate(pad, pad);
   if (mode === "relief") {
     ctx.clip(path);
-    bevel(ctx, path, cellSize, pad, geometry, width, height, "source-over", 1.65);
+    bevel(
+      ctx,
+      path,
+      cellSize,
+      pad,
+      geometry,
+      width,
+      height,
+      "source-over",
+      1.65,
+    );
     return canvas;
   }
   ctx.fillStyle = "#000";

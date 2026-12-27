@@ -21,7 +21,9 @@ class FakePath {
   bezierCurveTo() {}
   closePath() {}
   rect() {}
+  addPath() {}
 }
+let coverageReads = 0;
 class Canvas {
   width = 300;
   height = 150;
@@ -48,6 +50,10 @@ class Canvas {
     isPointInPath() {
       return true;
     },
+    getImageData() {
+      coverageReads++;
+      return { data: new Uint8ClampedArray(0) };
+    },
   };
   getContext() {
     return this.ctx;
@@ -70,6 +76,7 @@ let resize,
   nextId = 0;
 const frames = new Map();
 globalThis.Path2D = FakePath;
+globalThis.DOMMatrix = class {};
 globalThis.document = { createElement: () => new Canvas() };
 globalThis.window = { addEventListener() {}, removeEventListener() {} };
 globalThis.devicePixelRatio = 1;
@@ -634,8 +641,11 @@ const dropFrame = performance.now();
 flush(dropFrame);
 flush(dropFrame + 200);
 finishComposition(rebuilt, previousDraws + 601);
+const readsAfterDrop = coverageReads;
+assert.ok(readsAfterDrop > 0, "the overlapping drop checks silhouette coverage");
 overviewGame.zoom(0.95);
 flush();
+assert.equal(coverageReads, readsAfterDrop, "camera changes reuse coverage");
 assert.equal(overviewDraws.length, 1, "sharp overview includes dropped shadow");
 assert.equal(overviewDraws[0][0], rebuilt);
 overviewGame.destroy();
