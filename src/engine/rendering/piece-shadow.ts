@@ -136,6 +136,45 @@ export function overlappingPieces(
   return result;
 }
 
+// Reserve enough room for every simultaneously visible layer, rounded to
+// a stable bucket so small changes in the viewport do not resize the cache.
+export function effectLayerBudget(totalPixels: number, visibleLayers: number) {
+  const bucket = 2 ** Math.ceil(Math.log2(Math.max(2, visibleLayers)));
+  return Math.max(1, Math.floor(totalPixels / bucket));
+}
+
+export function effectRaster(
+  width: number,
+  height: number,
+  scale: number,
+  pixelBudget: number,
+) {
+  const rounded = 2 ** (Math.ceil(2 * Math.log2(scale)) / 2);
+  const limit = Math.min(
+    Math.max(scale, rounded),
+    Math.sqrt(pixelBudget / (width * height)),
+    2048 / Math.max(width, height),
+  );
+  let rasterWidth = Math.max(1, Math.ceil(width * limit));
+  let rasterHeight = Math.max(1, Math.ceil(height * limit));
+  // Ceiling each axis can exceed the pixel budget, especially on thin
+  // images. Clamp the actual dimensions, not just the requested scale.
+  if (rasterWidth * rasterHeight > pixelBudget) {
+    rasterWidth = Math.max(1, Math.floor(width * limit));
+    rasterHeight = Math.max(1, Math.floor(height * limit));
+    if (rasterWidth * rasterHeight > pixelBudget) {
+      if (rasterWidth >= rasterHeight)
+        rasterWidth = Math.max(1, Math.floor(pixelBudget / rasterHeight));
+      else rasterHeight = Math.max(1, Math.floor(pixelBudget / rasterWidth));
+    }
+  }
+  return {
+    width: rasterWidth,
+    height: rasterHeight,
+    scale: Math.min(rasterWidth / width, rasterHeight / height),
+  };
+}
+
 export function createPieceEffect(
   path: Path2D,
   width: number,
@@ -145,10 +184,11 @@ export function createPieceEffect(
   scale: number,
   mode: OverlapLayer,
   geometry: GeometryVersion,
+  raster?: { width: number; height: number },
 ) {
   const canvas = document.createElement("canvas");
-  canvas.width = Math.ceil(width * scale);
-  canvas.height = Math.ceil(height * scale);
+  canvas.width = raster?.width ?? Math.ceil(width * scale);
+  canvas.height = raster?.height ?? Math.ceil(height * scale);
   const ctx = canvas.getContext("2d")!;
   ctx.scale(canvas.width / width, canvas.height / height);
   ctx.translate(pad, pad);

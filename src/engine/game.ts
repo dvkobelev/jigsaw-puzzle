@@ -2,6 +2,8 @@ import { shuffleInPlace } from "../shared/shuffle";
 import { overviewRaster, overviewMinimumPieces } from "./rendering/overview";
 import {
   createPieceEffect,
+  effectRaster,
+  effectLayerBudget,
   createCoverageTest,
   overlappingPieces,
   validOverlapEffect,
@@ -19,11 +21,7 @@ import {
   validRasterBudget,
   type RasterInfo,
 } from "./rendering/raster";
-import {
-  cut,
-  geometryPadding,
-  type GeometryVersion,
-} from "./geometry/cut";
+import { cut, geometryPadding, type GeometryVersion } from "./geometry/cut";
 import { bevel } from "./rendering/bevel";
 import {
   connect,
@@ -397,11 +395,9 @@ export function game(
   const flashes = new Map<number, { start: number; intensity: number }>();
   const droppedEffects = new WeakSet<Group>();
   const { covered, release: releaseCoverage } = createCoverageTest();
-  const effectSprites = new Map<
-    number,
-    { canvas: HTMLCanvasElement; scale: number }
-  >();
+  const effectSprites = new Map<number, HTMLCanvasElement>();
   const effectBudget = 4_000_000;
+  let effectTextureBudget = effectLayerBudget(effectBudget, 0);
   let effectPixels = 0;
   let effectPieces: Set<number> | undefined;
   let paintedEffects: Set<number> | undefined;
@@ -422,10 +418,8 @@ export function game(
         if (from === to) effectFades.delete(id);
         else effectFades.set(id, { start: now, from, to });
       }
-      for (const id of paintedEffects)
-        if (!next.has(id)) fade(id, 1, 0);
-      for (const id of next)
-        if (!paintedEffects.has(id)) fade(id, 0, 1);
+      for (const id of paintedEffects) if (!next.has(id)) fade(id, 1, 0);
+      for (const id of next) if (!paintedEffects.has(id)) fade(id, 0, 1);
       for (const id of effectFades.keys()) {
         const group = owner[id];
         if (!droppedEffects.has(group) || !onBoard(group))
@@ -441,31 +435,50 @@ export function game(
   function releaseEffect(key: number) {
     const cached = effectSprites.get(key);
     if (!cached) return;
-    const { canvas } = cached;
+    const canvas = cached;
     effectPixels -= canvas.width * canvas.height;
     canvas.width = canvas.height = 0;
     effectSprites.delete(key);
   }
   function effectSprite(
     id: number,
-    scale: number,
+    requestedScale: number,
     mode: OverlapLayer,
+    pixelLimit = effectTextureBudget,
+    navigating = false,
   ) {
     const key = id * 2 + (mode === "relief" ? 1 : 0);
     const cached = effectSprites.get(key);
-    if (cached && cached.scale >= scale) {
-      effectSprites.delete(key);
-      effectSprites.set(key, cached);
-      return cached.canvas;
-    }
-    releaseEffect(key);
-    // Round up to reuse textures across nearby zoom levels without upscaling.
-    const sampleScale = Math.max(
-      scale,
-      2 ** (Math.ceil(2 * Math.log2(scale)) / 2),
+    const target = effectRaster(
+      shadowWidth,
+      shadowHeight,
+      requestedScale,
+      pixelLimit,
     );
-    const pixels =
-      Math.ceil(shadowWidth * sampleScale) * Math.ceil(shadowHeight * sampleScale);
+    const fits = cached && cached.width * cached.height <= pixelLimit;
+    const sharp =
+      fits && cached.width >= target.width && cached.height >= target.height;
+    if (sharp || (navigating && fits)) {
+      if (!sharp) scheduleOverviewRestore();
+      effectSprites.delete(key);
+      effectSprites.set(key, cached!);
+      return cached!;
+    }
+    // Camera navigation may sample the old texture temporarily. Build an
+    // inexpensive texture if it has not been painted before, and improve
+    // it after the same idle interval used by the board overview.
+    const sample = navigating
+      ? effectRaster(
+          shadowWidth,
+          shadowHeight,
+          requestedScale,
+          Math.min(pixelLimit, 256 ** 2),
+        )
+      : target;
+    if (sample.width < target.width || sample.height < target.height)
+      scheduleOverviewRestore();
+    releaseEffect(key);
+    const pixels = sample.width * sample.height;
     for (const oldest of effectSprites.keys()) {
       if (effectPixels + pixels <= effectBudget) break;
       releaseEffect(oldest);
@@ -476,11 +489,12 @@ export function game(
       shadowHeight,
       pad + shadowInset,
       u,
-      sampleScale,
+      sample.scale,
       mode,
       geometry,
+      sample,
     );
-    effectSprites.set(key, { canvas, scale: sampleScale });
+    effectSprites.set(key, canvas);
     effectPixels += pixels;
     return canvas;
   }
@@ -494,10 +508,7 @@ export function game(
     y: number;
     width: number;
     height: number;
-  } & (
-    | { sprite: HTMLCanvasElement }
-    | { effect: number; mode: OverlapLayer }
-  );
+  } & ({ sprite: HTMLCanvasElement } | { effect: number; mode: OverlapLayer });
   type OverviewPlan = {
     pieces: OverviewPiece[];
     left: number;
@@ -515,6 +526,15 @@ export function game(
   function cancelOverviewRestore() {
     clearTimeout(overviewRestore);
     overviewRestore = undefined;
+  }
+  function scheduleOverviewRestore() {
+    if (overviewRestore !== undefined) return;
+    overviewRestore = setTimeout(() => {
+      overviewRestore = undefined;
+      baseDirty = true;
+      overviewForCamera = false;
+      request(false);
+    }, 140);
   }
   function invalidateOverview() {
     effectPieces = undefined;
@@ -553,8 +573,27 @@ export function game(
       y = tile.y + group.y - pad - shadowInset;
     return { x, y, width: shadowWidth, height: shadowHeight };
   }
-  function visibleEffect({ x, y, width, height }: ReturnType<typeof effectBounds>) {
+  function visibleEffect({
+    x,
+    y,
+    width,
+    height,
+  }: ReturnType<typeof effectBounds>) {
     return visibleSprite(x, y, base, width, height);
+  }
+  function updateEffectTextureBudget() {
+    // All visible effects (and the lifted fading piece) must fit together,
+    // including both shadow and relief. Otherwise LRU repeatedly evicts
+    // textures used later in the same frame.
+    const ids = new Set(effectPieces);
+    for (const id of effectFades.keys()) ids.add(id);
+    let count = 0;
+    for (const id of ids)
+      if (owner[id] === drag || visibleEffect(effectBounds(id))) count++;
+    effectTextureBudget = effectLayerBudget(
+      effectBudget,
+      count * (overlapEffect === "both" ? 2 : 1),
+    );
   }
   function effectDamage(): Damage | undefined {
     const damage = { left: base.width, top: base.height, right: 0, bottom: 0 };
@@ -564,10 +603,12 @@ export function game(
       damage.left = Math.min(damage.left, Math.floor(x * scale + ox) - 1);
       damage.top = Math.min(damage.top, Math.floor(y * scale + oy) - 1);
       damage.right = Math.max(
-        damage.right, Math.ceil((x + width) * scale + ox) + 1,
+        damage.right,
+        Math.ceil((x + width) * scale + ox) + 1,
       );
       damage.bottom = Math.max(
-        damage.bottom, Math.ceil((y + height) * scale + oy) + 1,
+        damage.bottom,
+        Math.ceil((y + height) * scale + oy) + 1,
       );
     }
     damage.left = Math.max(0, damage.left);
@@ -616,7 +657,7 @@ export function game(
         if (effectPieces?.has(id))
           addPiece({ effect: id, mode, ...effectBounds(id) });
       }
-        for (const group of ordered) {
+      for (const group of ordered) {
         if (hasEffectLayer("shadow") && effectPieces?.size)
           for (const id of group.ids) addEffect(id, "shadow");
         for (const id of group.ids) {
@@ -691,6 +732,7 @@ export function game(
                 piece.effect,
                 Math.max(plan.raster.scaleX, plan.raster.scaleY),
                 piece.mode,
+                effectLayerBudget(effectBudget, 0),
               ),
           piece.x,
           piece.y,
@@ -706,7 +748,7 @@ export function game(
       overviewPlan = null;
     }
   }
-  function drawOverview(ctx: CanvasRenderingContext2D, effects?: Set<number>) {
+  function drawOverview(ctx: CanvasRenderingContext2D) {
     const plan = overviewPlan;
     if (!plan || !overviewReady) return false;
     const sharpLimit = plan.raster.maxScale;
@@ -716,10 +758,6 @@ export function game(
     // Restore detailed textures after the camera stops.
     const preview = scale > sharpLimit;
     if (preview) {
-      // Enlarging the overview would also upscale its visible effects.
-      if (effects)
-        for (const id of effects)
-          if (visibleEffect(effectBounds(id))) return false;
       let count = 0;
       for (const piece of plan.pieces) {
         if (
@@ -764,12 +802,7 @@ export function game(
           (right - x) / scaleX,
           (bottom - y) / scaleY,
         );
-        overviewRestore = setTimeout(() => {
-          overviewRestore = undefined;
-          baseDirty = true;
-          overviewForCamera = false;
-          request(false);
-        }, 140);
+        scheduleOverviewRestore();
       } else {
         ctx.drawImage(
           overviewCanvas!,
@@ -819,12 +852,7 @@ export function game(
       return;
     }
     const effects = isBase ? effectPieces : undefined;
-    if (
-      isBase &&
-      overviewForCamera &&
-      !effectFades.size &&
-      drawOverview(ctx, effects)
-    ) {
+    if (isBase && overviewForCamera && !effectFades.size && drawOverview(ctx)) {
       ctx.resetTransform();
       return;
     }
@@ -839,7 +867,19 @@ export function game(
       const { x, y, width, height } = effectBounds(id);
       if (!visibleSprite(x, y, canvas, width, height, damage)) return;
       ctx.globalAlpha = alpha;
-      ctx.drawImage(effectSprite(id, scale, mode), x, y, width, height);
+      ctx.drawImage(
+        effectSprite(
+          id,
+          scale,
+          mode,
+          effectTextureBudget,
+          isBase && overviewForCamera,
+        ),
+        x,
+        y,
+        width,
+        height,
+      );
       ctx.globalAlpha = 1;
     }
     for (const group of ordered) {
@@ -904,6 +944,7 @@ export function game(
           covered,
         );
         updateEffectFades(effectPieces, now);
+        updateEffectTextureBudget();
       }
       render(base, list, now);
       baseDirty = false;
@@ -929,7 +970,8 @@ export function game(
     }
     // Pocket-only frames do not need to clear the full field overlay.
     const activeTop = !!(drag && !transfer) || flashes.size > 0;
-    if (activeTop || topPainted) render(top, drag && !transfer ? [drag] : [], now);
+    if (activeTop || topPainted)
+      render(top, drag && !transfer ? [drag] : [], now);
     topPainted = activeTop;
     paintTransfer(now);
     if (effectFades.size) {
@@ -1234,7 +1276,8 @@ export function game(
         cell.alpha <= 0 ||
         (transfer && group === drag) ||
         pocketBatch?.others.includes(group)
-      ) continue;
+      )
+        continue;
       const tile = tiles[group.ids[0]];
       const pos = pocketThumbnailPosition(group, cell, layout, thumbnailScale);
       ctx.globalAlpha = cell.alpha * (group === drag ? 0.25 : 1);
@@ -1742,12 +1785,13 @@ export function game(
     request();
     if (!joined.length && !a.locked && onBoard(a)) {
       for (const group of placed) droppedEffects.add(group);
+      if (overlapEffect === "off") return;
       const overlaps = overlappingPieces(
         orderedGroups(groups).filter(onBoard),
         tiles,
         w,
         h,
-        overlapEffect === "off" ? new WeakSet(placed) : droppedEffects,
+        droppedEffects,
         covered,
       );
       for (const group of placed) {
@@ -1755,7 +1799,7 @@ export function game(
           droppedEffects.delete(group);
         if (settling) for (const id of group.ids) overlaps.delete(id);
       }
-      if (overlapEffect !== "off") effectPieces = overlaps;
+      effectPieces = overlaps;
     }
   }
   top.onpointerup = (e) => {
@@ -1925,7 +1969,11 @@ export function game(
         drag = g.group!;
         dragStart = { x: drag.x, y: drag.y };
         dragOrigin = "pocket";
-        if (g.canBatch && pocketSelection.has(drag) && pocketSelection.size > 1) {
+        if (
+          g.canBatch &&
+          pocketSelection.has(drag) &&
+          pocketSelection.size > 1
+        ) {
           const others = [...pocketSelection].filter((group) => group !== drag);
           const step = Math.min(
             u * 0.25,
@@ -1998,7 +2046,8 @@ export function game(
         pocketSelection.size &&
         !g.held &&
         !g.moved &&
-        Math.hypot(e.clientX - g.start.x, e.clientY - g.start.y) <= pocketHoldSlop
+        Math.hypot(e.clientX - g.start.x, e.clientY - g.start.y) <=
+          pocketHoldSlop
       ) {
         if (g.group) togglePocketSelection(g.group);
         else clearPocketSelection();

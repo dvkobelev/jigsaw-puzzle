@@ -9,7 +9,7 @@ const bundled = await build({
   platform: "node",
   write: false,
 });
-const { overlappingPieces } = await import(
+const { overlappingPieces, effectRaster, effectLayerBudget } = await import(
   "data:text/javascript;base64," +
     Buffer.from(bundled.outputFiles[0].text).toString("base64")
 );
@@ -42,3 +42,27 @@ assert.deepEqual(shadowed([stacked, anchored], stacked), []);
 assert.deepEqual(shadowed([stacked], stacked), []);
 assert.deepEqual(shadowed([anchored, adjacent], adjacent), []);
 assert.deepEqual(shadowed([negative, otherStack], otherStack), [14]);
+
+// Both layers fit the global budget even at the maximum zoom.
+const budget = 4_000_000;
+const perLayer = effectLayerBudget(budget, 2);
+assert.equal(perLayer, 2_000_000);
+const large = effectRaster(220, 220, 16, perLayer);
+assert.ok(large.width * large.height * 2 <= budget);
+assert.deepEqual(effectRaster(220, 220, 32, perLayer), large);
+assert.equal(effectLayerBudget(budget, 3), effectLayerBudget(budget, 4));
+assert.equal(effectLayerBudget(budget, 5), 500_000);
+for (const [w, h] of [
+  [1, 100000],
+  [100000, 1],
+  [220, 220],
+  [720, 1],
+]) {
+  for (const limit of [100, 10000, perLayer]) {
+    const sample = effectRaster(w, h, 16, limit);
+    assert.ok(sample.width * sample.height <= limit);
+    assert.ok(Math.max(sample.width, sample.height) <= 2048);
+  }
+}
+const normal = effectRaster(180, 180, 1.5, perLayer);
+assert.ok(normal.scale >= 1.5);

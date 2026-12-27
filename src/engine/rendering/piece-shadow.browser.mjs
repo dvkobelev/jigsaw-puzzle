@@ -220,11 +220,20 @@ try {
     "nearby zoom reuses the shadow",
   );
   await zoom(2);
+  assert.equal(
+    (await draws()).base[shadowIndex].id,
+    halo.id,
+    "camera navigation temporarily reuses the shadow",
+  );
+  await page.waitForFunction(
+    ({ index, id }) => window.shadowDraws.base[index]?.id !== id,
+    { index: shadowIndex, id: halo.id },
+  );
   const enlarged = (await draws()).base[shadowIndex];
   assert.notEqual(
     enlarged.id,
     halo.id,
-    "zoom in regenerates an undersized texture",
+    "idle after zoom regenerates an undersized texture",
   );
   assert.ok(
     enlarged.sourceWidth >= enlarged.drawnWidth &&

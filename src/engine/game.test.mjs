@@ -642,12 +642,44 @@ flush(dropFrame);
 flush(dropFrame + 200);
 finishComposition(rebuilt, previousDraws + 601);
 const readsAfterDrop = coverageReads;
-assert.ok(readsAfterDrop > 0, "the overlapping drop checks silhouette coverage");
+assert.ok(
+  readsAfterDrop > 0,
+  "the overlapping drop checks silhouette coverage",
+);
 overviewGame.zoom(0.95);
 flush();
 assert.equal(coverageReads, readsAfterDrop, "camera changes reuse coverage");
 assert.equal(overviewDraws.length, 1, "sharp overview includes dropped shadow");
 assert.equal(overviewDraws[0][0], rebuilt);
+const [, , , overviewWidth, overviewHeight] = overviewDraws[0];
+const overlapNativeScale = Math.min(
+  rebuilt.width / overviewWidth,
+  rebuilt.height / overviewHeight,
+);
+const selectedCenter = screen(
+  overviewBase.ctx.transform,
+  upper.x + ((upper.ids[0] % 20) + 0.5) * tileWidth,
+  upper.y + (Math.floor(upper.ids[0] / 20) + 0.5) * tileHeight,
+);
+overviewGame.zoom(
+  (overlapNativeScale * 1.15) / overviewBase.ctx.transform.scale,
+  selectedCenter.x,
+  selectedCenter.y,
+);
+flush();
+assert.equal(
+  overviewDraws.length,
+  1,
+  "overlap does not disable medium zoom preview",
+);
+assert.equal(overviewDraws[0][0], rebuilt);
+assert.equal(overviewDraws[0].length, 9);
+await new Promise((resolve) => setTimeout(resolve, 165));
+flush();
+assert.ok(
+  overviewDraws.length >= 64,
+  "camera idle restores detailed rendering",
+);
 overviewGame.destroy();
 assert.ok(sprites.every((canvas) => canvas.width === 0 && canvas.height === 0));
 globalThis.devicePixelRatio = 1;
@@ -1287,3 +1319,80 @@ assert.equal(
 console.log(
   "Pocket anchor by tile identity: scrolling, reopening, size, orientation and missing IDs passed",
 );
+
+// Disabled effects do not read coverage masks. The two texture layers fit
+// the shared cache and do not get regenerated on every max-zoom frame.
+{
+  const originalDocument = globalThis.document;
+  globalThis.devicePixelRatio = 2;
+  const allocations = [];
+  globalThis.document = {
+    createElement() {
+      const canvas = new Canvas();
+      allocations.push(canvas);
+      return canvas;
+    },
+  };
+  const base = new Canvas(),
+    top = new Canvas();
+  base.cssWidth = top.cssWidth = base.cssHeight = top.cssHeight = 500;
+  let draws = [];
+  base.ctx.clearRect = () => {
+    draws = [];
+  };
+  base.ctx.drawImage = (sprite, x, y, w, h) =>
+    draws.push({ sprite, w, h, pixels: sprite.width * sprite.height });
+  const groups = [
+    {
+      ids: Array.from({ length: 16 }, (_, i) => i).filter((i) => i !== 10),
+      x: 0,
+      y: 0,
+      locked: true,
+    },
+    { ids: [10], x: -100, y: -100 },
+  ];
+  const instance = game(
+    base,
+    top,
+    { width: 400, height: 400 },
+    4,
+    4,
+    123,
+    groups,
+    () => {},
+    false,
+    undefined,
+    4,
+    {
+      overlapEffect: "off",
+      snapTolerance: 0,
+      touchTolerance: 0,
+      mouseTolerance: 0,
+    },
+  );
+  flush();
+  const reads = coverageReads;
+  const point = screen(base.ctx.transform, 150, 150);
+  top.onpointerdown(e(1, point.x / 2, point.y / 2, "mouse"));
+  top.onpointerup(e(1, point.x / 2, point.y / 2, "mouse"));
+  flush();
+  assert.equal(coverageReads, reads, "disabled effects skip coverage");
+  instance.setOverlapEffect("both");
+  flush();
+  assert.ok(coverageReads > reads, "enabled effects check coverage");
+  instance.zoom(100, point.x, point.y);
+  flush();
+  await new Promise((resolve) => setTimeout(resolve, 165));
+  flush();
+  const effects = draws.filter((d) => d.w > 180);
+  assert.equal(effects.length, 2);
+  assert.ok(effects.reduce((sum, d) => sum + d.pixels, 0) <= 4_000_000);
+  const before = allocations.length;
+  instance.zoom(1, point.x, point.y);
+  flush();
+  assert.equal(allocations.length, before, "max zoom reuses both textures");
+  instance.destroy();
+  assert.ok(allocations.every((c) => c.width === 0 && c.height === 0));
+  globalThis.document = originalDocument;
+  globalThis.devicePixelRatio = 1;
+}
