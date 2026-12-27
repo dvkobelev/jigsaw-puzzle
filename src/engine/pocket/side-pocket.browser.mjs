@@ -95,6 +95,7 @@ try {
     db.close();
   });
   await page.goto(url);
+  await page.getByRole("button", { name: "Мои партии", exact: true }).click();
   await page
     .locator(
       "[data-testid=library-panel][data-active=true][aria-label=Партии] [data-testid=library-card-main]",
@@ -237,6 +238,7 @@ try {
     "position persists on leaving/reopening a party",
   );
   await page.reload();
+  await page.getByRole("button", { name: "Мои партии", exact: true }).click();
   await page
     .locator(
       "[data-testid=library-panel][data-active=true][aria-label=Партии] [data-testid=library-card-main]",

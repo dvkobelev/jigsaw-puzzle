@@ -391,8 +391,12 @@ export function game(
   let layerPainted = false;
   let topPainted = false;
   let baseDirty = true;
+  let snapDamage: Damage | undefined;
   let overviewForCamera = false;
-  const flashes = new Map<number, { start: number; intensity: number }>();
+  const flashes = new Map<
+    number,
+    { start?: number; delay: number; intensity: number }
+  >();
   const droppedEffects = new WeakSet<Group>();
   const { covered, release: releaseCoverage } = createCoverageTest();
   const effectSprites = new Map<number, HTMLCanvasElement>();
@@ -595,10 +599,9 @@ export function game(
       count * (overlapEffect === "both" ? 2 : 1),
     );
   }
-  function effectDamage(): Damage | undefined {
+  function pieceDamage(ids: Iterable<number>): Damage | undefined {
     const damage = { left: base.width, top: base.height, right: 0, bottom: 0 };
-    for (const id of effectFades.keys()) {
-      if (owner[id] === drag) continue;
+    for (const id of ids) {
       const { x, y, width, height } = effectBounds(id);
       damage.left = Math.min(damage.left, Math.floor(x * scale + ox) - 1);
       damage.top = Math.min(damage.top, Math.floor(y * scale + oy) - 1);
@@ -616,6 +619,11 @@ export function game(
     damage.right = Math.min(base.width, damage.right);
     damage.bottom = Math.min(base.height, damage.bottom);
     if (damage.left < damage.right && damage.top < damage.bottom) return damage;
+  }
+  function effectDamage() {
+    return pieceDamage(
+      [...effectFades.keys()].filter((id) => owner[id] !== drag),
+    );
   }
   function orderedGroups(list: Group[]) {
     return [...list.filter((g) => g.locked), ...list.filter((g) => !g.locked)];
@@ -913,6 +921,20 @@ export function game(
     }
     ctx.resetTransform();
   }
+  function renderDamage(list: Group[], now: number, damage: Damage) {
+    const ctx = base.getContext("2d")!;
+    const clip = new Path2D();
+    clip.rect(
+      damage.left,
+      damage.top,
+      damage.right - damage.left,
+      damage.bottom - damage.top,
+    );
+    ctx.save();
+    ctx.clip(clip);
+    render(base, list, now, damage);
+    ctx.restore();
+  }
   function baseGroups() {
     return drag || settling
       ? groups.filter(
@@ -946,7 +968,12 @@ export function game(
         updateEffectFades(effectPieces, now);
         updateEffectTextureBudget();
       }
-      render(base, list, now);
+      // A settled anchored group is unchanged outside the newly joined
+      // pieces. If overlap effects changed, retain the conservative full draw.
+      if (snapDamage && !effectPieces?.size && !effectFades.size)
+        renderDamage(list, now, snapDamage);
+      else render(base, list, now);
+      snapDamage = undefined;
       baseDirty = false;
       overviewForCamera = false;
       scheduleOverview();
@@ -954,18 +981,7 @@ export function game(
       const damage = effectDamage();
       if (damage) {
         // Keep unchanged pixels and paint the affected pieces in board order.
-        const ctx = base.getContext("2d")!;
-        const clip = new Path2D();
-        clip.rect(
-          damage.left,
-          damage.top,
-          damage.right - damage.left,
-          damage.bottom - damage.top,
-        );
-        ctx.save();
-        ctx.clip(clip);
-        render(base, baseGroups(), now, damage);
-        ctx.restore();
+        renderDamage(baseGroups(), now, damage);
       }
     }
     // Pocket-only frames do not need to clear the full field overlay.
@@ -986,6 +1002,9 @@ export function game(
       ctx.setTransform(scale, 0, 0, scale, ox, oy);
       ctx.fillStyle = "#fff6d5";
       for (const [id, flash] of flashes) {
+        // Start the wave on its first painted frame, not during the
+        // pointer event before an expensive board redraw.
+        flash.start ??= now + flash.delay;
         const elapsed = now - flash.start;
         if (elapsed >= flashDuration) {
           flashes.delete(id);
@@ -1009,6 +1028,7 @@ export function game(
   }
   function request(redrawBase = true) {
     if (redrawBase) {
+      snapDamage = undefined;
       baseDirty = true;
       overviewForCamera = false;
       invalidateOverview();
@@ -1018,12 +1038,14 @@ export function game(
   // Lifting or cancelling a piece does not edit the committed board.
   // Keep the overview available for a pinch that starts on a piece.
   function requestUnchangedScene() {
+    snapDamage = undefined;
     effectPieces = undefined;
     baseDirty = true;
     overviewForCamera = false;
     request(false);
   }
   function requestCamera() {
+    snapDamage = undefined;
     baseDirty = true;
     overviewForCamera = true;
     request(false);
@@ -1723,6 +1745,20 @@ export function game(
     const a = drag;
     const batch = pocketBatch;
     const from = transferPose();
+    // Only the simple case is eligible for partial repaint: the existing
+    // board has already been painted without the dragged piece, and there
+    // is exactly one stationary anchored group. No other group may move.
+    const fixedGroups =
+      !baseDirty &&
+      !batch &&
+      !settling &&
+      !edgesOnly &&
+      !effectPieces?.size &&
+      !effectFades.size
+        ? groups.filter((g) => g.locked)
+        : [];
+    const fixed = fixedGroups.length === 1 ? fixedGroups[0] : undefined;
+    const addedIds = fixed ? a.ids.slice() : undefined;
     transfer = undefined;
     drag = undefined;
     dragStart = undefined;
@@ -1759,12 +1795,12 @@ export function game(
     if (joined.length && !reducedMotion) {
       const now = performance.now();
       for (const { id, depth } of connectionWave(joined, a, neighbors)) {
-        const next = { start: now + depth * waveDelay, intensity: 2 ** -depth };
+        const next = { delay: depth * waveDelay, intensity: 2 ** -depth };
         const old = flashes.get(id);
         // Keep a stronger still-active flash rather than cutting it short.
         if (
           !old ||
-          old.start + flashDuration <= now ||
+          (old.start !== undefined && old.start + flashDuration <= now) ||
           next.intensity >= old.intensity
         )
           flashes.set(id, next);
@@ -1781,8 +1817,20 @@ export function game(
         settling = { group: a, from, to, batch, start: performance.now() };
     }
     report();
-    render(top, []);
     request();
+    // A final connection switches to the original image, so it still
+    // needs a full repaint. Other merges may change stacking or position.
+    if (
+      fixed &&
+      addedIds &&
+      a.locked &&
+      a.x === 0 &&
+      a.y === 0 &&
+      a.ids.length !== tiles.length &&
+      a.ids.length === fixed.ids.length + addedIds.length &&
+      owner[fixed.ids[0]] === a
+    )
+      snapDamage = pieceDamage(addedIds);
     if (!joined.length && !a.locked && onBoard(a)) {
       for (const group of placed) droppedEffects.add(group);
       if (overlapEffect === "off") return;

@@ -150,9 +150,9 @@ try {
     db.close();
   });
   await page.goto(URL);
-  await page
-    .getByRole("button", { name: "Мои партии", exact: true, pressed: true })
-    .waitFor();
+  await card("Горное озеро").waitFor();
+  assert.equal(await tab("Галерея").getAttribute("aria-pressed"), "true");
+  await tab("Мои партии").tap();
   await card("Горное озеро").waitFor();
   assert.match(await card("Горное озеро").innerText(), /33%/);
   console.log("Legacy party migrated intact");
@@ -162,6 +162,9 @@ try {
   assert.equal(await oldProgress.getAttribute("aria-valuenow"), "4");
   assert.equal(await oldProgress.getAttribute("aria-valuemax"), "5");
   await page.reload();
+  await card("Японский сад").waitFor();
+  assert.equal(await tab("Галерея").getAttribute("aria-pressed"), "true");
+  await tab("Мои партии").tap();
   await card("Японский сад").waitFor();
   assert.match(await card("Японский сад").innerText(), /80%/);
   const completed = page.getByRole("region", { name: "Завершённые партии" });
@@ -244,9 +247,10 @@ try {
     "4",
   );
   const brandX = () =>
-    page.getByRole("banner").getByText("Пазлы", { exact: true }).evaluate(
-      (brand) => brand.getBoundingClientRect().left,
-    );
+    page
+      .getByRole("banner")
+      .getByText("Пазлы", { exact: true })
+      .evaluate((brand) => brand.getBoundingClientRect().left);
   const gameBrandX = await brandX();
   await page.getByRole("button", { name: "Пазлы — в галерею" }).tap();
   await page.getByTestId("progress-track").waitFor({ state: "hidden" });
@@ -321,6 +325,9 @@ try {
   await openTab("Мои партии");
   assert.equal(await card("Доломиты").count(), 2);
   await page.reload();
+  await card("Доломиты").waitFor();
+  assert.equal(await tab("Галерея").getAttribute("aria-pressed"), "true");
+  await tab("Мои партии").tap();
   await card("Доломиты").first().waitFor();
   assert.equal(await card("Доломиты").count(), 2);
   console.log("Two independent parties survive reload");
@@ -525,12 +532,28 @@ try {
   await page.reload();
   await tab("Галерея").tap();
   await hidden.waitFor();
-  // Completed-only images are removed with their finished parties in one tap.
+  // Completed-only images use the same confirmation, with cancellation safe.
   await page
     .getByRole("button", { name: "Удалить Сюрприз №2", exact: true })
     .tap();
+  const confirmImage = page.getByRole("dialog", {
+    name: "Удалить изображение?",
+  });
+  await confirmImage.waitFor();
+  await confirmImage.getByRole("button", { name: "Отмена", exact: true }).tap();
+  await confirmImage.waitFor({ state: "hidden" });
+  await hidden.waitFor();
+  await tab("Мои партии").tap();
+  await card("Сюрприз №2").waitFor();
+  await tab("Галерея").tap();
+  await page
+    .getByRole("button", { name: "Удалить Сюрприз №2", exact: true })
+    .tap();
+  await confirmImage
+    .getByRole("button", { name: "Удалить", exact: true })
+    .tap();
   await hidden.waitFor({ state: "hidden" });
-  assert.equal(await page.getByRole("dialog").count(), 0);
+  await confirmImage.waitFor({ state: "hidden" });
   await tab("Мои партии").tap();
   assert.equal(await card("Сюрприз №2").count(), 0);
   await page.reload();

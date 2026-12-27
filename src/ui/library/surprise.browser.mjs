@@ -90,6 +90,7 @@ try {
   await page.getByRole("menuitem", { name: "Мои партии" }).click();
   await card("Сюрприз №1").waitFor();
   await page.reload();
+  await page.getByRole("button", { name: "Мои партии", exact: true }).click();
   await card("Сюрприз №1").click();
   await eye.waitFor();
   assert.ok(await eye.isDisabled(), "surprise flag survives reopening");
@@ -131,6 +132,7 @@ try {
     db.close();
   });
   await page.reload();
+  await page.getByRole("button", { name: "Мои партии", exact: true }).click();
   await card("Сюрприз №1").click();
   const result = page.getByLabel("Собранное изображение");
   await result.waitFor();
@@ -166,12 +168,14 @@ try {
     ]);
   await card("Сюрприз №6").waitFor();
   await page.reload();
-  // With saved games, startup deliberately opens "Мои партии".
-  await page
-    .getByRole("button", { name: "Мои партии", exact: true, pressed: true })
-    .waitFor();
-  await page.getByRole("button", { name: "Галерея", exact: true }).click();
+  // Saved games do not change the default gallery tab.
   await card("Сюрприз №5").waitFor();
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Галерея", exact: true })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
   for (const n of [5, 6]) {
     const hidden = card("Сюрприз №" + n);
     assert.equal(await hidden.locator("img").count(), 0);

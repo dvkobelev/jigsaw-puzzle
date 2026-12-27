@@ -80,6 +80,7 @@ try {
     db.close();
   });
   await page.goto(url);
+  await page.getByRole("button", { name: "Мои партии", exact: true }).click();
   await card.click();
   await board.waitFor();
   await page.waitForTimeout(1200);
@@ -126,6 +127,7 @@ try {
   await page.getByRole("button", { name: "Мои партии", exact: true }).click();
   assert.match(await card.innerText(), /Собрано/);
   await page.reload();
+  await page.getByRole("button", { name: "Мои партии", exact: true }).click();
   await card.click();
   await result.waitFor();
   assert.equal((await getSaved()).elapsedMs, completed.elapsedMs);

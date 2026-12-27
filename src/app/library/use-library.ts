@@ -72,7 +72,6 @@ export function useLibrary({
           url.searchParams.delete("share-error");
           history.replaceState(null, "", url);
         } else {
-          if (parties.length) setTab("parties");
           const party = parties.find((p) => p.id === updateParty);
           if (party) {
             try {
@@ -163,9 +162,7 @@ export function useLibrary({
       );
       return;
     }
-    const target: DeleteTarget = { type: "image", item: image };
-    if (related.length) void confirmDelete(target);
-    else setDeleteTarget(target);
+    setDeleteTarget({ type: "image", item: image });
   }
   async function confirmDelete(target: DeleteTarget) {
     if (busy) return;
