@@ -36,6 +36,15 @@ try {
     await page.getByRole("button", { name: "Меню игры" }).click();
     await page.getByRole("menuitem", { name: "Настройки" }).click();
     const dialog = page.getByRole("dialog", { name: "Настройки" });
+    const effect = dialog.getByLabel("Эффект наложения деталей");
+    assert.equal(await effect.inputValue(), "off");
+    await effect.selectOption("shadow");
+    await effect.selectOption("relief");
+    await effect.selectOption({ label: "То и другое" });
+    assert.equal(
+      await page.evaluate(() => localStorage.getItem("overlapEffect")),
+      "both",
+    );
     const quality = dialog.getByLabel("Разрешение мелких деталей");
     const info = dialog.getByText("Фактически:", { exact: false });
     const percent = async () =>

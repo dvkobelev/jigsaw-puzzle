@@ -201,6 +201,7 @@ export function useGameSession({
         touchTolerance: initial.touchTolerance,
         mouseTolerance: initial.mouseTolerance,
         snapTolerance: initial.snapTolerance,
+        overlapEffect: initial.overlapEffect,
       },
     );
     board.current = instance;

@@ -227,7 +227,21 @@ try {
     await page.getByTestId("progress-track").getAttribute("aria-valuenow"),
     "4",
   );
-  await openTab("Мои партии");
+  const brandX = () =>
+    page.getByRole("banner").getByText("Пазлы", { exact: true }).evaluate(
+      (brand) => brand.getBoundingClientRect().left,
+    );
+  const gameBrandX = await brandX();
+  await page.getByRole("button", { name: "Пазлы — в галерею" }).tap();
+  await page.getByTestId("progress-track").waitFor({ state: "hidden" });
+  await tab("Галерея").waitFor();
+  assert.equal(await tab("Галерея").getAttribute("aria-pressed"), "true");
+  assert.equal(await brandX(), gameBrandX, "header title stays in place");
+  await garden.tap();
+  await prompt.waitFor();
+  assert.match(await prompt.innerText(), /80%/);
+  await page.getByRole("button", { name: "Пазлы — в галерею" }).press("Enter");
+  await tab("Мои партии").tap();
   await deleteParty("Японский сад");
   await card("Горное озеро").tap();
   await page.locator("[data-testid=progress-track]").waitFor();

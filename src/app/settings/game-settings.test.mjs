@@ -40,6 +40,7 @@ const initial = api.readGameSettings(store);
 assert.equal(initial.background, "#8899aa");
 assert.equal(initial.rasterQuality, 200);
 assert.equal(initial.pocketSize, 130);
+assert.equal(initial.overlapEffect, "off");
 const methods = [
   ["background", "setBackground", "#123456"],
   ["pocketEnabled", "setPocketEnabled", false],
@@ -49,6 +50,7 @@ const methods = [
   ["touchTolerance", "setTouchTolerance", 12],
   ["mouseTolerance", "setMouseTolerance", 7],
   ["snapTolerance", "setSnapTolerance", 40],
+  ["overlapEffect", "setOverlapEffect", "shadow"],
 ];
 const calls = [];
 const engine = Object.fromEntries(

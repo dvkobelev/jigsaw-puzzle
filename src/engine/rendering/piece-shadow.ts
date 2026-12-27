@@ -1,18 +1,32 @@
 import type { Group } from "../board/workspace";
+import type { GeometryVersion } from "../geometry/cut";
+import { bevel } from "./bevel";
+
+export type OverlapLayer = "shadow" | "relief";
+export type OverlapEffect = "off" | OverlapLayer | "both";
+
+export function validOverlapEffect(value: unknown): OverlapEffect {
+  return value === "shadow" || value === "relief" || value === "both"
+    ? value
+    : "off";
+}
 
 type Position = { x: number; y: number };
 
-// Find groups that cover another group in paint order. The nominal tile
-// rectangles are enough to detect meaningful overlap, without treating
-// neighbouring tabs as stacked pieces or testing paths on each camera frame.
-export function overlappingGroups(
-  groups: Group[],
+// Use nominal tile rectangles to exclude adjacent tabs and test stacking
+// only on board edits, not during camera movement.
+export function overlappingPieces(
+  groups: readonly Group[],
   tiles: Position[],
   width: number,
   height: number,
-): Set<Group> {
+  dropped: WeakSet<Group>,
+): Set<number> {
+  let last = groups.length - 1;
+  while (last > 0 && !dropped.has(groups[last])) last--;
+  const result = new Set<number>();
+  if (last <= 0) return result;
   const cells = new Map<string, Position[]>();
-  const result = new Set<Group>();
   function* keys(x: number, y: number) {
     for (
       let row = Math.floor(y / height);
@@ -26,14 +40,15 @@ export function overlappingGroups(
       )
         yield col + ":" + row;
   }
-  for (const group of groups) {
+  for (let i = 0; i <= last; i++) {
+    const group = groups[i];
     const positions = group.ids.map((id) => ({
+      id,
       x: tiles[id].x + group.x,
       y: tiles[id].y + group.y,
     }));
-    if (
-      !group.locked &&
-      positions.some(({ x, y }) => {
+    if (!group.locked && dropped.has(group))
+      for (const { id, x, y } of positions)
         for (const key of keys(x, y))
           if (
             cells
@@ -43,13 +58,12 @@ export function overlappingGroups(
                   Math.abs(p.x - x) < width * 0.92 &&
                   Math.abs(p.y - y) < height * 0.92,
               )
-          )
-            return true;
-        return false;
-      })
-    )
-      result.add(group);
+          ) {
+            result.add(id);
+            break;
+          }
     // Insert after checking so the parts of one group never shade each other.
+    if (i === last) break;
     for (const p of positions)
       for (const key of keys(p.x, p.y)) {
         const cell = cells.get(key);
@@ -60,40 +74,33 @@ export function overlappingGroups(
   return result;
 }
 
-export const shadowFadeDuration = 180;
-
-export function shadowOpacity(now: number, start: number) {
-  return Math.max(0, Math.min(1, 1 - (now - start) / shadowFadeDuration)) ** 2;
-}
-
-// A tiny cached halo is much cheaper than applying shadowBlur to hundreds
-// of full-resolution sprites on every pan/zoom. A soft light ambient halo
-// keeps the lift visible on dark imagery, with a darker directional shadow.
-// The interior is erased, so the same texture can also fade after a snap.
-export function createPieceShadow(
+export function createPieceEffect(
   path: Path2D,
   width: number,
   height: number,
   pad: number,
   cellSize: number,
+  scale: number,
+  mode: OverlapLayer,
+  geometry: GeometryVersion,
 ) {
   const canvas = document.createElement("canvas");
-  const factor = Math.min(1, 64 / Math.max(width, height));
-  canvas.width = Math.max(1, Math.ceil(width * factor));
-  canvas.height = Math.max(1, Math.ceil(height * factor));
+  canvas.width = Math.ceil(width * scale);
+  canvas.height = Math.ceil(height * scale);
   const ctx = canvas.getContext("2d")!;
   ctx.scale(canvas.width / width, canvas.height / height);
   ctx.translate(pad, pad);
+  if (mode === "relief") {
+    ctx.clip(path);
+    bevel(ctx, path, cellSize, pad, geometry, width, height, "source-over", 1.65);
+    return canvas;
+  }
   ctx.fillStyle = "#000";
-  ctx.shadowColor = "rgba(255,255,255,0.68)";
-  ctx.shadowBlur = Math.max(1, cellSize * factor * 0.1);
-  ctx.shadowOffsetX = -cellSize * factor * 0.025;
-  ctx.shadowOffsetY = -cellSize * factor * 0.035;
-  ctx.fill(path);
+  // Canvas blur and offsets are in backing pixels, independent of the transform.
   ctx.shadowColor = "rgba(0,0,0,0.86)";
-  ctx.shadowBlur = Math.max(1, cellSize * factor * 0.12);
-  ctx.shadowOffsetX = cellSize * factor * 0.04;
-  ctx.shadowOffsetY = cellSize * factor * 0.07;
+  ctx.shadowBlur = Math.max(1, cellSize * scale * 0.085);
+  ctx.shadowOffsetX = cellSize * scale * 0.04;
+  ctx.shadowOffsetY = cellSize * scale * 0.07;
   ctx.fill(path);
   ctx.shadowColor = "transparent";
   ctx.shadowBlur = ctx.shadowOffsetX = ctx.shadowOffsetY = 0;

@@ -421,7 +421,12 @@ const overviewGame = game(
   false,
   undefined,
   4,
-  { touchTolerance: 0, mouseTolerance: 0, snapTolerance: 0 },
+  {
+    touchTolerance: 0,
+    mouseTolerance: 0,
+    snapTolerance: 0,
+    overlapEffect: "shadow",
+  },
 );
 Math.random = originalOverviewRandom;
 flush();
@@ -597,8 +602,7 @@ assert.ok(
   overviewDraws.every(([sprite]) => sprite !== rebuilt),
   "close zoom with few visible pieces uses detailed sprites",
 );
-// A loose piece dropped over another one becomes part of the same
-// bounded camera composition, not a per-frame blur or a second full board.
+// Existing overlaps are not new drops and do not add work to the overview.
 const [lower, upper] = overviewGroups;
 const tileWidth = 1448 / 20,
   tileHeight = 1086 / 15;
@@ -610,14 +614,29 @@ const previousDraws = rebuilt.drawCalls.length;
 overviewGame.setBackground("#aabbcc");
 overviewGame.zoom(0.01);
 flush();
-finishComposition(rebuilt, previousDraws + 301);
+finishComposition(rebuilt, previousDraws + 300);
 overviewGame.zoom(1.025);
 flush();
 assert.equal(
   overviewDraws.length,
   1,
-  "overlapping shadow is cached with the board",
+  "the camera can use the overview when nothing was dropped",
 );
+assert.equal(overviewDraws[0][0], rebuilt);
+const stackCenter = screen(
+  overviewBase.ctx.transform,
+  upper.x + ((upper.ids[0] % 20) + 0.5) * tileWidth,
+  upper.y + (Math.floor(upper.ids[0] / 20) + 0.5) * tileHeight,
+);
+overviewTop.onpointerdown(e(95, stackCenter.x / 2, stackCenter.y / 2, "mouse"));
+overviewTop.onpointerup(e(95, stackCenter.x / 2, stackCenter.y / 2, "mouse"));
+const dropFrame = performance.now();
+flush(dropFrame);
+flush(dropFrame + 200);
+finishComposition(rebuilt, previousDraws + 601);
+overviewGame.zoom(0.95);
+flush();
+assert.equal(overviewDraws.length, 1, "sharp overview includes dropped shadow");
 assert.equal(overviewDraws[0][0], rebuilt);
 overviewGame.destroy();
 assert.ok(sprites.every((canvas) => canvas.width === 0 && canvas.height === 0));
