@@ -1,0 +1,114 @@
+import { useEffect, useState, type ReactNode } from "react";
+import type { GalleryImage } from "../../library/storage/library";
+import { landscape } from "../../library/images/scene";
+import { imageSurpriseMode } from "../../library/images/surprise";
+import { GameIcon } from "../shared/icons";
+import galleryStyles from "./gallery.module.css";
+
+let classicThumbnail: string | undefined;
+function Thumb({ image }: { image: GalleryImage }) {
+  if (imageSurpriseMode(image) === "hidden")
+    return (
+      <div
+        className={galleryStyles.surprisePlaceholder}
+        data-testid="surprise-placeholder"
+        role="img"
+        aria-label="Изображение скрыто"
+      >
+        <GameIcon name="puzzle" />
+      </div>
+    );
+  return <ImageThumb image={image} />;
+}
+function ImageThumb({ image }: { image: GalleryImage }) {
+  const [url, setUrl] = useState(image.thumbSource);
+  useEffect(() => {
+    if (image.thumbSource) {
+      setUrl(image.thumbSource);
+    } else if (image.thumbnail) {
+      const objectUrl = URL.createObjectURL(image.thumbnail);
+      setUrl(objectUrl);
+      return () => URL.revokeObjectURL(objectUrl);
+    } else {
+      classicThumbnail ??= landscape(0.4).toDataURL("image/webp", 0.83);
+      setUrl(classicThumbnail);
+    }
+  }, [image]);
+  return url ? (
+    <img
+      src={url}
+      alt=""
+      data-testid={
+        image.surpriseNumber !== undefined ? "surprise-mosaic" : undefined
+      }
+      loading="lazy"
+      decoding="async"
+      className={
+        image.surpriseNumber !== undefined
+          ? galleryStyles.surpriseMosaic
+          : undefined
+      }
+    />
+  ) : null;
+}
+
+export function LibraryCard({
+  image,
+  disabled,
+  onOpen,
+  children,
+  completed,
+  remove,
+}: {
+  image?: GalleryImage;
+  disabled: boolean;
+  onOpen: () => void;
+  children: ReactNode;
+  completed?: boolean;
+  remove?: { title: string; label: string; onClick: () => void };
+}) {
+  return (
+    <div className={galleryStyles.libraryCard} data-testid="library-card">
+      <button
+        type="button"
+        className={galleryStyles.libraryCardMain}
+        data-testid="library-card-main"
+        disabled={disabled || !image}
+        onClick={onOpen}
+      >
+        <div className={galleryStyles.libraryThumb}>
+          {image && <Thumb image={image} />}
+        </div>
+        <div className={galleryStyles.libraryCardInfo}>
+          <strong title={image?.name}>
+            {image?.name ?? "Изображение недоступно"}
+          </strong>
+          {children}
+        </div>
+      </button>
+      {completed && (
+        <span
+          className={galleryStyles.libraryCompletedMark}
+          role="img"
+          aria-label="Уже собрано"
+          title="Есть завершённые партии"
+        >
+          <GameIcon name="done" />
+        </span>
+      )}
+      {remove && (
+        <button
+          className={galleryStyles.libraryDelete}
+          data-testid="library-delete"
+          type="button"
+          title={remove.title}
+          aria-label={remove.label}
+          disabled={disabled}
+          onClick={remove.onClick}
+        >
+          <GameIcon name="delete" />
+        </button>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,209 @@
+import type { RefObject } from "react";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { settings, changePocketSizeAtom } from "../../app/settings/settings";
+
+import { Modal } from "../shared/modal";
+import { RangeSetting } from "./range-setting";
+import { boardPalette, defaultBackground } from "../../engine/rendering/colors";
+import {
+  defaultTouchTolerance,
+  defaultMouseTolerance,
+} from "../../engine/input/hit";
+import { defaultSnapTolerance } from "../../engine/board/assembly";
+import { validPocketMode, defaultPocketSize } from "../../engine/pocket/pocket";
+import {
+  defaultRasterQuality,
+  autoRasterBudget,
+  budgetMiB,
+  rasterBudgetOptions,
+  rasterQualityOptions,
+  type RasterInfo,
+} from "../../engine/rendering/raster";
+import buttonsStyles from "../shared/buttons.module.css";
+import settingsStyles from "./settings-dialog.module.css";
+
+export function SettingsDialog({
+  open,
+  onClose,
+  menuTrigger,
+  activeGame,
+  rasterInfo,
+  sidePitch,
+}: {
+  open: boolean;
+  onClose: () => void;
+  menuTrigger: RefObject<HTMLButtonElement | null>;
+  activeGame: boolean;
+  rasterInfo?: RasterInfo;
+  sidePitch: number;
+}) {
+  const [background, changeBackground] = useAtom(settings.background);
+  const [touchTolerance, changeTouchTolerance] = useAtom(
+    settings.touchTolerance,
+  );
+  const [mouseTolerance, changeMouseTolerance] = useAtom(
+    settings.mouseTolerance,
+  );
+  const [snapTolerance, changeSnapTolerance] = useAtom(settings.snapTolerance);
+  const [pocketEnabled, changePocket] = useAtom(settings.pocketEnabled);
+  const [pocketMode, setPocketMode] = useAtom(settings.pocketMode);
+  const [rasterQuality, changeRasterQuality] = useAtom(settings.rasterQuality);
+  const [rasterBudget, changeRasterBudget] = useAtom(settings.rasterBudget);
+  const pocketSize = useAtomValue(settings.pocketSize);
+  const changePocketSize = useSetAtom(changePocketSizeAtom);
+  return (
+    <Modal
+      open={open}
+      onOpenChange={(open) => !open && onClose()}
+      title="Настройки"
+      className={settingsStyles.settingsDialog}
+      returnFocus={menuTrigger}
+    >
+      <label className={settingsStyles.backgroundSetting}>
+        Цвет фона
+        <span className={settingsStyles.colorControl}>
+          <span>{background.toUpperCase()}</span>
+          <input
+            aria-label="Цвет фона"
+            type="color"
+            value={background}
+            onChange={(e) => changeBackground(e.target.value)}
+          />
+        </span>
+      </label>
+      <div className={settingsStyles.swatches} aria-label="Готовые цвета">
+        {["#eceeeb", "#d4d7da", "#8b959f", "#3c444b", "#273b35", "#baa98d"].map(
+          (color) => (
+            <button
+              key={color}
+              type="button"
+              aria-label={color}
+              aria-pressed={background === color}
+              style={{ background: color }}
+              onClick={() => changeBackground(color)}
+            />
+          ),
+        )}
+      </div>
+      <div className={settingsStyles.colorPreview} style={{ background }}>
+        <div
+          style={{
+            background: boardPalette(background).field,
+          }}
+        />
+      </div>
+      <button
+        className={buttonsStyles.start}
+        onClick={() => changeBackground(defaultBackground)}
+      >
+        Сбросить цвет
+      </button>
+      <RangeSetting
+        id="touch-tolerance"
+        label="Допуск касания"
+        value={touchTolerance}
+        max={24}
+        unit=" px"
+        onChange={changeTouchTolerance}
+        hint={`По умолчанию: ${defaultTouchTolerance} px`}
+      />
+      <RangeSetting
+        id="mouse-tolerance"
+        label="Допуск мыши"
+        value={mouseTolerance}
+        max={24}
+        unit=" px"
+        onChange={changeMouseTolerance}
+        hint={`По умолчанию: ${defaultMouseTolerance} px`}
+      />
+      <RangeSetting
+        id="snap-tolerance"
+        label="Дальность сцепления"
+        value={snapTolerance}
+        max={50}
+        unit="%"
+        onChange={changeSnapTolerance}
+        hint={`От меньшей стороны детали. По умолчанию: ${defaultSnapTolerance}% (ранее 24%).`}
+      />
+      <label className={settingsStyles.pocketSetting}>
+        Карман для деталей
+        <input
+          type="checkbox"
+          checked={pocketEnabled}
+          onChange={(e) => changePocket(e.target.checked)}
+        />
+      </label>
+      <label className={settingsStyles.pocketPositionSetting}>
+        Расположение кармана
+        <select
+          value={pocketMode}
+          disabled={!pocketEnabled}
+          onChange={(e) => setPocketMode(validPocketMode(e.target.value))}
+        >
+          <option value="auto">Авто</option>
+          <option value="bottom">Снизу</option>
+          <option value="right">Справа</option>
+        </select>
+      </label>
+      <div className={settingsStyles.touchSetting}>
+        <label htmlFor="raster-quality">Разрешение мелких деталей</label>
+        <select
+          id="raster-quality"
+          className={settingsStyles.rasterSelect}
+          value={rasterQuality}
+          onChange={(e) => changeRasterQuality(Number(e.target.value))}
+        >
+          {rasterQualityOptions.map((value) => (
+            <option key={value} value={value}>
+              {value === 100
+                ? "До 100% (без увеличения)"
+                : `До ${value}%${value === defaultRasterQuality ? " (по умолчанию)" : ""}`}
+            </option>
+          ))}
+        </select>
+        <small>
+          Повышает чёткость контура и рельефа в пределах лимита кэша.
+        </small>
+      </div>
+      <div className={settingsStyles.touchSetting}>
+        <label htmlFor="raster-budget">Лимит кэша деталей</label>
+        <select
+          id="raster-budget"
+          className={settingsStyles.rasterSelect}
+          value={rasterBudget}
+          onChange={(e) => changeRasterBudget(Number(e.target.value))}
+        >
+          {rasterBudgetOptions.map((value) => (
+            <option key={value} value={value}>
+              {value === 0
+                ? `Авто (≈ ${budgetMiB(autoRasterBudget(matchMedia("(pointer: coarse)").matches))} МиБ)`
+                : `${value} Мп (≈ ${budgetMiB(value)} МиБ)`}
+            </option>
+          ))}
+        </select>
+        <small>
+          Высокий лимит может замедлить создание деталей и вызвать перезагрузку
+          вкладки из-за нехватки памяти.
+        </small>
+        {activeGame && rasterInfo && (
+          <small role="status">
+            Фактически: {Math.round(rasterInfo.scale * 100)}% ·{" "}
+            {rasterInfo.width} × {rasterInfo.height} px · кэш ≈{" "}
+            {Math.round((rasterInfo.pixels * 4) / 1048576)} МиБ
+          </small>
+        )}
+      </div>
+      <RangeSetting
+        id="pocket-size"
+        label="Размер деталей в кармане"
+        value={pocketSize}
+        min={60}
+        max={150}
+        step={5}
+        unit="%"
+        onChange={(value) => changePocketSize({ value, sidePitch })}
+        hint={`По умолчанию: ${defaultPocketSize}%`}
+      />
+    </Modal>
+  );
+}

@@ -1,0 +1,129 @@
+.board {
+  position: fixed;
+  inset: var(--header-total) 0 0;
+  --pocket-space: 0px;
+  background: #dfe3df;
+  &.withPocket {
+    --pocket-space: calc(94px * var(--pocket-scale, 1));
+  }
+  & > canvas:not(.dragLayer) {
+    position: absolute;
+    inset: 0 env(safe-area-inset-right, 0px) auto env(safe-area-inset-left, 0px);
+    width: calc(
+      100% - env(safe-area-inset-right, 0px) - env(safe-area-inset-left, 0px)
+    );
+    height: max(1px, calc(100% - var(--pocket-space) - var(--safe-bottom)));
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    cursor: grab;
+  }
+  & > canvas:not(.dragLayer):active {
+    cursor: grabbing;
+  }
+}
+
+.piecePocket {
+  position: absolute;
+  bottom: 0;
+  left: env(safe-area-inset-left, 0px);
+  right: env(safe-area-inset-right, 0px);
+  height: calc(var(--pocket-space) + var(--safe-bottom));
+  padding-bottom: var(--safe-bottom);
+  display: flex;
+  flex-direction: column;
+  background: var(--game-chrome);
+  user-select: none;
+  -webkit-user-select: none;
+  &[hidden] {
+    display: none;
+  }
+}
+.pocketTrack {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  & canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+    -webkit-touch-callout: none;
+  }
+  & canvas:active {
+    cursor: grabbing;
+  }
+  & canvas[data-drop-active="true"] {
+    box-shadow: inset 0 0 0 2px #326657;
+    background: #32665718;
+  }
+}
+@media (max-width: 680px) {
+  .board.withPocket {
+    --pocket-space: calc(90px * var(--pocket-scale, 1));
+  }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .board.withPocket {
+    --pocket-space: calc(70px * var(--pocket-scale, 1));
+  }
+}
+
+.board.withPocket.pocketRight {
+  --pocket-space: 0px;
+}
+.board.pocketRight > canvas:not(.dragLayer) {
+  width: max(
+    1px,
+    calc(
+      100% - env(safe-area-inset-right, 0px) - env(safe-area-inset-left, 0px) -
+        var(--pocket-width)
+    )
+  );
+}
+.pocketRight .piecePocket {
+  top: 0;
+  left: auto;
+  width: var(--pocket-width);
+  height: auto;
+}
+.pocketResizer {
+  position: absolute;
+  z-index: 3;
+  left: -6px;
+  top: 0;
+  bottom: 0;
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+  outline-offset: -2px;
+  &::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 3px;
+    height: 36px;
+    border-radius: 2px;
+    background: #61716a80;
+  }
+  &:hover::after,
+  &:active::after,
+  &:focus-visible::after {
+    width: 4px;
+    background: #326657;
+  }
+}
+
+.board > .dragLayer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  pointer-events: none;
+}

@@ -1,0 +1,51 @@
+.imageDialog {
+  position: fixed;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 24px);
+  padding: 12px;
+}
+.completionDialog {
+  width: min(560px, calc(100% - 32px));
+  padding: 20px;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+.completionPicture {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #e8eae8;
+  & canvas {
+    max-width: 100%;
+    max-height: min(52dvh, 480px);
+  }
+}
+.completionStats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: 12px;
+  margin: 18px 0;
+  & > div {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+  & small {
+    white-space: normal;
+  }
+  & strong {
+    font-size: 19px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .imageDialog canvas {
+    max-height: calc(100dvh - 100px);
+  }
+}
+.updateDialog > small {
+  display: block;
+  margin-top: 12px;
+  white-space: normal;
+}

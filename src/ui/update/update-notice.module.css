@@ -1,0 +1,20 @@
+.updateNotice {
+  position: fixed;
+  z-index: 15;
+  top: calc(var(--header-total) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 16px);
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #eef4ef;
+  color: #23332d;
+  box-shadow: 0 2px 12px #0003;
+  font-size: 13px;
+  & button {
+    white-space: nowrap;
+  }
+}

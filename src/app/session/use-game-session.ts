@@ -1,0 +1,251 @@
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction,
+} from "react";
+import { useStore } from "jotai";
+import { game, type Group, type Picture } from "../../engine/game";
+import type { RasterInfo } from "../../engine/rendering/raster";
+import { assemblyProgress, progressVersion } from "../../engine/board/progress";
+import {
+  saveParty,
+  savePartyMetadata,
+  type Party,
+} from "../../library/storage/library";
+import { bindGameSettings, readGameSettings } from "../settings/game-settings";
+import { playClock } from "./play-time";
+
+export type Session = Party & {
+  image: Picture;
+  surprise?: boolean;
+  groups?: Group[];
+  edgesOnly?: boolean;
+};
+
+export function useGameSession({
+  session,
+  setParties,
+  lastSave,
+  warn,
+  onComplete,
+}: {
+  session?: Session;
+  setParties: Dispatch<SetStateAction<Party[]>>;
+  lastSave: RefObject<Promise<boolean>>;
+  warn: (message: string) => void;
+  onComplete: () => void;
+}) {
+  const store = useStore();
+  const base = useRef<HTMLCanvasElement>(null);
+  const top = useRef<HTMLCanvasElement>(null);
+  const pocket = useRef<HTMLCanvasElement>(null);
+  const pocketArea = useRef<HTMLDivElement>(null);
+  const dragLayer = useRef<HTMLCanvasElement>(null);
+  const board = useRef<ReturnType<typeof game> | null>(null);
+  const [sidePitch, setSidePitch] = useState(76);
+  const [rasterInfo, setRasterInfo] = useState<RasterInfo>();
+  const [result, setResult] = useState<Party>();
+  const [pocketCount, setPocketCount] = useState(0);
+  const [freeCount, setFreeCount] = useState(0);
+  const [progress, count] = useState(0);
+  const [edgesOnly, setEdgesOnly] = useState(false);
+  const [frameComplete, setFrameComplete] = useState(false);
+  const storageError = () => warn("Браузер не смог сохранить партию.");
+
+  // A new engine is created only for a new/restarted session, not for settings changes.
+  useEffect(() => {
+    if (!session) return;
+    const initial = readGameSettings(store);
+    const clock = playClock(session.elapsedMs);
+    let latestParty: Party | undefined;
+    let finished = false;
+    let completionTimer: ReturnType<typeof setTimeout> | undefined;
+    let pocketSaveTimer: ReturnType<typeof setTimeout> | undefined;
+    const total = session.cols * session.rows;
+    const previouslyFinished =
+      session.groups?.some((group) => group.ids.length === total) ?? false;
+    // A legacy complete game has no timing data. For an unfinished one,
+    // start measuring now and label the result as partial.
+    const timePartial = session.timePartial ?? session.elapsedMs === undefined;
+    function checkpoint() {
+      clearTimeout(pocketSaveTimer);
+      pocketSaveTimer = undefined;
+      if (!latestParty || finished) return;
+      const elapsedMs = clock.read();
+      const pocketAnchor = instance.getPocketAnchor();
+      if (
+        latestParty.elapsedMs === elapsedMs &&
+        latestParty.pocketAnchor === pocketAnchor
+      )
+        return;
+      const party = { ...latestParty, elapsedMs, pocketAnchor };
+      latestParty = party;
+      setParties((items) =>
+        items.map((item) => (item.id === party.id ? party : item)),
+      );
+      lastSave.current = savePartyMetadata(party).then(
+        () => true,
+        () => {
+          storageError();
+          return false;
+        },
+      );
+    }
+    function pause() {
+      clock.pause();
+      checkpoint();
+    }
+    function syncVisibility() {
+      if (document.visibilityState === "visible" && !finished) clock.resume();
+      else pause();
+    }
+    const instance = game(
+      base.current!,
+      top.current!,
+      session.image,
+      session.cols,
+      session.rows,
+      session.seed,
+      session.groups,
+      (
+        groups,
+        complete,
+        filtered,
+        visiblePocketCount,
+        _workspace,
+        pocketAnchor,
+      ) => {
+        clearTimeout(pocketSaveTimer);
+        pocketSaveTimer = undefined;
+        setFrameComplete(complete);
+        setEdgesOnly(filtered);
+        const progress = assemblyProgress(groups, total);
+        count(progress);
+        setPocketCount(visiblePocketCount);
+        setFreeCount(
+          groups.filter((g) => !g.locked && !g.inPocket && g.ids.length === 1)
+            .length,
+        );
+        const completedNow =
+          groups.some((g) => g.ids.length === total) && !finished;
+        if (completedNow) {
+          clock.pause();
+          finished = true;
+        }
+        const { id, imageId, cols, rows, seed, geometry } = session;
+        const elapsedMs =
+          previouslyFinished && session.elapsedMs === undefined
+            ? undefined
+            : clock.read();
+        const party: Party = {
+          id,
+          imageId,
+          cols,
+          rows,
+          seed,
+          geometry,
+          progress,
+          progressVersion,
+          elapsedMs,
+          pocketAnchor,
+          timePartial,
+          updatedAt: Date.now(),
+        };
+        latestParty = party;
+        setParties((items) => [
+          party,
+          ...items.filter((p) => p.id !== party.id),
+        ]);
+        lastSave.current = saveParty(party, {
+          groups,
+          edgesOnly: filtered,
+        }).then(
+          () => true,
+          () => {
+            storageError();
+            return false;
+          },
+        );
+        if (completedNow) {
+          setResult(party);
+          // Let the final connection animation finish before showing the result.
+          completionTimer = setTimeout(
+            onComplete,
+            previouslyFinished ? 0 : 600,
+          );
+        }
+      },
+      session.edgesOnly,
+      initial.background,
+      session.geometry,
+      {
+        pocket: pocket.current!,
+        dragLayer: dragLayer.current!,
+        pocketArea: pocketArea.current!,
+        pocketEnabled: initial.pocketEnabled,
+        pocketSize: initial.pocketSize,
+        rasterQuality: initial.rasterQuality,
+        rasterBudget: initial.rasterBudget,
+        onRasterInfo: setRasterInfo,
+        onPocketPitch: setSidePitch,
+        pocketAnchor: session.pocketAnchor,
+        onPocketAnchorChange: (anchor) => {
+          clearTimeout(pocketSaveTimer);
+          pocketSaveTimer = undefined;
+          if (!finished && latestParty?.pocketAnchor !== anchor)
+            pocketSaveTimer = setTimeout(checkpoint, 350);
+        },
+        touchTolerance: initial.touchTolerance,
+        mouseTolerance: initial.mouseTolerance,
+        snapTolerance: initial.snapTolerance,
+      },
+    );
+    board.current = instance;
+    const unbindSettings = bindGameSettings(store, instance, initial);
+    syncVisibility();
+    const interval = setInterval(checkpoint, 15000);
+    document.addEventListener("visibilitychange", syncVisibility);
+    window.addEventListener("pagehide", pause);
+    window.addEventListener("pageshow", syncVisibility);
+    return () => {
+      unbindSettings();
+      pause();
+      clearInterval(interval);
+      clearTimeout(completionTimer);
+      clearTimeout(pocketSaveTimer);
+      document.removeEventListener("visibilitychange", syncVisibility);
+      window.removeEventListener("pagehide", pause);
+      window.removeEventListener("pageshow", syncVisibility);
+      instance.destroy();
+      board.current = null;
+    };
+  }, [session]);
+  // One decoded image per active game, released on leaving it (not on restart).
+  useEffect(() => {
+    const image = session?.image;
+    return () => {
+      if (image instanceof ImageBitmap) image.close();
+    };
+  }, [session?.image]);
+
+  return {
+    board,
+    base,
+    top,
+    pocket,
+    pocketArea,
+    dragLayer,
+    sidePitch,
+    rasterInfo,
+    result,
+    setResult,
+    pocketCount,
+    freeCount,
+    progress,
+    edgesOnly,
+    frameComplete,
+  };
+}

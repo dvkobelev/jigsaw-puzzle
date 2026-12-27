@@ -1,0 +1,108 @@
+.settingsDialog {
+  width: min(420px, calc(100% - 32px));
+  padding: 24px;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  & .backgroundSetting {
+    margin-bottom: 12px;
+  }
+}
+.colorControl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #56615c;
+  font: 13px system-ui;
+  & input {
+    width: 44px;
+    height: 36px;
+    border: 1px solid #d8dddb;
+    background: white;
+    border-radius: 8px;
+    cursor: pointer;
+    padding: 3px;
+  }
+}
+.swatches {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+  & button {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid #0002;
+  }
+  & button[aria-pressed="true"] {
+    outline: 2px solid #326657;
+    outline-offset: 3px;
+  }
+}
+.colorPreview {
+  height: 118px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 16px;
+  border: 1px solid #0001;
+  & div {
+    width: 40%;
+    height: 64%;
+  }
+}
+.touchSetting label {
+  margin-bottom: 8px;
+}
+.touchSetting output {
+  font-weight: 500;
+  color: #56615c;
+  font-variant-numeric: tabular-nums;
+}
+.touchSetting input {
+  width: 100%;
+  accent-color: #326657;
+  min-height: 32px;
+  margin: 0;
+}
+.touchSetting small {
+  display: block;
+  white-space: normal;
+}
+.pocketSetting {
+  margin-bottom: 4px;
+  & input {
+    width: 22px;
+    height: 22px;
+    accent-color: #326657;
+  }
+}
+@media (max-width: 680px) {
+  .settingsDialog button:not(.swatches button) {
+    min-height: 44px;
+  }
+  .settingsDialog {
+    padding: 18px;
+  }
+  .swatches button {
+    width: 44px;
+    height: 44px;
+  }
+  .colorPreview {
+    height: 76px;
+  }
+}
+.pocketPositionSetting {
+  margin: 12px 0 0;
+  padding-top: 12px;
+  font-size: 14px;
+  & select {
+    min-height: 44px;
+  }
+}
+
+.rasterSelect {
+  width: 100%;
+  min-height: 44px;
+}

@@ -1,0 +1,213 @@
+import { chromium } from "playwright-core";
+import assert from "node:assert/strict";
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || undefined,
+});
+const page = await browser.newPage({
+  viewport: { width: 390, height: 844 },
+  isMobile: true,
+  hasTouch: true,
+  deviceScaleFactor: 1,
+});
+const url = process.argv[2] || "http://127.0.0.1:4173/jigsaw-puzzle/";
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+const rail = page.getByRole("radiogroup", { name: "Количество деталей" });
+const options = rail.getByRole("radio");
+const selected = () => rail.getByRole("radio", { checked: true });
+const centered = async () => {
+  await page.waitForFunction(() => {
+    const rail = document.querySelector("[data-testid=grid-rail]");
+    const option = rail?.querySelector('[aria-checked="true"]');
+    if (!rail || !option) return false;
+    const a = rail.getBoundingClientRect(),
+      b = option.getBoundingClientRect();
+    return Math.abs(a.x + a.width / 2 - b.x - b.width / 2) < 2;
+  });
+};
+const index = () =>
+  rail.evaluate((el) =>
+    Array.from(el.querySelectorAll('[role="radio"]')).findIndex(
+      (b) => b.getAttribute("aria-checked") === "true",
+    ),
+  );
+const followsCenter = () =>
+  page.waitForFunction(() => {
+    const rail = document.querySelector("[data-testid=grid-rail]");
+    if (!rail) return false;
+    const rect = rail.getBoundingClientRect();
+    const center = rect.x + rect.width / 2;
+    const nearest = [...rail.querySelectorAll('[role="radio"]')].reduce(
+      (best, option) => {
+        const distance = (el) => {
+          const box = el.getBoundingClientRect();
+          return Math.abs(box.x + box.width / 2 - center);
+        };
+        return distance(option) < distance(best) ? option : best;
+      },
+    );
+    return nearest.getAttribute("aria-checked") === "true";
+  });
+const pinch = async (cdp, box) => {
+  const x = box.x + box.width / 2,
+    y = box.y + box.height / 2;
+  const points = (distance) => [
+    { x: x - distance, y, id: 1 },
+    { x: x + distance, y, id: 2 },
+  ];
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: points(20),
+  });
+  for (let i = 1; i <= 8; i++) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: points(20 + i * 7),
+    });
+    await page.waitForTimeout(20);
+  }
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  assert.equal(await page.evaluate(() => visualViewport.scale), 1);
+};
+try {
+  await page.addInitScript(() => {
+    const setTransform = CanvasRenderingContext2D.prototype.setTransform;
+    CanvasRenderingContext2D.prototype.setTransform = function (...args) {
+      if (
+        this.canvas.matches(
+          "main > canvas[aria-hidden]:not([data-testid=drag-layer])",
+        )
+      )
+        this.canvas._cameraZoom = args[0];
+      return setTransform.apply(this, args);
+    };
+  });
+  await page.goto(url);
+  await page
+    .locator("[data-testid=library-card-main]")
+    .filter({ hasText: "Доломиты" })
+    .tap();
+  await rail.waitFor();
+  await centered();
+  const before = await index();
+  const firstPreview = await page
+    .locator("[data-testid=setup-preview] canvas")
+    .evaluate((c) => c.toDataURL());
+  // Page pinch must not resize either the setup screen or the carousel.
+  const cdp = await page.context().newCDPSession(page);
+  await pinch(
+    cdp,
+    await page.locator("[data-testid=setup-preview] canvas").boundingBox(),
+  );
+  await pinch(cdp, await rail.boundingBox());
+  await centered();
+  assert.equal(await index(), before);
+  // Long finger drag: selection follows the visible center before release.
+  const box = await rail.boundingBox();
+  const x = box.x + box.width * 0.91,
+    y = box.y + box.height / 2;
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x, y }],
+  });
+  for (let i = 1; i <= 20; i++) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: x - (box.width * 0.8 * i) / 20, y }],
+    });
+    await page.waitForTimeout(22);
+    await followsCenter();
+  }
+  const visibleBeforeRelease = await index();
+  assert.ok(
+    visibleBeforeRelease >= before + 2,
+    "selection follows the finger across multiple options",
+  );
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await page.waitForTimeout(500);
+  await centered();
+  assert.equal(
+    await index(),
+    visibleBeforeRelease,
+    "no momentum-based selection after release",
+  );
+  assert.notEqual(
+    await page
+      .locator("[data-testid=setup-preview] canvas")
+      .evaluate((c) => c.toDataURL()),
+    firstPreview,
+  );
+  const swiped = await index();
+  await page.getByRole("button", { name: "Меньше деталей" }).tap();
+  await centered();
+  assert.equal(await index(), swiped - 1);
+  // Tap the neighbor, keyboard endpoints, and preserve center on resize.
+  const current = await index();
+  await options.nth(current + 1).tap();
+  await centered();
+  assert.equal(await index(), current + 1);
+  await selected().press("End");
+  await centered();
+  assert.equal(await index(), (await options.count()) - 1);
+  assert.ok(
+    await page.getByRole("button", { name: "Больше деталей" }).isDisabled(),
+  );
+  await page.screenshot({ path: ".picker-mobile.png" });
+  const start = await page
+    .getByRole("button", { name: "Начать игру" })
+    .boundingBox();
+  assert.ok(start.y + start.height <= 844);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await centered();
+  await selected().press("Home");
+  await centered();
+  assert.equal(await index(), 0);
+  assert.ok(
+    await page.getByRole("button", { name: "Меньше деталей" }).isDisabled(),
+  );
+  await page.screenshot({ path: ".picker-desktop.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await centered();
+  const label = await selected().getAttribute("aria-label");
+  await page.getByRole("button", { name: "Начать игру" }).click();
+  const progress = page.getByRole("progressbar", {
+    name: "Прогресс сборки",
+  });
+  await progress.waitFor();
+  assert.equal(
+    await progress.getAttribute("aria-valuemax"),
+    String(Math.max(1, Number(label.match(/^\d+/)[0]) - 1)),
+  );
+  // The field keeps its own two-finger camera zoom without page zoom.
+  const field = page.getByLabel("Игровое поле", { exact: true });
+  const base = page.locator(
+    "main > canvas[aria-hidden]:not([data-testid=drag-layer])",
+  );
+  await page.waitForFunction(
+    () =>
+      document.querySelector(
+        "main > canvas[aria-hidden]:not([data-testid=drag-layer])",
+      )?._cameraZoom > 0,
+  );
+  const initialCameraZoom = await base.evaluate((canvas) => canvas._cameraZoom);
+  await pinch(cdp, await field.boundingBox());
+  await page.waitForFunction(
+    (previous) =>
+      document.querySelector(
+        "main > canvas[aria-hidden]:not([data-testid=drag-layer])",
+      )._cameraZoom > previous,
+    initialCameraZoom,
+  );
+  assert.deepEqual(errors, []);
+  console.log(
+    "Live centered selection, deterministic release, click, arrows, keyboard, resize, grid redraw, page zoom prevention and game pinch passed",
+  );
+} finally {
+  await browser.close();
+}

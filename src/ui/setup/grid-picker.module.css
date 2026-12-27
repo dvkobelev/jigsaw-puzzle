@@ -1,0 +1,62 @@
+.gridPicker {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+.gridRail {
+  --option-width: clamp(82px, 22vw, 100px);
+  min-width: 0;
+  overflow: hidden;
+  padding-block: 4px;
+}
+.gridSlides {
+  display: flex;
+  touch-action: pan-y;
+}
+.gridOption {
+  flex: 0 0 var(--option-width);
+  min-height: 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 3px;
+  border: 0;
+  background: transparent;
+  color: #64736a;
+  border-radius: 12px;
+  & strong {
+    font-size: 19px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  & small {
+    font-size: 11px;
+  }
+  &[aria-checked="true"] {
+    color: #24604a;
+    background: #e0efe5;
+  }
+  &[aria-checked="true"] strong {
+    font-size: 29px;
+  }
+  &[aria-checked="true"] small {
+    color: #3a6a55;
+  }
+}
+.gridArrow {
+  width: 36px;
+  height: 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: #426b56;
+}
+.gridArrowNext svg {
+  transform: rotate(180deg);
+}

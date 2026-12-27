@@ -1,0 +1,15 @@
+.primary {
+  background: #326657;
+  color: white;
+  border-color: transparent;
+}
+@media (hover: hover) {
+  .primary:not(:disabled):hover {
+    background: #224d41;
+  }
+}
+.start {
+  width: 100%;
+  padding: 13px;
+  font-size: 16px;
+}

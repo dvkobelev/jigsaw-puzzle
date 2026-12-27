@@ -1,0 +1,25 @@
+.compactDialog {
+  width: min(420px, calc(100% - 32px));
+  padding: 24px;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+.compactDialog p {
+  line-height: 1.5;
+  color: #56615c;
+  margin: 16px 0 20px;
+}
+.dialogActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  & button {
+    min-height: 44px;
+  }
+}
+@media (max-width: 680px) {
+  .compactDialog {
+    padding: 18px;
+  }
+}

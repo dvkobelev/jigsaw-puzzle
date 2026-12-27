@@ -1,0 +1,115 @@
+import { atom } from "jotai/vanilla";
+import { atomWithStorage } from "jotai/vanilla/utils";
+import {
+  defaultBackground,
+  validBackground,
+} from "../../engine/rendering/colors";
+import {
+  validTouchTolerance,
+  validMouseTolerance,
+} from "../../engine/input/hit";
+import { validSnapTolerance } from "../../engine/board/assembly";
+import {
+  validPocketMode,
+  validPocketWidth,
+  validPocketSize,
+} from "../../engine/pocket/pocket";
+import {
+  validRasterQuality,
+  validRasterBudget,
+} from "../../engine/rendering/raster";
+import { validSurpriseMode } from "../../library/images/surprise";
+
+export const settingsWriteErrors = atom(0);
+
+// Existing releases stored plain strings rather than JSON. Keep those keys and
+// their encoding, including the legacy boolean surprise preference.
+function settingAtom<T>(
+  key: string,
+  decode: (raw: string | null) => T,
+  normalize: (value: T) => T = (value) => value,
+) {
+  const stored = atomWithStorage<T>(
+    key,
+    decode(null),
+    {
+      getItem(key, initialValue) {
+        try {
+          return decode(localStorage.getItem(key));
+        } catch {
+          return initialValue;
+        }
+      },
+      setItem(key, value) {
+        localStorage.setItem(key, String(value));
+      },
+      removeItem(key) {
+        localStorage.removeItem(key);
+      },
+    },
+    { getOnInit: true },
+  );
+  return atom(
+    (get) => get(stored),
+    (_get, set, next: T) => {
+      try {
+        set(stored, normalize(next));
+      } catch {
+        // atomWithStorage updates the memory value before writing to storage.
+        // Keep the settings usable even when localStorage is unavailable.
+        set(settingsWriteErrors, (count) => count + 1);
+      }
+    },
+  );
+}
+
+function numberSettingAtom(
+  key: string,
+  validate: (value: unknown) => number,
+  validateWrite = true,
+) {
+  return settingAtom(
+    key,
+    (raw) => validate(raw === null ? undefined : Number(raw)),
+    validateWrite ? validate : undefined,
+  );
+}
+
+export const settings = {
+  surpriseImport: settingAtom("surpriseImport", validSurpriseMode),
+  background: settingAtom("background", (raw) =>
+    validBackground(raw) ? raw : defaultBackground,
+  ),
+  touchTolerance: numberSettingAtom("touchTolerance", validTouchTolerance),
+  mouseTolerance: numberSettingAtom("mouseTolerance", validMouseTolerance),
+  snapTolerance: numberSettingAtom("snapTolerance", validSnapTolerance),
+  pocketEnabled: settingAtom("pocketEnabled", (raw) => raw !== "false"),
+  pocketMode: settingAtom("pocketMode", validPocketMode),
+  legacyPocketWidth: numberSettingAtom("pocketWidth", validPocketWidth),
+  pocketColumns: numberSettingAtom(
+    "pocketColumns",
+    (value) =>
+      typeof value === "number" && Number.isFinite(value)
+        ? Math.max(1, Math.min(20, Math.round(value)))
+        : 0,
+    false,
+  ),
+  pocketSize: numberSettingAtom("pocketSize", validPocketSize),
+  rasterQuality: numberSettingAtom("rasterQuality", validRasterQuality),
+  rasterBudget: numberSettingAtom("rasterBudget", validRasterBudget),
+};
+
+// Preserve legacy pocket width as a column count before changing thumbnail size.
+export const changePocketSizeAtom = atom(
+  null,
+  (get, set, { value, sidePitch }: { value: number; sidePitch: number }) => {
+    if (!get(settings.pocketColumns)) {
+      const columns = Math.max(
+        1,
+        Math.floor(get(settings.legacyPocketWidth) / sidePitch),
+      );
+      set(settings.pocketColumns, columns);
+    }
+    set(settings.pocketSize, value);
+  },
+);

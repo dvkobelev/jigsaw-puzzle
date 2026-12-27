@@ -1,0 +1,76 @@
+.addImage {
+  position: relative;
+  min-width: 0;
+  border-radius: 15px;
+  overflow: hidden;
+  box-shadow: 0 3px 14px #223a2810;
+  width: 100%;
+  height: 100%;
+  min-height: 148px;
+  border: 2px dashed #9eafa5;
+  background: transparent;
+  color: #426b56;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  gap: 10px;
+  white-space: normal;
+  padding: 15px;
+  & svg {
+    width: 35px;
+    height: 35px;
+  }
+}
+
+.importDialog {
+  width: min(460px, calc(100% - 32px));
+  padding: 20px;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+.importSurprise {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 16px;
+  font-weight: 600;
+  & select {
+    width: 100%;
+    min-height: 44px;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid #d5ded8;
+    border-radius: 9px;
+    background: white;
+    font: inherit;
+    font-weight: 400;
+    color: inherit;
+  }
+}
+.importOptions,
+.importUrl {
+  display: grid;
+  gap: 8px;
+}
+.importOptions button,
+.importUrl button,
+.importUrl input {
+  min-height: 44px;
+}
+.importUrl label {
+  margin: 12px 0 0;
+  padding-top: 16px;
+}
+.importUrl input {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  padding: 10px 12px;
+  border: 1px solid #d5ded8;
+  border-radius: 9px;
+}
+.importError {
+  color: #a12929;
+  line-height: 1.4;
+  margin-bottom: 0;
+}

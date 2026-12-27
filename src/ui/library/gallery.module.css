@@ -1,0 +1,198 @@
+.libraryScreen {
+  position: fixed;
+  inset: var(--header-total) 0 0;
+  z-index: 2;
+  overflow: auto;
+  padding: 18px max(18px, env(safe-area-inset-right, 0px))
+    max(18px, var(--safe-bottom)) max(18px, env(safe-area-inset-left, 0px));
+  display: block;
+  background: #e9edeb;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+@media (max-width: 680px) {
+  .libraryScreen {
+    padding-top: 12px;
+    padding-left: max(12px, env(safe-area-inset-left, 0px));
+    padding-right: max(12px, env(safe-area-inset-right, 0px));
+  }
+}
+
+.libraryContent {
+  width: min(1120px, 100%);
+  margin: 0 auto;
+}
+.libraryTabs {
+  display: flex;
+  gap: 5px;
+  max-width: 440px;
+  padding: 5px;
+  margin: 0 auto 20px;
+  border-radius: 14px;
+  background: #dce3df;
+  & button {
+    -webkit-tap-highlight-color: transparent;
+    flex: 1;
+    background: transparent;
+    border: none;
+    min-height: 42px;
+  }
+  & button[aria-pressed="true"] {
+    background: white;
+    box-shadow: 0 1px 5px #1c31251a;
+  }
+}
+.libraryGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+.libraryCard {
+  position: relative;
+  min-width: 0;
+  border-radius: 15px;
+  background: #fff;
+  border: 1px solid #d5ded8;
+  overflow: hidden;
+  box-shadow: 0 3px 14px #223a2810;
+}
+.libraryCardMain {
+  width: 100%;
+  display: block;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+  text-align: left;
+  white-space: normal;
+}
+.libraryThumb {
+  aspect-ratio: 4 / 3;
+  background: #d5ded8;
+  & img,
+  & canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  & .surpriseMosaic {
+    image-rendering: pixelated;
+  }
+}
+.surprisePlaceholder {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  background: #d5ded8;
+  color: #788880;
+  & svg {
+    width: 42px;
+    height: 42px;
+  }
+}
+.libraryCardInfo {
+  padding: 12px;
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  & strong {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 15px;
+  }
+  & small {
+    font-weight: 400;
+    font-size: 12px;
+  }
+}
+.libraryCompletedMark {
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  background: #327456;
+  color: white;
+  border: 1px solid #ffffff80;
+  border-radius: 50%;
+  pointer-events: none;
+  & svg {
+    width: 23px;
+    height: 23px;
+  }
+}
+.libraryDelete {
+  position: absolute;
+  right: 7px;
+  top: 7px;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: #24312de6;
+  color: white;
+  border: 1px solid #ffffff50;
+  border-radius: 50%;
+  &:not(:disabled):hover {
+    background: #24312d;
+  }
+  & svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+.libraryGrid + .completedParties {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid #cdd7d1;
+}
+.completedParties h2 {
+  margin: 0 0 14px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #56645e;
+}
+.partyProgress {
+  height: 4px;
+  background: #e1e9e3;
+  border-radius: 10px;
+  overflow: hidden;
+  & span {
+    display: block;
+    height: 100%;
+    background: #48836b;
+  }
+}
+.libraryEmpty {
+  padding: 50px 16px;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  color: #67766c;
+  & svg {
+    width: 44px;
+    height: 44px;
+  }
+}
+@media (max-width: 650px) {
+  .libraryGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .libraryTabs {
+    margin-bottom: 14px;
+  }
+  .libraryCardInfo {
+    padding: 9px;
+    & strong {
+      font-size: 14px;
+    }
+  }
+}
