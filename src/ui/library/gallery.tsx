@@ -76,17 +76,15 @@ export function LibraryScreen({
   const activeParties = parties.filter((party) => !isPartyFinished(party));
   const completedParties = parties.filter(isPartyFinished);
   const completedImages = new Set(completedParties.map((p) => p.imageId));
-  const readyToRemove = (image: GalleryImage) =>
-    !image.builtin &&
-    completedImages.has(image.id) &&
-    !activeByImage.has(image.id);
+  const imagePriority = (image: GalleryImage) =>
+    activeByImage.has(image.id) ? 0 : completedImages.has(image.id) ? 1 : 2;
   // Names reflect the randomized import order, not IndexedDB's key order.
   const orderedImages = [
     ...images.filter((image) => image.surpriseNumber === undefined),
     ...images
       .filter((image) => image.surpriseNumber !== undefined)
       .sort((a, b) => a.surpriseNumber! - b.surpriseNumber!),
-  ].sort((a, b) => Number(readyToRemove(b)) - Number(readyToRemove(a)));
+  ].sort((a, b) => imagePriority(a) - imagePriority(b));
   function renderParty(party: Party) {
     const image = images.find((i) => i.id === party.imageId);
     const total = party.cols * party.rows,

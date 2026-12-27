@@ -143,6 +143,7 @@ export function GameBoard({
             ref={pocket}
             data-position={pocketPosition}
             tabIndex={pocketEnabled ? 0 : -1}
+            title="Ctrl+клик или долгое касание — выбрать несколько деталей."
             aria-label={`Детали в кармане: ${pocketCount}. Прокрутка стрелками или колесом.`}
           />
         </div>

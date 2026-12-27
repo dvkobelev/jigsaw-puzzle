@@ -20,12 +20,25 @@ try {
       let next = 0;
       const draw = CanvasRenderingContext2D.prototype.drawImage;
       const clear = CanvasRenderingContext2D.prototype.clearRect;
+      const stroke = CanvasRenderingContext2D.prototype.strokeRect;
+      const isPocket = (canvas) =>
+        canvas.parentElement?.matches("[data-testid=pocket-track]");
+      const isBoard = (canvas) =>
+        canvas.nextElementSibling?.getAttribute("aria-label") ===
+        "Игровое поле";
       CanvasRenderingContext2D.prototype.clearRect = function (...args) {
         if (this.canvas.matches("[data-testid=drag-layer]"))
-          this.canvas._pose = null;
-        if (this.canvas.parentElement?.matches("[data-testid=pocket-track]"))
+          this.canvas._poses = [];
+        if (isPocket(this.canvas)) {
           this.canvas._slots = [];
+          this.canvas._selectedCount = 0;
+        }
+        if (isBoard(this.canvas)) this.canvas._pieces = [];
         return clear.apply(this, args);
+      };
+      CanvasRenderingContext2D.prototype.strokeRect = function (...args) {
+        if (isPocket(this.canvas)) this.canvas._selectedCount++;
+        return stroke.apply(this, args);
       };
       CanvasRenderingContext2D.prototype.drawImage = function (
         sprite,
@@ -41,9 +54,9 @@ try {
             height: args[3],
           };
           if (this.canvas.matches("[data-testid=drag-layer]"))
-            this.canvas._pose = pose;
-          if (this.canvas.parentElement?.matches("[data-testid=pocket-track]"))
-            (this.canvas._slots ??= []).push(pose);
+            (this.canvas._poses ??= []).push(pose);
+          if (isPocket(this.canvas)) (this.canvas._slots ??= []).push(pose);
+          if (isBoard(this.canvas)) (this.canvas._pieces ??= []).push(pose);
         }
         return draw.call(this, sprite, ...args);
       };
@@ -55,6 +68,11 @@ try {
       )
       .filter({ hasText: "Доломиты" })
       .click();
+    if (right)
+      await page
+        .getByRole("radiogroup", { name: "Количество деталей" })
+        .getByRole("radio", { checked: true })
+        .press("End");
     await page.getByRole("button", { name: "Начать игру" }).click();
     const tray = page.locator("[data-testid=pocket-track] canvas");
     const layer = page.locator("[data-testid=drag-layer]");
@@ -70,9 +88,7 @@ try {
     const initial = await count();
     const b = await board.boundingBox();
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-    await page.mouse.wheel(0, -180);
-    await page.mouse.wheel(0, -180);
-    await page.mouse.wheel(0, -180);
+    for (let i = 0; i < (right ? 11 : 3); i++) await page.mouse.wheel(0, -180);
     await page.waitForTimeout(100);
     const box = await tray.boundingBox();
     const [first, neighbour] = await tray.evaluate((c) => c._slots);
@@ -112,7 +128,7 @@ try {
         });
       else await page.mouse.move(point.x, point.y, { steps: 3 });
       await page.waitForTimeout(45);
-      return layer.evaluate((c) => c._pose);
+      return layer.evaluate((c) => c._poses?.at(-1));
     };
     const check = (actual, expected, message, tolerance = 1) =>
       assert.ok(
@@ -199,6 +215,147 @@ try {
       first.id,
     );
     assert.ok(returned, "returned piece lands in the visible area");
+    const slots = () => tray.evaluate((c) => c._slots);
+    const pointFor = (slot) => ({
+      x: box.x + slot.x + slot.width / 2,
+      y: box.y + slot.y + slot.height / 2,
+    });
+    const click = ({ x, y }) => page.mouse.click(x, y);
+    if (right) {
+      assert.ok(
+        initial > 24,
+        "test needs a pocket larger than the selection cap",
+      );
+      const visited = new Set();
+      while (visited.size < 25) {
+        const current = (await slots()).filter(
+          ({ id, y, height }) =>
+            !visited.has(id) &&
+            y + height / 2 > 0 &&
+            y + height / 2 < box.height,
+        );
+        await page.keyboard.down("Control");
+        for (const slot of current) {
+          await click(pointFor(slot));
+          visited.add(slot.id);
+          if (visited.size === 25) break;
+        }
+        await page.keyboard.up("Control");
+        if (visited.size === 25) break;
+        const last = (await slots()).at(-1).id;
+        await tray.press("PageDown");
+        await page.waitForFunction(
+          (last) =>
+            document
+              .querySelector("[data-testid=pocket-track] canvas")
+              ._slots.at(-1).id !== last,
+          last,
+        );
+      }
+      await page.getByRole("alert").filter({ hasText: "24 деталей" }).waitFor();
+      assert.equal(await count(), initial, "selection does not move pieces");
+      await tray.press("Escape");
+    }
+    {
+      const picked = (await slots())
+        .filter((slot) => {
+          const point = pointFor(slot);
+          return right
+            ? point.y > box.y + 40 && point.y < box.y + box.height - 40
+            : point.x > box.x && point.x < box.x + box.width;
+        })
+        .slice(0, 3);
+      assert.equal(picked.length, 3);
+      const anchor = pointFor(picked[0]);
+      if (right) {
+        await page.keyboard.down("Control");
+        for (const slot of picked) await click(pointFor(slot));
+        await click(pointFor(picked[2]));
+        await page.keyboard.up("Control");
+      } else {
+        const tap = async (point) => {
+          await down(point);
+          await up();
+        };
+        const selected = () => tray.evaluate((c) => c._selectedCount);
+        await tap(anchor);
+        assert.equal(
+          await selected(),
+          0,
+          "ordinary taps do not start selection",
+        );
+        await down(anchor);
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchCancel",
+          touchPoints: [],
+        });
+        await page.waitForTimeout(550);
+        assert.equal(await selected(), 0, "cancelled hold does not select");
+        await down(anchor);
+        await page.waitForFunction(
+          () =>
+            document.querySelector("[data-testid=pocket-track] canvas")
+              ._selectedCount === 1,
+        );
+        await up();
+        await tap(pointFor(picked[1]));
+        await tap(pointFor(picked[2]));
+        await tap(pointFor(picked[2]));
+        await page.waitForFunction(
+          () =>
+            document.querySelector("[data-testid=pocket-track] canvas")
+              ._selectedCount === 2,
+        );
+      }
+      const destination = right
+        ? { x: box.x - 90, y: anchor.y }
+        : { x: anchor.x, y: box.y - 90 };
+      const expectBatch = async () => {
+        const poses = await layer.evaluate((c) => c._poses);
+        assert.deepEqual(
+          poses.map(({ id }) => id),
+          [picked[1].id, picked[0].id],
+        );
+        assert.ok(poses[0].x > poses[1].x && poses[0].y > poses[1].y);
+      };
+      await down(anchor);
+      await move(destination);
+      await expectBatch();
+      await move(anchor);
+      await up();
+      await page.waitForTimeout(220);
+      assert.equal(await count(), initial, "cancel restores all pocket pieces");
+      assert.deepEqual(
+        (await slots())
+          .filter(({ id }) => picked.some((slot) => slot.id === id))
+          .map(({ id }) => id),
+        picked.map(({ id }) => id),
+        "cancel preserves pocket order",
+      );
+      await down(anchor);
+      await move(destination);
+      await expectBatch();
+      await up();
+      assert.equal(await count(), initial - 2);
+      await page.waitForFunction(() => {
+        const field = document.querySelector(
+          'canvas[aria-label="Игровое поле"]',
+        );
+        return field.previousElementSibling._pieces?.length === 2;
+      });
+      const placed = await board.evaluate(
+        (c) => c.previousElementSibling._pieces,
+      );
+      assert.deepEqual(
+        placed.map(({ id }) => id),
+        [picked[1].id, picked[0].id],
+      );
+      assert.ok(placed[0].x > placed[1].x && placed[0].y > placed[1].y);
+      assert.equal(
+        await page.getByTestId("progress-track").getAttribute("aria-valuenow"),
+        "0",
+      );
+    }
     assert.deepEqual(errors, []);
     console.log(
       `${right ? "Side" : "Bottom"}: constant pocket scale, reversible smooth transfer, anchor and return passed`,
