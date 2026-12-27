@@ -248,7 +248,8 @@ body:has(.game-menu-panel)::before {
 
 /* The board keeps its camera when the available canvas area changes. */
 main,
-section {
+.library-screen,
+.setup-screen {
   position: fixed;
   inset: var(--header-total) 0 0;
 }
@@ -313,8 +314,9 @@ main > canvas:not(.drag-layer):active {
   background: #32665718;
 }
 
-/* Setup and modal screens retain the existing light theme. */
-section {
+/* Only full-screen views use these styles, not nested sections. */
+.library-screen,
+.setup-screen {
   touch-action: pan-x pan-y;
   z-index: 2;
   display: flex;
@@ -600,7 +602,8 @@ aside {
   main.with-pocket {
     --pocket-space: calc(90px * var(--pocket-scale, 1));
   }
-  section {
+  .library-screen,
+  .setup-screen {
     padding-top: 12px;
     padding-left: max(12px, env(safe-area-inset-left, 0px));
     padding-right: max(12px, env(safe-area-inset-right, 0px));

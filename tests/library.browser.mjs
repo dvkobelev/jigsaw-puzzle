@@ -50,7 +50,7 @@ const start = async (name, grid) => {
     }
   }
   await page.getByRole("button", { name: "Начать игру" }).tap();
-  await page.getByRole("progressbar", { name: "Прогресс сборки" }).waitFor();
+  await page.locator(".progress-track").waitFor();
 };
 const deleteParty = async (name) => {
   await page
@@ -155,6 +155,34 @@ try {
   assert.match(await card("Японский сад").innerText(), /80%/);
   const completed = page.getByRole("region", { name: "Завершённые партии" });
   await completed.waitFor();
+  async function assertCompletedLayout() {
+    // The completed section belongs to the scrolling library, never the
+    // fixed full-screen view. Its heading must sit above the card grid.
+    const metrics = await completed.evaluate((section) => {
+      const heading = section.querySelector("h2").getBoundingClientRect();
+      const grid = section
+        .querySelector(".library-grid")
+        .getBoundingClientRect();
+      const card = section
+        .querySelector(".library-card")
+        .getBoundingClientRect();
+      return {
+        position: getComputedStyle(section).position,
+        display: getComputedStyle(section).display,
+        headingBottom: heading.bottom,
+        gridTop: grid.top,
+        gridHeight: grid.height,
+        cardHeight: card.height,
+        cardWidth: card.width,
+      };
+    });
+    assert.equal(metrics.position, "static");
+    assert.equal(metrics.display, "block");
+    assert.ok(metrics.headingBottom <= metrics.gridTop);
+    assert.ok(metrics.cardHeight < metrics.cardWidth * 2.5);
+    assert.equal(metrics.gridHeight, metrics.cardHeight);
+  }
+  await assertCompletedLayout();
   assert.equal(await completed.locator(".library-card-main").count(), 1);
   assert.match(await completed.innerText(), /Доломиты/);
   assert.match(await completed.innerText(), /Собрано/);
@@ -162,19 +190,18 @@ try {
     await page.locator(".library-card-main").last().innerText(),
     await card("Доломиты").innerText(),
   );
-  await deleteParty("Доломиты");
-  await completed.waitFor({ state: "hidden" });
   await deleteParty("Японский сад");
   await card("Горное озеро").tap();
-  await page.getByRole("progressbar", { name: "Прогресс сборки" }).waitFor();
+  await page.locator(".progress-track").waitFor();
   assert.equal(
-    await page
-      .getByRole("progressbar", { name: "Прогресс сборки" })
-      .getAttribute("aria-valuenow"),
+    await page.locator(".progress-track").getAttribute("aria-valuenow"),
     "1",
   );
   await openTab("Мои партии");
   await deleteParty("Горное озеро");
+  await assertCompletedLayout();
+  await deleteParty("Доломиты");
+  await completed.waitFor({ state: "hidden" });
   await tab("Галерея").tap();
   assert.equal(await page.locator(".library-card").count(), 4);
   assert.equal(await page.locator(".library-delete").count(), 0);
