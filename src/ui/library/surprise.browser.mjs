@@ -6,7 +6,11 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
 const url = process.argv[2] || "http://127.0.0.1:4173/jigsaw-puzzle/";
 const card = (name) =>
-  page.locator("[data-testid=library-card-main]").filter({ hasText: name });
+  page
+    .locator(
+      "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]:not(:disabled)",
+    )
+    .filter({ hasText: name });
 const openImport = () =>
   page
     .getByRole("button", { name: "Добавить изображения", exact: true })
@@ -35,6 +39,9 @@ try {
   assert.equal(await card("Сюрприз №1").count(), 1);
   assert.equal(await card("japan.webp").count(), 0);
   assert.equal(await card("dolomites.webp").count(), 0);
+  // Both panels now scroll independently. Bring the lazy thumbnails into
+  // the viewport before inspecting their decoded dimensions.
+  await card("Сюрприз №2").scrollIntoViewIfNeeded();
   await page.waitForFunction(
     () =>
       [...document.querySelectorAll("[data-testid=surprise-mosaic]")].length ===

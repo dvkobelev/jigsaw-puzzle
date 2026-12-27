@@ -1,6 +1,11 @@
 import { shuffleInPlace } from "../shared/shuffle";
 import { overviewRaster, overviewMinimumPieces } from "./rendering/overview";
 import {
+  overlappingGroups,
+  createPieceShadow,
+  shadowOpacity,
+} from "./rendering/piece-shadow";
+import {
   transferDistance,
   transferScale,
   transferSettleDuration,
@@ -115,6 +120,9 @@ export function game(
     pad = Math.ceil(margin) + 2;
   const spriteWidth = Math.ceil(w + 2 * pad),
     spriteHeight = Math.ceil(h + 2 * pad);
+  const shadowInset = Math.ceil(u * 0.18) + 2;
+  const shadowWidth = spriteWidth + 2 * shadowInset;
+  const shadowHeight = spriteHeight + 2 * shadowInset;
   const mobileRaster = matchMedia("(pointer: coarse)").matches;
   let rasterQuality = validRasterQuality(options.rasterQuality);
   let rasterBudget = validRasterBudget(options.rasterBudget);
@@ -347,12 +355,42 @@ export function game(
   let baseDirty = true;
   let overviewForCamera = false;
   const flashes = new Map<number, { start: number; intensity: number }>();
+  const fadingShadows = new Map<number, number>();
+  const shadowSprites = new Map<number, HTMLCanvasElement>();
+  let shadowGroups: Set<Group> | undefined;
+  function shadowSprite(id: number) {
+    let sprite = shadowSprites.get(id);
+    if (!sprite) {
+      sprite = createPieceShadow(
+        tiles[id].path,
+        shadowWidth,
+        shadowHeight,
+        pad + shadowInset,
+        u,
+      );
+      shadowSprites.set(id, sprite);
+    }
+    return sprite;
+  }
+  function releaseShadow(id: number) {
+    const sprite = shadowSprites.get(id);
+    if (sprite) sprite.width = sprite.height = 0;
+    shadowSprites.delete(id);
+  }
+  function getShadowGroups(ordered: Group[]) {
+    return (shadowGroups ??= overlappingGroups(ordered, tiles, w, h));
+  }
   const flashDuration = 420,
     waveDelay = 65;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   // Static pieces are composited incrementally between board edits. Camera-only changes
   // then draw one bitmap instead of hundreds of separate canvas textures.
-  type OverviewPiece = { sprite: HTMLCanvasElement; x: number; y: number };
+  type OverviewPiece = {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  } & ({ sprite: HTMLCanvasElement; shadow?: never } | { shadow: number });
   type OverviewPlan = {
     pieces: OverviewPiece[];
     left: number;
@@ -372,6 +410,7 @@ export function game(
     overviewRestore = undefined;
   }
   function invalidateOverview() {
+    shadowGroups = undefined;
     cancelAnimationFrame(overviewBuildFrame);
     overviewBuildFrame = 0;
     cancelOverviewRestore();
@@ -384,13 +423,31 @@ export function game(
     overviewCanvas = undefined;
     invalidateOverview();
   }
-  function visibleSprite(x: number, y: number, canvas: HTMLCanvasElement) {
+  function visibleSprite(
+    x: number,
+    y: number,
+    canvas: HTMLCanvasElement,
+    sw = spriteWidth,
+    sh = spriteHeight,
+  ) {
     return !(
       x * scale + ox > canvas.width ||
       y * scale + oy > canvas.height ||
-      (x + spriteWidth) * scale + ox < 0 ||
-      (y + spriteHeight) * scale + oy < 0
+      (x + sw) * scale + ox < 0 ||
+      (y + sh) * scale + oy < 0
     );
+  }
+  function drawPieceShadow(
+    ctx: CanvasRenderingContext2D,
+    canvas: HTMLCanvasElement,
+    group: Group,
+    id: number,
+  ) {
+    const tile = tiles[id];
+    const x = tile.x + group.x - pad - shadowInset,
+      y = tile.y + group.y - pad - shadowInset;
+    if (visibleSprite(x, y, canvas, shadowWidth, shadowHeight))
+      ctx.drawImage(shadowSprite(id), x, y, shadowWidth, shadowHeight);
   }
   function orderedGroups(list: Group[]) {
     return [...list.filter((g) => g.locked), ...list.filter((g) => !g.locked)];
@@ -418,23 +475,46 @@ export function game(
         top = Infinity,
         right = -Infinity,
         bottom = -Infinity;
-      for (const group of orderedGroups(groups)) {
-        if (!onBoard(group)) continue;
+      const ordered = orderedGroups(groups).filter(onBoard);
+      const shadows = getShadowGroups(ordered);
+      let detailCount = 0;
+      function addPiece(piece: OverviewPiece) {
+        pieces.push(piece);
+        left = Math.min(left, piece.x);
+        top = Math.min(top, piece.y);
+        right = Math.max(right, piece.x + piece.width);
+        bottom = Math.max(bottom, piece.y + piece.height);
+      }
+      for (const group of ordered) {
+        if (shadows.has(group))
+          for (const id of group.ids) {
+            const tile = tiles[id];
+            addPiece({
+              x: tile.x + group.x - pad - shadowInset,
+              y: tile.y + group.y - pad - shadowInset,
+              width: shadowWidth,
+              height: shadowHeight,
+              shadow: id,
+            });
+          }
         for (const id of group.ids) {
           const tile = tiles[id];
           const x = tile.x + group.x - pad,
             y = tile.y + group.y - pad;
-          pieces.push({ sprite: tile.sprite, x, y });
-          left = Math.min(left, x);
-          top = Math.min(top, y);
-          right = Math.max(right, x + spriteWidth);
-          bottom = Math.max(bottom, y + spriteHeight);
+          addPiece({
+            sprite: tile.sprite,
+            x,
+            y,
+            width: spriteWidth,
+            height: spriteHeight,
+          });
+          detailCount++;
         }
       }
       const width = right - left,
         height = bottom - top;
       overviewPlan =
-        pieces.length >= overviewMinimumPieces &&
+        detailCount >= overviewMinimumPieces &&
         !(groups.length === 1 && groups[0].ids.length === tiles.length)
           ? {
               pieces,
@@ -482,11 +562,13 @@ export function game(
       do {
         const piece = plan.pieces[overviewBuilt++];
         cache.drawImage(
-          piece.sprite,
+          piece.shadow === undefined
+            ? piece.sprite
+            : shadowSprite(piece.shadow),
           piece.x,
           piece.y,
-          spriteWidth,
-          spriteHeight,
+          piece.width,
+          piece.height,
         );
       } while (overviewBuilt < limit && performance.now() < deadline);
       cache.resetTransform();
@@ -510,6 +592,7 @@ export function game(
       let count = 0;
       for (const piece of plan.pieces) {
         if (
+          piece.shadow === undefined &&
           visibleSprite(piece.x, piece.y, base) &&
           ++count >= overviewMinimumPieces
         )
@@ -598,16 +681,24 @@ export function game(
       ctx.resetTransform();
       return;
     }
-    const ordered = canvas === base ? orderedGroups(list) : list;
-    for (const group of ordered)
-      if (canvas === top ? pocketEnabled || visible(group) : onBoard(group))
-        for (const id of group.ids) {
-          const t = tiles[id],
-            x = t.x + group.x - pad,
-            y = t.y + group.y - pad;
-          if (!visibleSprite(x, y, canvas)) continue;
-          ctx.drawImage(t.sprite, x, y, spriteWidth, spriteHeight);
-        }
+    const ordered =
+      canvas === base
+        ? orderedGroups(list).filter(onBoard)
+        : list.filter((group) => pocketEnabled || visible(group));
+    const shadows = canvas === base ? getShadowGroups(ordered) : undefined;
+    for (const group of ordered) {
+      // Draw the entire group's halo first; its own pieces cover internal
+      // edges and keep joined groups visually coherent.
+      if (shadows?.has(group) || (canvas === top && !group.locked))
+        for (const id of group.ids) drawPieceShadow(ctx, canvas, group, id);
+      for (const id of group.ids) {
+        const t = tiles[id],
+          x = t.x + group.x - pad,
+          y = t.y + group.y - pad;
+        if (!visibleSprite(x, y, canvas)) continue;
+        ctx.drawImage(t.sprite, x, y, spriteWidth, spriteHeight);
+      }
+    }
     ctx.resetTransform();
   }
   function paint(now: number) {
@@ -631,11 +722,29 @@ export function game(
       scheduleOverview();
     }
     // Pocket-only frames do not need to clear the full field overlay.
-    const activeTop = !!(drag && !transfer) || flashes.size > 0;
+    const activeTop =
+      !!(drag && !transfer) || flashes.size > 0 || fadingShadows.size > 0;
     if (activeTop || topPainted) render(top, drag && !transfer ? [drag] : []);
     topPainted = activeTop;
     paintTransfer(now);
     if (pocketDirty || pocketMotion.size) paintPocket(now);
+    if (fadingShadows.size) {
+      const ctx = top.getContext("2d")!;
+      ctx.setTransform(scale, 0, 0, scale, ox, oy);
+      for (const [id, start] of fadingShadows) {
+        const opacity = shadowOpacity(now, start);
+        if (!opacity) {
+          fadingShadows.delete(id);
+          releaseShadow(id);
+          continue;
+        }
+        ctx.globalAlpha = opacity;
+        drawPieceShadow(ctx, top, owner[id], id);
+      }
+      ctx.globalAlpha = 1;
+      ctx.resetTransform();
+      request(false);
+    }
     if (flashes.size) {
       const ctx = top.getContext("2d")!;
       ctx.setTransform(scale, 0, 0, scale, ox, oy);
@@ -673,6 +782,7 @@ export function game(
   // Lifting or cancelling a piece does not edit the committed board.
   // Keep the overview available for a pinch that starts on a piece.
   function requestUnchangedScene() {
+    shadowGroups = undefined;
     baseDirty = true;
     overviewForCamera = false;
     request(false);
@@ -1022,6 +1132,23 @@ export function game(
     ctx.resetTransform();
     ctx.clearRect(0, 0, width, height);
     ctx.setTransform(width / rect.width, 0, 0, height / rect.height, 0, 0);
+    const lift = transfer
+      ? Math.max(
+          0,
+          Math.min(1, fieldDistance(transfer.pointer) / transfer.distance),
+        )
+      : 1;
+    if (lift > 0) {
+      ctx.globalAlpha = lift;
+      ctx.drawImage(
+        shadowSprite(group.ids[0]),
+        pose.x - rect.left - shadowInset * pose.scale,
+        pose.y - rect.top - shadowInset * pose.scale,
+        shadowWidth * pose.scale,
+        shadowHeight * pose.scale,
+      );
+      ctx.globalAlpha = 1;
+    }
     ctx.drawImage(
       tiles[group.ids[0]].sprite,
       pose.x - rect.left,
@@ -1312,6 +1439,7 @@ export function game(
     delete a.inPocket;
     if (pocket) pocket.dataset.dropActive = "false";
     groups.splice(groups.indexOf(a), 1);
+    const movedIds = a.ids.slice();
     const joined = connect(
       a,
       groups,
@@ -1324,6 +1452,9 @@ export function game(
     );
     if (joined.length && !reducedMotion) {
       const now = performance.now();
+      // Limit transient work for a very large group snapping into place.
+      if (a.locked && movedIds.length <= 96)
+        for (const id of movedIds) fadingShadows.set(id, now);
       for (const { id, depth } of connectionWave(joined, a, neighbors)) {
         const next = { start: now + depth * waveDelay, intensity: 2 ** -depth };
         const old = flashes.get(id);
@@ -1336,6 +1467,8 @@ export function game(
           flashes.set(id, next);
       }
     }
+    if (a.locked)
+      for (const id of a.ids) if (!fadingShadows.has(id)) releaseShadow(id);
     workspace.clamp(a);
     groups.push(a);
     if (from && a.ids.length === 1 && !a.locked && !reducedMotion) {
@@ -1699,6 +1832,9 @@ export function game(
       releaseOverview();
       if (dragLayer) dragLayer.width = dragLayer.height = 0;
       for (const { sprite } of tiles) sprite.width = sprite.height = 0;
+      for (const sprite of shadowSprites.values())
+        sprite.width = sprite.height = 0;
+      shadowSprites.clear();
       if (pocket) {
         pocket.oncontextmenu =
           pocket.onwheel =

@@ -574,7 +574,8 @@ overviewGame.setRasterQuality(100);
 flush();
 overviewGame.zoom(0.01);
 flush();
-const rebuilt = sprites[301];
+const rebuilt = sprites.at(-1);
+assert.notEqual(rebuilt, combined);
 finishComposition(rebuilt, 300);
 overviewGame.zoom(1.025);
 flush();
@@ -596,6 +597,28 @@ assert.ok(
   overviewDraws.every(([sprite]) => sprite !== rebuilt),
   "close zoom with few visible pieces uses detailed sprites",
 );
+// A loose piece dropped over another one becomes part of the same
+// bounded camera composition, not a per-frame blur or a second full board.
+const [lower, upper] = overviewGroups;
+const tileWidth = 1448 / 20,
+  tileHeight = 1086 / 15;
+upper.x = lower.x + ((lower.ids[0] % 20) - (upper.ids[0] % 20)) * tileWidth;
+upper.y =
+  lower.y +
+  (Math.floor(lower.ids[0] / 20) - Math.floor(upper.ids[0] / 20)) * tileHeight;
+const previousDraws = rebuilt.drawCalls.length;
+overviewGame.setBackground("#aabbcc");
+overviewGame.zoom(0.01);
+flush();
+finishComposition(rebuilt, previousDraws + 301);
+overviewGame.zoom(1.025);
+flush();
+assert.equal(
+  overviewDraws.length,
+  1,
+  "overlapping shadow is cached with the board",
+);
+assert.equal(overviewDraws[0][0], rebuilt);
 overviewGame.destroy();
 assert.ok(sprites.every((canvas) => canvas.width === 0 && canvas.height === 0));
 globalThis.devicePixelRatio = 1;

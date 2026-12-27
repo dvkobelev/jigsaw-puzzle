@@ -20,10 +20,21 @@ const openTab = async (name) => {
 };
 const tab = (name) => page.getByRole("button", { name, exact: true });
 const card = (name) =>
-  page.locator("[data-testid=library-card-main]").filter({ hasText: name });
+  page
+    .locator(
+      "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]:not(:disabled)",
+    )
+    .filter({ hasText: name });
 const start = async (name, grid) => {
   await card(name).first().tap();
-  await page.getByRole("button", { name: "Начать игру" }).waitFor();
+  const startButton = page.getByRole("button", { name: "Начать игру" });
+  const newParty = page.getByRole("button", {
+    name: "Новая партия",
+    exact: true,
+  });
+  await startButton.or(newParty).waitFor();
+  if (await newParty.isVisible()) await newParty.tap();
+  await startButton.waitFor();
   if (grid) {
     const selector = page.getByRole("radiogroup", {
       name: "Количество деталей",
@@ -190,9 +201,33 @@ try {
   assert.match(await completed.innerText(), /Доломиты/);
   assert.match(await completed.innerText(), /Собрано/);
   assert.equal(
-    await page.locator("[data-testid=library-card-main]").last().innerText(),
+    await page
+      .locator(
+        "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",
+      )
+      .last()
+      .innerText(),
     await card("Доломиты").innerText(),
   );
+  await tab("Галерея").tap();
+  const garden = card("Японский сад");
+  const badge = garden.locator("..").getByTestId("library-progress-badge");
+  await badge.waitFor();
+  assert.equal(await badge.innerText(), "80%");
+  await garden.tap();
+  const prompt = page.getByTestId("resume-party");
+  await prompt.waitFor();
+  assert.match(await prompt.innerText(), /6 деталей/);
+  assert.match(await prompt.innerText(), /80%/);
+  assert.equal(await page.getByRole("radiogroup").count(), 0);
+  assert.equal(await page.getByRole("dialog").count(), 0);
+  await page.getByRole("button", { name: "Продолжить", exact: true }).tap();
+  await page.getByTestId("progress-track").waitFor();
+  assert.equal(
+    await page.getByTestId("progress-track").getAttribute("aria-valuenow"),
+    "4",
+  );
+  await openTab("Мои партии");
   await deleteParty("Японский сад");
   await card("Горное озеро").tap();
   await page.locator("[data-testid=progress-track]").waitFor();
@@ -208,20 +243,42 @@ try {
   await deleteParty("Доломиты");
   await completed.waitFor({ state: "hidden" });
   await tab("Галерея").tap();
-  assert.equal(await page.locator("[data-testid=library-card]").count(), 7);
-  assert.equal(await page.locator("[data-testid=library-delete]").count(), 0);
+  assert.equal(
+    await page
+      .locator(
+        "[data-testid=library-panel][data-active=true] [data-testid=library-card]",
+      )
+      .count(),
+    7,
+  );
+  assert.equal(
+    await page
+      .locator(
+        "[data-testid=library-panel][data-active=true] [data-testid=library-delete]",
+      )
+      .count(),
+    0,
+  );
   for (const name of ["Лесные друзья", "Весёлый паровозик", "Подводный мир"]) {
     const thumb = card(name).locator("img");
     await thumb.scrollIntoViewIfNeeded();
     await thumb.evaluate((image) => image.decode());
     assert.match(await card(name).innerText(), /1448 × 1086/);
   }
-  await page.getByTestId("library-screen").evaluate((screen) => {
-    screen.scrollTop = 0;
-  });
-  const addBox = await page.locator("[data-testid=add-image]").boundingBox(),
+  await page
+    .locator("[data-testid=library-panel][data-active=true]")
+    .evaluate((screen) => {
+      screen.scrollTop = 0;
+    });
+  const addBox = await page
+      .locator(
+        "[data-testid=library-panel][data-active=true] [data-testid=add-image]",
+      )
+      .boundingBox(),
     firstBox = await page
-      .locator("[data-testid=library-card]")
+      .locator(
+        "[data-testid=library-panel][data-active=true] [data-testid=library-card]",
+      )
       .first()
       .boundingBox();
   assert.ok(
@@ -347,13 +404,34 @@ try {
   await tab("Галерея").tap();
   const hidden = card("Сюрприз №2");
   const hiddenCard = hidden.locator("..");
-  await hiddenCard.getByRole("img", { name: "Уже собрано" }).waitFor();
+  await hiddenCard.getByTestId("library-progress-badge").waitFor();
+  assert.equal(
+    await hiddenCard.getByTestId("library-progress-badge").innerText(),
+    "0%",
+  );
+  assert.equal(
+    await hiddenCard.getByRole("img", { name: "Уже собрано" }).count(),
+    0,
+  );
+  await hidden.tap();
+  await page.getByTestId("resume-party").waitFor();
+  assert.match(await page.getByTestId("resume-party").innerText(), /0%/);
+  assert.equal(await page.getByRole("radiogroup").count(), 0);
+  await page.getByRole("button", { name: "Новая партия", exact: true }).tap();
+  await page.getByRole("radiogroup", { name: "Количество деталей" }).waitFor();
+  await page.getByRole("button", { name: "Вернуться в галерею" }).tap();
+  await hidden.waitFor();
   assert.equal(
     await hidden.locator("[data-testid=surprise-placeholder]").count(),
     1,
   );
   assert.notEqual(
-    await page.locator("[data-testid=library-card-main]").first().innerText(),
+    await page
+      .locator(
+        "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",
+      )
+      .first()
+      .innerText(),
     await hidden.innerText(),
   );
   await page
@@ -364,7 +442,9 @@ try {
   await tab("Мои партии").tap();
   // Choose the active party (the complete party lives in the lower section).
   await page
-    .locator("[data-testid=library-grid]")
+    .locator(
+      "[data-testid=library-panel][data-active=true] [data-testid=library-grid]",
+    )
     .first()
     .getByRole("button", { name: /Удалить партию: Сюрприз №2/ })
     .tap();
@@ -375,9 +455,15 @@ try {
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await tab("Галерея").tap();
   assert.match(
-    await page.locator("[data-testid=library-card-main]").first().innerText(),
+    await page
+      .locator(
+        "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",
+      )
+      .first()
+      .innerText(),
     /Сюрприз №2/,
   );
+  await hiddenCard.getByRole("img", { name: "Уже собрано" }).waitFor();
   const cdp = await page.context().newCDPSession(page);
   async function swipe(fromX, toX, y) {
     await cdp.send("Input.dispatchTouchEvent", {

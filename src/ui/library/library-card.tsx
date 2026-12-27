@@ -59,6 +59,7 @@ export function LibraryCard({
   onOpen,
   children,
   completed,
+  progress,
   remove,
 }: {
   image?: GalleryImage;
@@ -66,6 +67,7 @@ export function LibraryCard({
   onOpen: () => void;
   children: ReactNode;
   completed?: boolean;
+  progress?: number;
   remove?: { title: string; label: string; onClick: () => void };
 }) {
   return (
@@ -87,15 +89,27 @@ export function LibraryCard({
           {children}
         </div>
       </button>
-      {completed && (
+      {progress !== undefined ? (
         <span
-          className={galleryStyles.libraryCompletedMark}
+          className={galleryStyles.libraryProgressMark}
           role="img"
-          aria-label="Уже собрано"
-          title="Есть завершённые партии"
+          aria-label={`Прогресс последней партии: ${progress}%`}
+          title={`Прогресс последней партии: ${progress}%`}
+          data-testid="library-progress-badge"
         >
-          <GameIcon name="done" />
+          {progress}%
         </span>
+      ) : (
+        completed && (
+          <span
+            className={galleryStyles.libraryCompletedMark}
+            role="img"
+            aria-label="Уже собрано"
+            title="Есть завершённые партии"
+          >
+            <GameIcon name="done" />
+          </span>
+        )
       )}
       {remove && (
         <button

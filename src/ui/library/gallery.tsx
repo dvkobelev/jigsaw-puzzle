@@ -1,7 +1,8 @@
 import { LibraryCard } from "./library-card";
 import buttonsStyles from "../shared/buttons.module.css";
 import galleryStyles from "./gallery.module.css";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
+import { partyDisplayPercent } from "../../library/storage/party-summary";
 import type { GalleryImage, Party } from "../../library/storage/library";
 import { GameIcon } from "../shared/icons";
 import { AddImages } from "../import/add-images";
@@ -10,11 +11,7 @@ import {
   progressPercent,
   isPartyFinished,
 } from "../../engine/board/progress";
-import {
-  isLibrarySwipe,
-  swipeLibraryTab,
-  type LibraryTab,
-} from "./library-navigation";
+import { useLibraryNavigation, type LibraryTab } from "./library-navigation";
 import {
   imageSurpriseMode,
   formatMegapixels,
@@ -26,6 +23,7 @@ export type { LibraryTab } from "./library-navigation";
 export function LibraryScreen({
   images,
   parties,
+  activeByImage,
   tab,
   setTab,
   busy,
@@ -39,6 +37,7 @@ export function LibraryScreen({
 }: {
   images: GalleryImage[];
   parties: Party[];
+  activeByImage: ReadonlyMap<string, Party>;
   tab: LibraryTab;
   setTab: (tab: LibraryTab) => void;
   busy: boolean;
@@ -73,21 +72,14 @@ export function LibraryScreen({
     document.addEventListener("paste", paste);
     return () => document.removeEventListener("paste", paste);
   }, [busy, onImport, setTab]);
-  const swipe = useRef<{
-    id: number;
-    x: number;
-    y: number;
-    tab: LibraryTab;
-  } | null>(null);
-  const suppressClick = useRef(false);
+  const { viewportRef, tabsRef } = useLibraryNavigation(tab, setTab, busy);
   const activeParties = parties.filter((party) => !isPartyFinished(party));
   const completedParties = parties.filter(isPartyFinished);
   const completedImages = new Set(completedParties.map((p) => p.imageId));
-  const activeImages = new Set(activeParties.map((p) => p.imageId));
   const readyToRemove = (image: GalleryImage) =>
     !image.builtin &&
     completedImages.has(image.id) &&
-    !activeImages.has(image.id);
+    !activeByImage.has(image.id);
   // Names reflect the randomized import order, not IndexedDB's key order.
   const orderedImages = [
     ...images.filter((image) => image.surpriseNumber === undefined),
@@ -101,9 +93,7 @@ export function LibraryScreen({
       target = progressTarget(total),
       finished = isPartyFinished(party);
     const exactPercentage = progressPercent(party.progress, total);
-    const percentage = finished
-      ? 100
-      : Math.min(99, Math.round(exactPercentage));
+    const percentage = partyDisplayPercent(party);
     return (
       <LibraryCard
         key={party.id}
@@ -138,44 +128,6 @@ export function LibraryScreen({
       className={galleryStyles.libraryScreen}
       data-testid="library-screen"
       aria-label="Библиотека пазлов"
-      onPointerDownCapture={(e) => {
-        if (!e.currentTarget.contains(e.target as Node)) return;
-        suppressClick.current = false;
-        if (
-          busy ||
-          e.pointerType !== "touch" ||
-          !e.isPrimary ||
-          document.querySelector('[role="dialog"]')
-        ) {
-          swipe.current = null;
-          return;
-        }
-        swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY, tab };
-      }}
-      onPointerCancelCapture={() => {
-        swipe.current = null;
-      }}
-      onPointerUpCapture={(e) => {
-        const start = swipe.current;
-        swipe.current = null;
-        if (!start || start.id !== e.pointerId || busy || start.tab !== tab)
-          return;
-        const dx = e.clientX - start.x;
-        const dy = e.clientY - start.y;
-        if (!isLibrarySwipe(dx, dy)) return;
-        suppressClick.current = true;
-        const next = swipeLibraryTab(tab, dx, dy);
-        if (next !== tab) {
-          e.currentTarget.scrollTop = 0;
-          setTab(next);
-        }
-      }}
-      onClickCapture={(e) => {
-        if (!suppressClick.current || e.detail === 0) return;
-        suppressClick.current = false;
-        e.preventDefault();
-        e.stopPropagation();
-      }}
       onDragStart={(e) => e.preventDefault()}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
@@ -187,99 +139,129 @@ export function LibraryScreen({
         }
       }}
     >
-      <div className={galleryStyles.libraryContent}>
-        <nav
-          className={galleryStyles.libraryTabs}
-          aria-label="Разделы библиотеки"
+      <nav
+        ref={tabsRef}
+        className={galleryStyles.libraryTabs}
+        aria-label="Разделы библиотеки"
+      >
+        <button
+          aria-pressed={tab === "gallery"}
+          onClick={() => setTab("gallery")}
         >
-          <button
-            aria-pressed={tab === "gallery"}
-            onClick={() => setTab("gallery")}
+          Галерея
+        </button>
+        <button
+          aria-pressed={tab === "parties"}
+          onClick={() => setTab("parties")}
+        >
+          Мои партии
+        </button>
+      </nav>
+      <div
+        ref={viewportRef}
+        className={galleryStyles.libraryViewport}
+        data-testid="library-viewport"
+      >
+        <div className={galleryStyles.librarySlides}>
+          <div
+            className={galleryStyles.libraryPanel}
+            data-testid="library-panel"
+            data-active={tab === "gallery"}
+            inert={tab !== "gallery"}
+            aria-label="Изображения"
           >
-            Галерея
-          </button>
-          <button
-            aria-pressed={tab === "parties"}
-            onClick={() => setTab("parties")}
-          >
-            Мои партии
-          </button>
-        </nav>
-        {tab === "gallery" ? (
-          <>
-            <div
-              className={galleryStyles.libraryGrid}
-              data-testid="library-grid"
-            >
-              <AddImages
-                busy={busy}
-                surprise={surprise}
-                onSurpriseChange={onSurpriseChange}
-                onImport={onImport}
-              />
-              {orderedImages.map((image) => (
-                <LibraryCard
-                  key={image.id}
-                  image={image}
-                  disabled={busy}
-                  onOpen={() => onImage(image)}
-                  completed={completedImages.has(image.id)}
-                  remove={
-                    image.builtin
-                      ? undefined
-                      : {
-                          title: "Удалить изображение",
-                          label: `Удалить ${image.name}`,
-                          onClick: () => onDeleteImage(image),
-                        }
-                  }
-                >
-                  <small>
-                    {imageSurpriseMode(image) === "hidden"
-                      ? formatMegapixels(image.width, image.height)
-                      : `${image.width} × ${image.height}`}
-                  </small>
-                </LibraryCard>
-              ))}
-            </div>
-          </>
-        ) : parties.length ? (
-          <>
-            {activeParties.length > 0 && (
+            <div className={galleryStyles.libraryContent}>
               <div
                 className={galleryStyles.libraryGrid}
                 data-testid="library-grid"
               >
-                {activeParties.map(renderParty)}
+                <AddImages
+                  busy={busy}
+                  surprise={surprise}
+                  onSurpriseChange={onSurpriseChange}
+                  onImport={onImport}
+                />
+                {orderedImages.map((image) => {
+                  const active = activeByImage.get(image.id);
+                  return (
+                    <LibraryCard
+                      key={image.id}
+                      image={image}
+                      disabled={busy}
+                      onOpen={() => onImage(image)}
+                      completed={completedImages.has(image.id)}
+                      progress={
+                        active ? partyDisplayPercent(active) : undefined
+                      }
+                      remove={
+                        image.builtin
+                          ? undefined
+                          : {
+                              title: "Удалить изображение",
+                              label: `Удалить ${image.name}`,
+                              onClick: () => onDeleteImage(image),
+                            }
+                      }
+                    >
+                      <small>
+                        {imageSurpriseMode(image) === "hidden"
+                          ? formatMegapixels(image.width, image.height)
+                          : `${image.width} × ${image.height}`}
+                      </small>
+                    </LibraryCard>
+                  );
+                })}
               </div>
-            )}
-            {completedParties.length > 0 && (
-              <section
-                className={galleryStyles.completedParties}
-                aria-label="Завершённые партии"
-              >
-                <h2>Завершённые</h2>
-                <div
-                  className={galleryStyles.libraryGrid}
-                  data-testid="library-grid"
-                >
-                  {completedParties.map(renderParty)}
-                </div>
-              </section>
-            )}
-          </>
-        ) : (
-          <div className={galleryStyles.libraryEmpty}>
-            <GameIcon name="edges" />
-            <p>Пока нет партий</p>
-            <button
-              className={buttonsStyles.primary}
-              onClick={() => setTab("gallery")}
-            >
-              Выбрать изображение
-            </button>
+            </div>
           </div>
-        )}
+          <div
+            className={galleryStyles.libraryPanel}
+            data-testid="library-panel"
+            data-active={tab === "parties"}
+            inert={tab !== "parties"}
+            aria-label="Партии"
+          >
+            <div className={galleryStyles.libraryContent}>
+              {parties.length ? (
+                <>
+                  {activeParties.length > 0 && (
+                    <div
+                      className={galleryStyles.libraryGrid}
+                      data-testid="library-grid"
+                    >
+                      {activeParties.map(renderParty)}
+                    </div>
+                  )}
+                  {completedParties.length > 0 && (
+                    <section
+                      className={galleryStyles.completedParties}
+                      aria-label="Завершённые партии"
+                    >
+                      <h2>Завершённые</h2>
+                      <div
+                        className={galleryStyles.libraryGrid}
+                        data-testid="library-grid"
+                      >
+                        {completedParties.map(renderParty)}
+                      </div>
+                    </section>
+                  )}
+                </>
+              ) : (
+                <div className={galleryStyles.libraryEmpty}>
+                  <GameIcon name="edges" />
+                  <p>Пока нет партий</p>
+                  <button
+                    className={buttonsStyles.primary}
+                    onClick={() => setTab("gallery")}
+                  >
+                    Выбрать изображение
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );

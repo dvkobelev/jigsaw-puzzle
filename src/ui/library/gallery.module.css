@@ -1,11 +1,12 @@
 .libraryScreen {
+  --library-padding: 18px;
   position: fixed;
   inset: var(--header-total) 0 0;
   z-index: 2;
-  overflow: auto;
-  padding: 18px max(18px, env(safe-area-inset-right, 0px))
-    max(18px, var(--safe-bottom)) max(18px, env(safe-area-inset-left, 0px));
-  display: block;
+  overflow: hidden;
+  padding-top: var(--library-padding);
+  display: flex;
+  flex-direction: column;
   background: #e9edeb;
   overscroll-behavior: contain;
   touch-action: pan-y;
@@ -13,34 +14,68 @@
 
 @media (max-width: 680px) {
   .libraryScreen {
-    padding-top: 12px;
-    padding-left: max(12px, env(safe-area-inset-left, 0px));
-    padding-right: max(12px, env(safe-area-inset-right, 0px));
+    --library-padding: 12px;
   }
 }
 
+.libraryViewport {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  overflow: clip;
+  touch-action: pan-y;
+}
+.librarySlides {
+  display: flex;
+  height: 100%;
+}
+.libraryPanel {
+  flex: 0 0 100%;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+  padding: 0 max(var(--library-padding), env(safe-area-inset-right, 0px))
+    max(18px, var(--safe-bottom))
+    max(var(--library-padding), env(safe-area-inset-left, 0px));
+}
 .libraryContent {
   width: min(1120px, 100%);
   margin: 0 auto;
 }
 .libraryTabs {
+  position: relative;
   display: flex;
+  flex: none;
   gap: 5px;
-  max-width: 440px;
+  width: min(440px, calc(100% - var(--library-padding) * 2));
   padding: 5px;
   margin: 0 auto 20px;
   border-radius: 14px;
   background: #dce3df;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 5px auto 5px 5px;
+    width: calc(50% - 7.5px);
+    border-radius: 10px;
+    background: white;
+    box-shadow: 0 1px 5px #1c31251a;
+    transform: translateX(calc(var(--library-progress, 0) * (100% + 5px)));
+    pointer-events: none;
+  }
   & button {
+    position: relative;
     -webkit-tap-highlight-color: transparent;
     flex: 1;
     background: transparent;
     border: none;
     min-height: 42px;
   }
-  & button[aria-pressed="true"] {
-    background: white;
-    box-shadow: 0 1px 5px #1c31251a;
+  & button:hover {
+    background: transparent;
   }
 }
 .libraryGrid {
@@ -109,23 +144,35 @@
     font-size: 12px;
   }
 }
-.libraryCompletedMark {
+.libraryCompletedMark,
+.libraryProgressMark {
   position: absolute;
   left: 7px;
   top: 7px;
-  width: 38px;
+  min-width: 38px;
   height: 38px;
   display: grid;
   place-items: center;
+  border-radius: 999px;
+  pointer-events: none;
+}
+.libraryCompletedMark {
   background: #327456;
   color: white;
   border: 1px solid #ffffff80;
-  border-radius: 50%;
-  pointer-events: none;
   & svg {
     width: 23px;
     height: 23px;
   }
+}
+.libraryProgressMark {
+  background: white;
+  color: #326657;
+  padding: 0 7px;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 5px #0002;
 }
 .libraryDelete {
   position: absolute;

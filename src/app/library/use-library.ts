@@ -76,7 +76,9 @@ export function useLibrary({
           const party = parties.find((p) => p.id === updateParty);
           if (party) {
             try {
-              play(await loadSession(party, images));
+              const session = await loadSession(party, images);
+              closePicture();
+              play(session);
             } catch {
               warn("Не удалось восстановить партию после обновления.");
             }
@@ -143,7 +145,9 @@ export function useLibrary({
     warn("");
     try {
       await lastSave.current;
-      play(await loadSession(party, images));
+      const session = await loadSession(party, images);
+      closePicture();
+      play(session);
     } catch {
       warn("Не удалось восстановить партию.");
     } finally {

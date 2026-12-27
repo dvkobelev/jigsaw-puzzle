@@ -96,7 +96,9 @@ try {
   });
   await page.goto(url);
   await page
-    .locator("[data-testid=library-card-main]")
+    .locator(
+      "[data-testid=library-panel][data-active=true][aria-label=Партии] [data-testid=library-card-main]",
+    )
     .filter({ hasText: "Доломиты" })
     .click();
   await tray.waitFor();
@@ -222,7 +224,9 @@ try {
   await page.getByRole("button", { name: "Меню игры" }).click();
   await page.getByRole("menuitem", { name: "Мои партии" }).click();
   await page
-    .locator("[data-testid=library-card-main]")
+    .locator(
+      "[data-testid=library-panel][data-active=true][aria-label=Партии] [data-testid=library-card-main]",
+    )
     .filter({ hasText: "Доломиты" })
     .click();
   await tray.waitFor();
@@ -234,7 +238,9 @@ try {
   );
   await page.reload();
   await page
-    .locator("[data-testid=library-card-main]")
+    .locator(
+      "[data-testid=library-panel][data-active=true][aria-label=Партии] [data-testid=library-card-main]",
+    )
     .filter({ hasText: "Доломиты" })
     .click();
   await tray.waitFor();

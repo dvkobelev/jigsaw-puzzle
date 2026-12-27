@@ -84,7 +84,9 @@ try {
       )),
   );
   await page
-    .locator("[data-testid=library-card-main]")
+    .locator(
+      "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",
+    )
     .filter({ hasText: "Доломиты" })
     .click();
   await page.getByRole("button", { name: "Начать игру" }).click();
@@ -183,7 +185,12 @@ try {
   const second = await page.context().newPage();
   await second.goto(url);
   await second.waitForFunction(() => !!navigator.serviceWorker.controller);
-  await second.locator("[data-testid=library-card-main]").first().waitFor();
+  await second
+    .locator(
+      "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",
+    )
+    .first()
+    .waitFor();
   await second.waitForTimeout(1000);
   const loadsBeforeExternalUpdate = await page.evaluate(() =>
     sessionStorage.getItem("loads"),
@@ -232,7 +239,9 @@ try {
   await page.context().setOffline(true);
   await page.reload();
   await page
-    .locator("[data-testid=library-card-main]")
+    .locator(
+      "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",
+    )
     .filter({ hasText: "Доломиты" })
     .waitFor();
   await page.getByRole("button", { name: "Меню игры" }).click();

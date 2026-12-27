@@ -87,7 +87,9 @@ try {
   });
   await page.goto(url);
   await page
-    .locator("[data-testid=library-card-main]")
+    .locator(
+      "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",
+    )
     .filter({ hasText: "Доломиты" })
     .tap();
   await rail.waitFor();

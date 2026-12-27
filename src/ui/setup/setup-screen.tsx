@@ -1,5 +1,7 @@
+import { useState } from "react";
+import { partyDisplayPercent } from "../../library/storage/party-summary";
 import type { Picture } from "../../engine/game";
-import type { GalleryImage } from "../../library/storage/library";
+import type { GalleryImage, Party } from "../../library/storage/library";
 import {
   imageSurpriseMode,
   formatMegapixels,
@@ -15,6 +17,8 @@ export function SetupScreen({
   updating,
   busy,
   picture,
+  resumeParty,
+  onResume,
   chosen,
   grids,
   closePicture,
@@ -24,17 +28,30 @@ export function SetupScreen({
   updating: boolean;
   busy: boolean;
   picture: { image: Picture; item: GalleryImage };
+  resumeParty?: Party;
+  onResume: (party: Party) => void;
   chosen?: Grid;
   grids: Grid[];
   closePicture: () => void;
   select: (value: string) => void;
   onStart: () => void;
 }) {
+  const [startNew, setStartNew] = useState(false);
+  const suggested = startNew ? undefined : resumeParty;
+  const previewGrid = suggested
+    ? {
+        cols: suggested.cols,
+        rows: suggested.rows,
+        count: suggested.cols * suggested.rows,
+        value: `${suggested.cols}×${suggested.rows}`,
+      }
+    : chosen;
+  const percentage = suggested ? partyDisplayPercent(suggested) : 0;
   return (
     <section
       inert={updating}
       className={setupStyles.setupScreen}
-      aria-label="Новая партия"
+      aria-label={suggested ? "Продолжить партию" : "Новая партия"}
     >
       <article className={setupStyles.setupCard}>
         <div className={setupStyles.setupHeading}>
@@ -42,11 +59,12 @@ export function SetupScreen({
             type="button"
             className={setupStyles.setupBack}
             aria-label="Вернуться в галерею"
+            disabled={busy}
             onClick={closePicture}
           >
             <GameIcon name="back" /> Галерея
           </button>
-          <h1>Новая партия</h1>
+          <h1>{suggested ? "Продолжить партию?" : "Новая партия"}</h1>
         </div>
         <div
           className={[setupStyles.preview, setupStyles.setupPreview].join(" ")}
@@ -54,7 +72,7 @@ export function SetupScreen({
         >
           <Preview
             image={picture.image}
-            grid={chosen}
+            grid={previewGrid}
             surprise={imageSurpriseMode(picture.item)}
           />
         </div>
@@ -66,21 +84,62 @@ export function SetupScreen({
               : `${picture.image.width} × ${picture.image.height}`}
           </small>
         </div>
-        <div className={setupStyles.setupControls}>
-          <div className={setupStyles.gridPickerLabel}>Количество деталей</div>
-          <GridPicker
-            grids={grids}
-            value={chosen?.value ?? ""}
-            onChange={select}
-          />
-          <button
-            disabled={busy || !chosen}
-            className={[buttonsStyles.primary, buttonsStyles.start].join(" ")}
-            onClick={onStart}
-          >
-            Начать игру
-          </button>
-        </div>
+        {suggested ? (
+          <div className={setupStyles.setupControls} data-testid="resume-party">
+            <div className={setupStyles.resumeSummary}>
+              <strong>Незавершённая партия</strong>
+              <div className={setupStyles.resumeInfo}>
+                <small>{suggested.cols * suggested.rows} деталей</small>
+                <strong>{percentage}%</strong>
+              </div>
+              <div
+                className={setupStyles.resumeProgress}
+                role="progressbar"
+                aria-label="Прогресс сохранённой партии"
+                aria-valuenow={percentage}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <span style={{ width: percentage + "%" }} />
+              </div>
+            </div>
+            <div className={setupStyles.resumeActions}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setStartNew(true)}
+              >
+                Новая партия
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                className={buttonsStyles.primary}
+                onClick={() => onResume(suggested)}
+              >
+                Продолжить
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className={setupStyles.setupControls}>
+            <div className={setupStyles.gridPickerLabel}>
+              Количество деталей
+            </div>
+            <GridPicker
+              grids={grids}
+              value={chosen?.value ?? ""}
+              onChange={select}
+            />
+            <button
+              disabled={busy || !chosen}
+              className={[buttonsStyles.primary, buttonsStyles.start].join(" ")}
+              onClick={onStart}
+            >
+              Начать игру
+            </button>
+          </div>
+        )}
       </article>
     </section>
   );

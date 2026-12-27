@@ -20,13 +20,19 @@ const add = () =>
     .click();
 const dialog = page.getByRole("dialog", { name: "Добавить изображения" });
 const card = (name) =>
-  page.locator("[data-testid=library-card-main]").filter({ hasText: name });
+  page
+    .locator(
+      "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",
+    )
+    .filter({ hasText: name });
 try {
   await page.goto(url);
   const thumb = card("Доломиты").locator("img");
   await thumb.waitFor();
   await thumb.evaluate((image) => image.decode());
-  const cards = page.getByTestId("library-card");
+  const cards = page.locator(
+    "[data-testid=library-panel][data-active=true] [data-testid=library-card]",
+  );
   const initialCardCount = await cards.count();
   const bounds = await thumb.boundingBox();
   assert.ok(bounds);

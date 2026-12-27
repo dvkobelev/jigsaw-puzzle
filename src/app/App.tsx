@@ -13,6 +13,7 @@ import { settings, settingsWriteErrors } from "./settings/settings";
 import { gridsFor, nearestGrid } from "../ui/setup/grid";
 import { resolvePocketPosition, maxPocketWidth } from "../engine/pocket/pocket";
 import { LibraryScreen, type LibraryTab } from "../ui/library/gallery";
+import { latestActiveParties } from "../library/storage/party-summary";
 import { newId } from "../library/storage/library";
 import { useAppUpdate, rememberUpdateParty } from "./pwa/update";
 import {
@@ -153,6 +154,7 @@ export function App() {
     openingModal.current = true;
     setModal(value);
   }
+  const activeByImage = useMemo(() => latestActiveParties(parties), [parties]);
   const grids = useMemo(
     () => (picture ? gridsFor(picture.image.width, picture.image.height) : []),
     [picture],
@@ -263,6 +265,7 @@ export function App() {
         <LibraryScreen
           images={images}
           parties={parties}
+          activeByImage={activeByImage}
           tab={tab}
           setTab={setTab}
           busy={busy || updating}
@@ -280,6 +283,8 @@ export function App() {
           updating={updating}
           busy={busy}
           picture={picture}
+          resumeParty={activeByImage.get(picture.item.id)}
+          onResume={resume}
           chosen={chosen}
           grids={grids}
           closePicture={closePicture}

@@ -13,7 +13,9 @@ const openTab = async (name) => {
   await page.getByRole("menuitem", { name, exact: true }).click();
 };
 const card = page
-  .locator("[data-testid=library-card-main]")
+  .locator(
+    "[data-testid=library-panel][data-active=true][aria-label=Партии] [data-testid=library-card-main]",
+  )
   .filter({ hasText: "Доломиты" });
 const board = page.getByLabel("Игровое поле");
 const result = page.getByRole("dialog", { name: "Пазл собран!" });
