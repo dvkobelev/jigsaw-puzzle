@@ -56,6 +56,13 @@ export function GameHeader({
   onCollect: () => void;
   onPreview: () => void;
 }) {
+  const inGallery = !session && !picture && tab === "gallery";
+  const identity = (
+    <>
+      <span className={headerStyles.brandName}>Пазлы</span>
+      <small className={headerStyles.version}>v{version}</small>
+    </>
+  );
   return (
     <header
       inert={updating}
@@ -97,7 +104,7 @@ export function GameHeader({
               </span>
             </Menu.Label>
             <Menu.Item
-              disabled={!session && !picture && tab === "gallery"}
+              disabled={inGallery}
               onSelect={() => home("gallery")}
             >
               <GameIcon name="new" /> Галерея
@@ -144,10 +151,20 @@ export function GameHeader({
           </Menu.Content>
         </Menu.Portal>
       </Menu.Root>
-      <div className={headerStyles.gameIdentity}>
-        <span className={headerStyles.brandName}>Пазлы</span>
-        <small className={headerStyles.version}>v{version}</small>
-      </div>
+      {inGallery ? (
+        <div className={headerStyles.gameIdentity}>{identity}</div>
+      ) : (
+        <button
+          type="button"
+          className={`${headerStyles.gameIdentity} ${headerStyles.homeButton}`}
+          aria-label="Пазлы — в галерею"
+          title="В галерею"
+          disabled={busy}
+          onClick={() => home("gallery")}
+        >
+          {identity}
+        </button>
+      )}
       {session && (
         <>
           <div

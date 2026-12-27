@@ -49,10 +49,27 @@
 }
 .gameIdentity {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   margin-right: auto;
+  min-height: 44px;
+  padding: 0 6px;
   white-space: nowrap;
+}
+.homeButton {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+
+  &:focus-visible {
+    outline-color: var(--game-accent);
+  }
+  @media (hover: hover) {
+    &:not(:disabled):hover {
+      background: #ffffff18;
+    }
+  }
 }
 .brandName {
   font-size: 19px;
@@ -178,10 +195,7 @@ body:has(.gameMenuPanel)::before {
     padding-left: max(8px, env(safe-area-inset-left, 0px));
     padding-right: max(8px, env(safe-area-inset-right, 0px));
   }
-  .gameIdentity {
-    gap: 0;
-  }
-  .brandName {
+  .gameHeader:not(.homeHeader) .version {
     display: none;
   }
   .version {
@@ -196,21 +210,10 @@ body:has(.gameMenuPanel)::before {
   }
 }
 @media (max-width: 300px) {
-  .gameIdentity {
-    display: none;
-  }
   .gameHeader {
     gap: 5px;
   }
   .gameActions {
     margin-left: auto;
-  }
-}
-@media (max-width: 650px) {
-  .homeHeader .brandName {
-    display: block;
-  }
-  .homeHeader .gameIdentity {
-    gap: 8px;
   }
 }

@@ -18,6 +18,7 @@ export function readGameSettings(store: Store) {
     touchTolerance: store.get(settings.touchTolerance),
     mouseTolerance: store.get(settings.mouseTolerance),
     snapTolerance: store.get(settings.snapTolerance),
+    overlapEffect: store.get(settings.overlapEffect),
   };
 }
 
@@ -33,6 +34,7 @@ export function bindGameSettings(
     | "setTouchTolerance"
     | "setMouseTolerance"
     | "setSnapTolerance"
+    | "setOverlapEffect"
   >,
   initial = readGameSettings(store),
 ) {
@@ -76,5 +78,6 @@ export function bindGameSettings(
     initial.snapTolerance,
     instance.setSnapTolerance,
   );
+  watch(settings.overlapEffect, initial.overlapEffect, instance.setOverlapEffect);
   return () => cleanups.forEach((unsubscribe) => unsubscribe());
 }

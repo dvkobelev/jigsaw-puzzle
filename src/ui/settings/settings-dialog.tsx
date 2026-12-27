@@ -5,6 +5,7 @@ import { settings, changePocketSizeAtom } from "../../app/settings/settings";
 import { Modal } from "../shared/modal";
 import { RangeSetting } from "./range-setting";
 import { boardPalette, defaultBackground } from "../../engine/rendering/colors";
+import { validOverlapEffect } from "../../engine/rendering/piece-shadow";
 import {
   defaultTouchTolerance,
   defaultMouseTolerance,
@@ -45,6 +46,7 @@ export function SettingsDialog({
     settings.mouseTolerance,
   );
   const [snapTolerance, changeSnapTolerance] = useAtom(settings.snapTolerance);
+  const [overlapEffect, changeOverlapEffect] = useAtom(settings.overlapEffect);
   const [pocketEnabled, changePocket] = useAtom(settings.pocketEnabled);
   const [pocketMode, setPocketMode] = useAtom(settings.pocketMode);
   const [rasterQuality, changeRasterQuality] = useAtom(settings.rasterQuality);
@@ -125,6 +127,24 @@ export function SettingsDialog({
         onChange={changeSnapTolerance}
         hint={`От меньшей стороны детали. По умолчанию: ${defaultSnapTolerance}% (ранее 24%).`}
       />
+      <div className={settingsStyles.touchSetting}>
+        <label htmlFor="overlap-effect">Эффект наложения деталей</label>
+        <select
+          id="overlap-effect"
+          className={settingsStyles.settingSelect}
+          value={overlapEffect}
+          aria-describedby="overlap-effect-hint"
+          onChange={(e) => changeOverlapEffect(validOverlapEffect(e.target.value))}
+        >
+          <option value="off">Выкл. (по умолчанию)</option>
+          <option value="shadow">Тень</option>
+          <option value="relief">Усиленный объём</option>
+          <option value="both">То и другое</option>
+        </select>
+        <small id="overlap-effect-hint">
+          Видно, когда деталь отпущена поверх другой без сцепления.
+        </small>
+      </div>
       <label className={settingsStyles.pocketSetting}>
         Карман для деталей
         <input
@@ -149,7 +169,7 @@ export function SettingsDialog({
         <label htmlFor="raster-quality">Разрешение мелких деталей</label>
         <select
           id="raster-quality"
-          className={settingsStyles.rasterSelect}
+          className={settingsStyles.settingSelect}
           value={rasterQuality}
           onChange={(e) => changeRasterQuality(Number(e.target.value))}
         >
@@ -169,7 +189,7 @@ export function SettingsDialog({
         <label htmlFor="raster-budget">Лимит кэша деталей</label>
         <select
           id="raster-budget"
-          className={settingsStyles.rasterSelect}
+          className={settingsStyles.settingSelect}
           value={rasterBudget}
           onChange={(e) => changeRasterBudget(Number(e.target.value))}
         >

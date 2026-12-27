@@ -16,8 +16,8 @@
 | Задача | Файл и якоря | Тесты |
 |---|---|---|
 | Форма деталей, сопряжённые кривые, вариации выступов | `engine/geometry/cut.ts`: `cut`, `seam`, `geometryPadding`; `engine/geometry/profiles.ts`: `profiles`; `engine/geometry/profiles-v4.svg`, `scripts/normalize-profiles.mjs` | `engine/geometry/cut.test.mjs` |
-| Объём и внешний вид деталей | `engine/geometry/cut.ts`: `bevel`; `engine/game.ts`: `paintSprite`; `engine/rendering/colors.ts`: `boardPalette` | `engine/geometry/cut.test.mjs`, `engine/game.test.mjs` |
-| Тень перекрывающихся деталей | `engine/rendering/piece-shadow.ts`: `overlappingGroups`, `createPieceShadow`, `shadowOpacity`; `engine/game.ts`: `shadowSprite`, `getShadowGroups`, `drawPieceShadow`, `fadingShadows`, `buildOverview`, `paintTransfer` | `engine/rendering/piece-shadow.test.mjs`, `engine/rendering/piece-shadow.browser.mjs`, `engine/game.test.mjs` |
+| Объём и внешний вид деталей | `engine/rendering/bevel.ts`: `bevel`; `engine/game.ts`: `paintSprite`; `engine/rendering/colors.ts`: `boardPalette` | `engine/geometry/cut.test.mjs`, `engine/game.test.mjs` |
+| Эффект наложения после опускания без сцепления | `engine/rendering/piece-shadow.ts`: `overlappingPieces`, `createPieceEffect`, `OverlapEffect`; `engine/game.ts`: `finish`, `effectSprite`, `setOverlapEffect` | `engine/rendering/piece-shadow.test.mjs`, `engine/rendering/piece-shadow.browser.mjs`, `engine/game.test.mjs` |
 | Размер рабочего пространства и размещение | `engine/board/workspace.ts`: `Group`, `imageMargins`, `createWorkspace`, `scatter`, `clamp` | `engine/board/workspace.test.mjs` |
 | Сцепление, угловые якоря, фиксация групп, допуск | `engine/board/assembly.ts`: `connect`, `initializeAnchors`, `isCorner`, `validSnapTolerance`; `engine/game.ts`: `finish` | `engine/board/assembly.test.mjs`, `engine/game.test.mjs` |
 | Свечение при соединении | `engine/board/assembly.ts`: `connectionWave`; `engine/game.ts`: `finish`, `render`, `paint` | `engine/board/assembly.test.mjs`, `engine/game.test.mjs` |

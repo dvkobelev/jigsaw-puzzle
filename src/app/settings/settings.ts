@@ -19,6 +19,7 @@ import {
   validRasterBudget,
 } from "../../engine/rendering/raster";
 import { validSurpriseMode } from "../../library/images/surprise";
+import { validOverlapEffect } from "../../engine/rendering/piece-shadow";
 
 export const settingsWriteErrors = atom(0);
 
@@ -83,6 +84,11 @@ export const settings = {
   touchTolerance: numberSettingAtom("touchTolerance", validTouchTolerance),
   mouseTolerance: numberSettingAtom("mouseTolerance", validMouseTolerance),
   snapTolerance: numberSettingAtom("snapTolerance", validSnapTolerance),
+  overlapEffect: settingAtom(
+    "overlapEffect",
+    validOverlapEffect,
+    validOverlapEffect,
+  ),
   pocketEnabled: settingAtom("pocketEnabled", (raw) => raw !== "false"),
   pocketMode: settingAtom("pocketMode", validPocketMode),
   legacyPocketWidth: numberSettingAtom("pocketWidth", validPocketWidth),

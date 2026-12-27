@@ -157,9 +157,9 @@
   pointer-events: none;
 }
 .libraryCompletedMark {
-  background: #327456;
+  background: #3bc842;
   color: white;
-  border: 1px solid #ffffff80;
+  border: 1px solid #ffffff;
   & svg {
     width: 23px;
     height: 23px;

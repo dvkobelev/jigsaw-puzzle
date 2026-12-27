@@ -82,13 +82,15 @@ store.set(settings.background, "#123456");
 store.set(settings.pocketEnabled, true);
 store.set(settings.pocketColumns, 4);
 store.set(settings.touchTolerance, 8);
+store.set(settings.overlapEffect, "both");
 assert.equal(values.get("surpriseImport"), "hidden");
 assert.equal(values.get("background"), "#123456");
 assert.equal(values.get("pocketEnabled"), "true");
 assert.equal(values.get("pocketColumns"), "4");
 assert.equal(values.get("touchTolerance"), "8");
+assert.equal(values.get("overlapEffect"), "both");
 assert.equal(store.get(settings.pocketColumns), 4);
-assert.equal(writes, 5);
+assert.equal(writes, 6);
 assert.equal(store.get(settingsWriteErrors), 0);
 
 writeBlocked = true;
@@ -111,16 +113,19 @@ assert.equal(reloadStore.get(reloaded.background), "#123456");
 assert.equal(reloadStore.get(reloaded.surpriseImport), "hidden");
 assert.equal(reloadStore.get(reloaded.pocketColumns), 4);
 assert.equal(reloadStore.get(reloaded.pocketSize), 130);
+assert.equal(reloadStore.get(reloaded.overlapEffect), "both");
 
 values.set("background", "invalid");
 values.set("touchTolerance", "invalid");
 values.set("rasterBudget", "999");
+values.set("overlapEffect", "invalid");
 values.delete("pocketColumns");
 const invalid = (await import(moduleUrl + "#invalid")).settings;
 const invalidStore = createStore();
 assert.equal(invalidStore.get(invalid.background), "#eceeeb");
 assert.equal(invalidStore.get(invalid.touchTolerance), 8);
 assert.equal(invalidStore.get(invalid.rasterBudget), 0);
+assert.equal(invalidStore.get(invalid.overlapEffect), "off");
 assert.equal(invalidStore.get(invalid.pocketColumns), 0);
 assert.equal(invalidStore.get(invalid.legacyPocketWidth), 315);
 
