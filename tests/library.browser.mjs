@@ -110,6 +110,28 @@ try {
       },
       "party-data:old-multiple-groups",
     );
+    // A newer completed party should still be below the active games.
+    store.put(
+      {
+        id: "completed-party",
+        imageId: "builtin:dolomites",
+        cols: 2,
+        rows: 2,
+        seed: 17,
+        geometry: 4,
+        progress: 3,
+        progressVersion: 2,
+        updatedAt: Date.now(),
+      },
+      "party-meta:completed-party",
+    );
+    store.put(
+      {
+        groups: [{ ids: [0, 1, 2, 3], x: 0, y: 0, locked: true }],
+        edgesOnly: false,
+      },
+      "party-data:completed-party",
+    );
     await new Promise((r, j) => {
       tx.oncomplete = r;
       tx.onerror = j;
@@ -131,6 +153,17 @@ try {
   await page.reload();
   await card("Японский сад").waitFor();
   assert.match(await card("Японский сад").innerText(), /80%/);
+  const completed = page.getByRole("region", { name: "Завершённые партии" });
+  await completed.waitFor();
+  assert.equal(await completed.locator(".library-card-main").count(), 1);
+  assert.match(await completed.innerText(), /Доломиты/);
+  assert.match(await completed.innerText(), /Собрано/);
+  assert.equal(
+    await page.locator(".library-card-main").last().innerText(),
+    await card("Доломиты").innerText(),
+  );
+  await deleteParty("Доломиты");
+  await completed.waitFor({ state: "hidden" });
   await deleteParty("Японский сад");
   await card("Горное озеро").tap();
   await page.getByRole("progressbar", { name: "Прогресс сборки" }).waitFor();
@@ -179,7 +212,14 @@ try {
     await page.getByRole("alert").innerText(),
     /Сначала удалите партии/,
   );
+  await page.getByRole("alert").waitFor({ state: "hidden", timeout: 8000 });
+  // Clicking to dismiss still works, and repeat warnings have a fresh timer.
+  await page
+    .getByRole("button", { name: "Удалить japan-thumb.webp", exact: true })
+    .tap();
+  await page.getByRole("alert").waitFor();
   await page.getByRole("alert").tap();
+  await page.getByRole("alert").waitFor({ state: "hidden" });
   await tab("Мои партии").tap();
   await deleteParty("japan-thumb.webp");
   await tab("Галерея").tap();

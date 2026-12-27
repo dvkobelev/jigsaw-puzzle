@@ -6,27 +6,22 @@ import {
   type CSSProperties,
 } from "react";
 import { createRoot } from "react-dom/client";
+import { useAtom, useAtomValue } from "jotai";
+import { settings, settingsWriteErrors } from "./settings";
 import { game, type Group, type Picture } from "./game";
 import "./style.css";
 import { gridsFor, nearestGrid, paintGridRelief, type Grid } from "./grid";
 import { GridPicker } from "./grid-picker";
 import {
   validPocketMode,
-  validPocketWidth,
   validPocketSize,
   defaultPocketSize,
   resolvePocketPosition,
   maxPocketWidth,
-  type PocketMode,
 } from "./pocket";
 import { boardPalette, defaultBackground, validBackground } from "./colors";
-import {
-  defaultTouchTolerance,
-  validTouchTolerance,
-  defaultMouseTolerance,
-  validMouseTolerance,
-} from "./hit";
-import { defaultSnapTolerance, validSnapTolerance } from "./assembly";
+import { defaultTouchTolerance, defaultMouseTolerance } from "./hit";
+import { defaultSnapTolerance } from "./assembly";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { Modal } from "./modal";
 import { version } from "../package.json";
@@ -62,7 +57,6 @@ import { playClock, formatPlayTime } from "./play-time";
 import {
   paintPreview,
   shuffled,
-  validSurpriseMode,
   imageSurpriseMode,
   formatMegapixels,
   type SurpriseMode,
@@ -116,14 +110,6 @@ function Preview({
     />
   );
 }
-function readNumberSetting(key: string, validate: (value: unknown) => number) {
-  try {
-    const saved = localStorage.getItem(key);
-    return validate(saved === null ? undefined : Number(saved));
-  } catch {
-    return validate(undefined);
-  }
-}
 function RangeSetting({
   id,
   label,
@@ -167,71 +153,29 @@ function RangeSetting({
   );
 }
 function App() {
+  const [surpriseImport, setSurpriseImport] = useAtom(settings.surpriseImport),
+    [background, setBackground] = useAtom(settings.background),
+    [touchTolerance, setTouchTolerance] = useAtom(settings.touchTolerance),
+    [mouseTolerance, setMouseTolerance] = useAtom(settings.mouseTolerance),
+    [snapTolerance, setSnapTolerance] = useAtom(settings.snapTolerance),
+    [pocketEnabled, setPocketEnabled] = useAtom(settings.pocketEnabled),
+    [pocketMode, setPocketMode] = useAtom(settings.pocketMode),
+    legacyPocketWidth = useAtomValue(settings.legacyPocketWidth),
+    [savedPocketColumns, setPocketColumns] = useAtom(settings.pocketColumns),
+    [pocketSize, setPocketSize] = useAtom(settings.pocketSize),
+    [rasterQuality, setRasterQuality] = useAtom(settings.rasterQuality),
+    [rasterBudget, setRasterBudget] = useAtom(settings.rasterBudget),
+    settingsErrorCount = useAtomValue(settingsWriteErrors);
+  const [resizingPocketColumns, setResizingPocketColumns] = useState<number>();
+  const pocketColumns = resizingPocketColumns ?? savedPocketColumns;
   const [session, play] = useState<Session>(),
     [picture, choose] = useState<{ image: Picture; item: GalleryImage }>(),
     [images, setImages] = useState<GalleryImage[]>(builtins),
-    [surpriseImport, setSurpriseImport] = useState<SurpriseMode>(() => {
-      try {
-        return validSurpriseMode(localStorage.getItem("surpriseImport"));
-      } catch {
-        return "none";
-      }
-    }),
     [parties, setParties] = useState<Party[]>([]),
     [tab, setTab] = useState<LibraryTab>("gallery"),
     [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null),
     [grid, select] = useState("6×4"),
-    [background, setBackground] = useState(() => {
-      try {
-        const saved = localStorage.getItem("background");
-        return validBackground(saved) ? saved : defaultBackground;
-      } catch {
-        return defaultBackground;
-      }
-    }),
-    [touchTolerance, setTouchTolerance] = useState(() =>
-      readNumberSetting("touchTolerance", validTouchTolerance),
-    ),
-    [mouseTolerance, setMouseTolerance] = useState(() =>
-      readNumberSetting("mouseTolerance", validMouseTolerance),
-    ),
-    [snapTolerance, setSnapTolerance] = useState(() =>
-      readNumberSetting("snapTolerance", validSnapTolerance),
-    ),
-    [pocketEnabled, setPocketEnabled] = useState(() => {
-      try {
-        return localStorage.getItem("pocketEnabled") !== "false";
-      } catch {
-        return true;
-      }
-    }),
-    [pocketMode, setPocketMode] = useState<PocketMode>(() => {
-      try {
-        return validPocketMode(localStorage.getItem("pocketMode"));
-      } catch {
-        return "auto";
-      }
-    }),
-    [legacyPocketWidth] = useState(() =>
-      readNumberSetting("pocketWidth", validPocketWidth),
-    ),
-    [pocketColumns, setPocketColumns] = useState(() =>
-      readNumberSetting("pocketColumns", (v) =>
-        typeof v === "number" && Number.isFinite(v)
-          ? Math.max(1, Math.min(20, Math.round(v)))
-          : 0,
-      ),
-    ),
-    [pocketSize, setPocketSize] = useState(() =>
-      readNumberSetting("pocketSize", validPocketSize),
-    ),
     [sidePitch, setSidePitch] = useState(76),
-    [rasterQuality, setRasterQuality] = useState(() =>
-      readNumberSetting("rasterQuality", validRasterQuality),
-    ),
-    [rasterBudget, setRasterBudget] = useState(() =>
-      readNumberSetting("rasterBudget", validRasterBudget),
-    ),
     [rasterInfo, setRasterInfo] = useState<RasterInfo>(),
     [windowSize, setWindowSize] = useState(() => ({
       width: innerWidth,
@@ -243,7 +187,7 @@ function App() {
     [result, setResult] = useState<Party>(),
     [pocketCount, setPocketCount] = useState(0),
     [freeCount, setFreeCount] = useState(0),
-    [error, warn] = useState(""),
+    [error, setError] = useState<{ message: string } | null>(null),
     [progress, count] = useState(0),
     [edgesOnly, setEdgesOnly] = useState(false),
     [frameComplete, setFrameComplete] = useState(false),
@@ -269,6 +213,20 @@ function App() {
     windowSize.width,
     windowSize.height,
   );
+  function warn(message: string) {
+    // A repeated warning gets its own lifetime, even if the text is unchanged.
+    setError(message ? { message } : null);
+  }
+  useEffect(() => {
+    if (settingsErrorCount) warn("Не удалось сохранить настройки.");
+  }, [settingsErrorCount]);
+  useEffect(() => {
+    if (!error) return;
+    const timeout = setTimeout(() => {
+      setError((current) => (current === error ? null : current));
+    }, 5000);
+    return () => clearTimeout(timeout);
+  }, [error]);
   const updater = useAppUpdate();
   const [hideUpdateNotice, setHideUpdateNotice] = useState(false);
   const maxColumns = Math.max(
@@ -291,7 +249,8 @@ function App() {
   }, []);
   function persistPocketResize() {
     if (!pocketResize.current) return;
-    storeSetting("pocketColumns", String(pocketResize.current.current));
+    setPocketColumns(pocketResize.current.current);
+    setResizingPocketColumns(undefined);
     pocketResize.current = null;
   }
   function openMenuModal(value: "settings" | "restart" | "update") {
@@ -316,45 +275,28 @@ function App() {
   function changeBackground(color: string) {
     if (!validBackground(color)) return;
     setBackground(color);
-    try {
-      localStorage.setItem("background", color);
-    } catch {
-      warn("Не удалось сохранить настройки.");
-    }
     board.current?.setBackground(color);
-  }
-  function storeSetting(key: string, value: string) {
-    try {
-      localStorage.setItem(key, value);
-    } catch {
-      warn("Не удалось сохранить настройки.");
-    }
   }
   function changeTouchTolerance(value: number) {
     setTouchTolerance(value);
-    storeSetting("touchTolerance", String(value));
     board.current?.setTouchTolerance(value);
   }
   function changeMouseTolerance(value: number) {
     setMouseTolerance(value);
-    storeSetting("mouseTolerance", String(value));
     board.current?.setMouseTolerance(value);
   }
   function changeSnapTolerance(value: number) {
     setSnapTolerance(value);
-    storeSetting("snapTolerance", String(value));
     board.current?.setSnapTolerance(value);
   }
   function changeRasterQuality(value: number) {
     value = validRasterQuality(value);
     setRasterQuality(value);
-    storeSetting("rasterQuality", String(value));
     board.current?.setRasterQuality(value);
   }
   function changeRasterBudget(value: number) {
     value = validRasterBudget(value);
     setRasterBudget(value);
-    storeSetting("rasterBudget", String(value));
     board.current?.setRasterBudget(value);
   }
   function changePocketSize(value: number) {
@@ -363,15 +305,12 @@ function App() {
     if (!pocketColumns) {
       const columns = Math.max(1, Math.floor(legacyPocketWidth / sidePitch));
       setPocketColumns(columns);
-      storeSetting("pocketColumns", String(columns));
     }
     setPocketSize(value);
-    storeSetting("pocketSize", String(value));
     board.current?.setPocketSize(value);
   }
   function changePocket(value: boolean) {
     setPocketEnabled(value);
-    storeSetting("pocketEnabled", String(value));
     board.current?.setPocketEnabled(value);
   }
   const storageError = () => warn("Браузер не смог сохранить партию.");
@@ -926,7 +865,7 @@ function App() {
                       Math.round((drag.start + drag.x - e.clientX) / sidePitch),
                     ),
                   );
-                  setPocketColumns(drag.current);
+                  setResizingPocketColumns(drag.current);
                 }}
                 onPointerUp={persistPocketResize}
                 onPointerCancel={persistPocketResize}
@@ -946,7 +885,6 @@ function App() {
                   e.preventDefault();
                   const columns = Math.max(1, Math.min(maxColumns, value));
                   setPocketColumns(columns);
-                  storeSetting("pocketColumns", String(columns));
                 }}
               />
             )}
@@ -973,10 +911,7 @@ function App() {
           setTab={setTab}
           busy={busy}
           surprise={surpriseImport}
-          onSurpriseChange={(value) => {
-            setSurpriseImport(value);
-            storeSetting("surpriseImport", String(value));
-          }}
+          onSurpriseChange={setSurpriseImport}
           onImport={upload}
           onImage={selectImage}
           onParty={resume}
@@ -1297,11 +1232,7 @@ function App() {
           <select
             value={pocketMode}
             disabled={!pocketEnabled}
-            onChange={(e) => {
-              const mode = validPocketMode(e.target.value);
-              setPocketMode(mode);
-              storeSetting("pocketMode", mode);
-            }}
+            onChange={(e) => setPocketMode(validPocketMode(e.target.value))}
           >
             <option value="auto">Авто</option>
             <option value="bottom">Снизу</option>
@@ -1368,7 +1299,7 @@ function App() {
       </Modal>
       {error && (
         <aside role="alert" onClick={() => warn("")}>
-          {error}
+          {error.message}
         </aside>
       )}
     </>

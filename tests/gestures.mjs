@@ -1022,6 +1022,21 @@ dispatch(pTop, "up", 54, 1180, 400);
 flush();
 assert.equal(shownPocket, 9);
 assert.ok(rightPiece.inPocket);
+// The right pocket now fits all nine pieces. Parallel mouse drag must
+// immediately lift a tile, not wait for the pointer to cross the board edge.
+flush(performance.now() + 500);
+const rightSprite = [...traySprites.keys()][0];
+dispatch(tray, "down", 55, 955, 90, "mouse");
+dispatch(tray, "move", 55, 955, 145, "mouse");
+flush(performance.now() + 500);
+assert.ok(
+  !traySprites.has(rightSprite),
+  "vertical drag lifts in a non-scrollable side pocket",
+);
+dispatch(tray, "cancel", 55, 955, 145, "mouse");
+flush();
+assert.ok(traySprites.has(rightSprite));
+assert.equal(shownPocket, 9);
 tray.dataset.position = "bottom";
 tray.cssWidth = 320;
 tray.cssHeight = 86;
@@ -1031,6 +1046,38 @@ flush();
 console.log(
   "Bottom and right pocket outward overshoot returns the piece to the pocket",
 );
+
+// Widen the lower pocket until every piece fits. Both mouse and touch
+// must lift the piece during a horizontal gesture, even inside the pocket.
+tray.cssWidth = 1100;
+pocketGame.setPocketSize(100);
+tray.onkeydown({ key: "Home", preventDefault() {} });
+flush();
+for (const pointerType of ["mouse", "touch"]) {
+  const sprite = [...traySprites.keys()][0];
+  dispatch(tray, "down", 56, 56, 743, pointerType);
+  dispatch(tray, "move", 56, 130, 743, pointerType);
+  flush(performance.now() + 500);
+  assert.ok(
+    !traySprites.has(sprite),
+    pointerType + " lifts in a non-scrollable bottom pocket",
+  );
+  dispatch(tray, "cancel", 56, 130, 743, pointerType);
+  flush();
+  assert.ok(traySprites.has(sprite));
+  assert.equal(shownPocket, 9);
+}
+// An empty part of the pocket still must not pick up a piece.
+const allSlots = [...traySprites.entries()];
+dispatch(tray, "down", 57, 1050, 743, "mouse");
+dispatch(tray, "move", 57, 1000, 743, "mouse");
+dispatch(tray, "up", 57, 1000, 743, "mouse");
+flush();
+assert.deepEqual([...traySprites.entries()], allSlots);
+console.log("Non-scrollable bottom and side pockets allow parallel dragging");
+tray.cssWidth = 320;
+pocketGame.setPocketSize(100);
+flush();
 
 pocketGame.setPocketEnabled(false);
 flush();

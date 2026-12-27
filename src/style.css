@@ -795,6 +795,17 @@ aside {
   width: 35px;
   height: 35px;
 }
+.library-grid + .completed-parties {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid #cdd7d1;
+}
+.completed-parties h2 {
+  margin: 0 0 14px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #56645e;
+}
 .party-progress {
   height: 4px;
   background: #e1e9e3;

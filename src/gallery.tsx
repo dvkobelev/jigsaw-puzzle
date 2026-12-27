@@ -110,6 +110,65 @@ export function LibraryScreen({
       .filter((image) => image.surpriseNumber !== undefined)
       .sort((a, b) => a.surpriseNumber! - b.surpriseNumber!),
   ];
+  const isFinished = (party: Party) =>
+    party.progress >= progressTarget(party.cols * party.rows);
+  const activeParties = parties.filter((party) => !isFinished(party));
+  const completedParties = parties.filter(isFinished);
+  function renderParty(party: Party) {
+    const image = images.find((i) => i.id === party.imageId);
+    const total = party.cols * party.rows,
+      target = progressTarget(total),
+      finished = isFinished(party);
+    const exactPercentage = progressPercent(party.progress, total);
+    const percentage = finished
+      ? 100
+      : Math.min(99, Math.round(exactPercentage));
+    return (
+      <div className="library-card" key={party.id}>
+        <button
+          type="button"
+          className="library-card-main"
+          disabled={busy || !image}
+          onClick={() => onParty(party)}
+        >
+          <div className="library-thumb">
+            {image && <Thumb image={image} />}
+          </div>
+          <div className="library-card-info">
+            <strong title={image?.name}>
+              {image?.name ?? "Изображение недоступно"}
+            </strong>
+            <small>
+              {total} деталей · {finished ? "Собрано" : percentage + "%"}
+            </small>
+            <div
+              className="party-progress"
+              role="progressbar"
+              aria-label="Прогресс сборки"
+              aria-valuenow={party.progress}
+              aria-valuemin={0}
+              aria-valuemax={target}
+            >
+              <span style={{ width: exactPercentage + "%" }} />
+            </div>
+            <small>
+              {new Date(party.updatedAt).toLocaleDateString("ru-RU")}
+            </small>
+          </div>
+        </button>
+        <button
+          className="library-delete"
+          type="button"
+          title="Удалить партию"
+          aria-label={`Удалить партию: ${image?.name ?? ""}, ${total} деталей`}
+          disabled={busy}
+          onClick={() => onDeleteParty(party)}
+        >
+          <GameIcon name="delete" />
+        </button>
+      </div>
+    );
+  }
   return (
     <section
       className="library-screen"
@@ -184,64 +243,24 @@ export function LibraryScreen({
             </div>
           </>
         ) : parties.length ? (
-          <div className="library-grid">
-            {parties.map((party) => {
-              const image = images.find((i) => i.id === party.imageId);
-              const total = party.cols * party.rows,
-                target = progressTarget(total),
-                finished = party.progress >= target;
-              const exactPercentage = progressPercent(party.progress, total);
-              const percentage = finished
-                ? 100
-                : Math.min(99, Math.round(exactPercentage));
-              return (
-                <div className="library-card" key={party.id}>
-                  <button
-                    type="button"
-                    className="library-card-main"
-                    disabled={busy || !image}
-                    onClick={() => onParty(party)}
-                  >
-                    <div className="library-thumb">
-                      {image && <Thumb image={image} />}
-                    </div>
-                    <div className="library-card-info">
-                      <strong title={image?.name}>
-                        {image?.name ?? "Изображение недоступно"}
-                      </strong>
-                      <small>
-                        {total} деталей ·{" "}
-                        {finished ? "Собрано" : percentage + "%"}
-                      </small>
-                      <div
-                        className="party-progress"
-                        role="progressbar"
-                        aria-label="Прогресс сборки"
-                        aria-valuenow={party.progress}
-                        aria-valuemin={0}
-                        aria-valuemax={target}
-                      >
-                        <span style={{ width: exactPercentage + "%" }} />
-                      </div>
-                      <small>
-                        {new Date(party.updatedAt).toLocaleDateString("ru-RU")}
-                      </small>
-                    </div>
-                  </button>
-                  <button
-                    className="library-delete"
-                    type="button"
-                    title="Удалить партию"
-                    aria-label={`Удалить партию: ${image?.name ?? ""}, ${total} деталей`}
-                    disabled={busy}
-                    onClick={() => onDeleteParty(party)}
-                  >
-                    <GameIcon name="delete" />
-                  </button>
+          <>
+            {activeParties.length > 0 && (
+              <div className="library-grid">
+                {activeParties.map(renderParty)}
+              </div>
+            )}
+            {completedParties.length > 0 && (
+              <section
+                className="completed-parties"
+                aria-label="Завершённые партии"
+              >
+                <h2>Завершённые</h2>
+                <div className="library-grid">
+                  {completedParties.map(renderParty)}
                 </div>
-              );
-            })}
-          </div>
+              </section>
+            )}
+          </>
         ) : (
           <div className="library-empty">
             <GameIcon name="edges" />

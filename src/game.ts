@@ -1469,16 +1469,22 @@ export function game(
       const layout = currentPocketLayout(rect);
       if (!rect || !layout) return;
       const { along, outward } = pocketGestureAxes(layout.vertical, dx, dy);
-      // Scroll parallel to the pocket; pull toward the board to pick up.
+      // If every visible piece fits, a parallel gesture can pick up a piece
+      // too: there is no scroll movement to disambiguate from dragging.
+      const canScroll =
+        clampPocketScroll(layout, pocketItems.length, Infinity) > 0;
+      const isTouch = e.pointerType === "touch";
       const exits =
         outward < -8 &&
         (layout.vertical ? e.clientX < rect.left : e.clientY < rect.top);
       const wantsDrag =
         g.group &&
         ((g.mode === "pending" &&
-          (e.pointerType === "touch"
-            ? outward < -8 && -outward >= Math.abs(along) * 0.7
-            : outward < -6 && -outward >= Math.abs(along))) ||
+          (!canScroll
+            ? Math.hypot(dx, dy) > (isTouch ? 8 : 6)
+            : isTouch
+              ? outward < -8 && -outward >= Math.abs(along) * 0.7
+              : outward < -6 && -outward >= Math.abs(along))) ||
           (g.mode !== "drag" && exits));
       if (wantsDrag) {
         g.mode = "drag";
@@ -1491,11 +1497,11 @@ export function game(
             anchor: g.anchor,
             distance: transferDistance,
           };
-        // Free the slot as soon as the outward drag is confirmed. Leave
+        // Free the slot as soon as the drag is confirmed. Leave
         // inPocket and the saved list order unchanged until commit/cancel.
         refreshPocket();
         requestPocket();
-      } else if (g.mode === "pending" && Math.abs(along) > 8) {
+      } else if (canScroll && g.mode === "pending" && Math.abs(along) > 8) {
         g.mode = "scroll";
       }
       if (g.mode === "drag") placePocketDrag(e);
