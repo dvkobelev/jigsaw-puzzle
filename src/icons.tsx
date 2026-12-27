@@ -9,6 +9,7 @@ import {
   Broom,
   Eye,
   EyeOff,
+  Puzzle,
   Trash2,
 } from "lucide-react";
 
@@ -23,6 +24,7 @@ const icons = {
   pocket: Broom,
   preview: Eye,
   previewHidden: EyeOff,
+  puzzle: Puzzle,
   delete: Trash2,
 };
 

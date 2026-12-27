@@ -3,7 +3,7 @@ import type { GeometryVersion } from "./cut";
 import type { Group } from "./workspace";
 import { landscape } from "./scene";
 import { assemblyProgress, legacyProgress, progressVersion } from "./progress";
-import { mosaicCanvas, shuffled } from "./surprise";
+import { mosaicCanvas, shuffled, type SurpriseMode } from "./surprise";
 
 export type GalleryImage = {
   id: string;
@@ -12,6 +12,7 @@ export type GalleryImage = {
   height: number;
   thumbnail?: Blob;
   surpriseNumber?: number;
+  surpriseMode?: Exclude<SurpriseMode, "none">;
   builtin?: true;
   source?: string;
   thumbSource?: string;
@@ -127,26 +128,35 @@ async function nextSurpriseNumber() {
 async function describeImage(
   file: File,
   id: string = newId(),
-  surprise = false,
+  surprise: SurpriseMode = "none",
 ): Promise<GalleryImage> {
   const bitmap = await createImageBitmap(file);
   try {
-    const thumb = await thumbnail(bitmap, surprise);
-    const surpriseNumber = surprise ? await nextSurpriseNumber() : undefined;
+    const thumb =
+      surprise === "hidden"
+        ? undefined
+        : await thumbnail(bitmap, surprise === "mosaic");
+    const surpriseNumber =
+      surprise !== "none" ? await nextSurpriseNumber() : undefined;
     return {
       id,
       name:
         surpriseNumber === undefined ? file.name : `Сюрприз №${surpriseNumber}`,
       width: bitmap.width,
       height: bitmap.height,
-      thumbnail: thumb,
+      ...(thumb ? { thumbnail: thumb } : {}),
       ...(surpriseNumber === undefined ? {} : { surpriseNumber }),
+      ...(surprise === "none" ? {} : { surpriseMode: surprise }),
     };
   } finally {
     bitmap.close();
   }
 }
-export async function importImage(file: File, id?: string, surprise = false) {
+export async function importImage(
+  file: File,
+  id?: string,
+  surprise: SurpriseMode = "none",
+) {
   if (id) {
     // Shared-file retries retain the original name and surprise number.
     const existing = await get<GalleryImage>(imageMeta(id));
@@ -290,7 +300,10 @@ export async function loadLibrary() {
 
 // The installed PWA receives shared images from the local service worker.
 // Stable IDs make a retry after interruption idempotent.
-export async function importSharedImages(id: string, surprise = false) {
+export async function importSharedImages(
+  id: string,
+  surprise: SurpriseMode = "none",
+) {
   if (!/^[a-f0-9-]{36}$/i.test(id)) throw new Error("Invalid share ID");
   const key = "share-inbox:" + id;
   const files = await get<File[]>(key);
@@ -298,7 +311,7 @@ export async function importSharedImages(id: string, surprise = false) {
   const images: GalleryImage[] = [];
   let failed = 0;
   const entries = files.map((file, i) => ({ file, i }));
-  for (const { file, i } of surprise ? shuffled(entries) : entries) {
+  for (const { file, i } of surprise !== "none" ? shuffled(entries) : entries) {
     try {
       images.push(await importImage(file, "shared:" + id + ":" + i, surprise));
     } catch {

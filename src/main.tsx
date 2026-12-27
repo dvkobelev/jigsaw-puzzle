@@ -59,7 +59,14 @@ import {
 } from "./raster";
 import { useAppUpdate } from "./update";
 import { playClock, formatPlayTime } from "./play-time";
-import { paintMosaic, shuffled } from "./surprise";
+import {
+  paintPreview,
+  shuffled,
+  validSurpriseMode,
+  imageSurpriseMode,
+  formatMegapixels,
+  type SurpriseMode,
+} from "./surprise";
 import {
   assemblyProgress,
   progressTarget,
@@ -78,12 +85,12 @@ type DeleteTarget =
 function Preview({
   image,
   grid,
-  surprise = false,
+  surprise = "none",
   label = "Образец изображения",
 }: {
   image: Picture;
   grid?: Grid;
-  surprise?: boolean;
+  surprise?: SurpriseMode;
   label?: string;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -95,8 +102,7 @@ function Preview({
     c.width = Math.max(1, Math.round(image.width * scale));
     c.height = Math.max(1, Math.round(image.height * scale));
     const ctx = c.getContext("2d")!;
-    if (surprise) paintMosaic(ctx, image, c.width, c.height);
-    else ctx.drawImage(image, 0, 0, c.width, c.height);
+    paintPreview(ctx, image, c.width, c.height, surprise);
     if (!cols || !rows) return;
     ctx.beginPath();
     for (let x = 1; x < cols; x++) {
@@ -189,11 +195,11 @@ function App() {
   const [session, play] = useState<Session>(),
     [picture, choose] = useState<{ image: Picture; item: GalleryImage }>(),
     [images, setImages] = useState<GalleryImage[]>(builtins),
-    [surpriseImport, setSurpriseImport] = useState(() => {
+    [surpriseImport, setSurpriseImport] = useState<SurpriseMode>(() => {
       try {
-        return localStorage.getItem("surpriseImport") === "true";
+        return validSurpriseMode(localStorage.getItem("surpriseImport"));
       } catch {
-        return false;
+        return "none";
       }
     }),
     [parties, setParties] = useState<Party[]>([]),
@@ -629,7 +635,7 @@ function App() {
     wait(true);
     warn("");
     let failed = 0;
-    for (const file of surpriseImport ? shuffled(files) : files) {
+    for (const file of surpriseImport !== "none" ? shuffled(files) : files) {
       try {
         const image = await importImage(file, undefined, surpriseImport);
         setImages((items) => [...items, image]);
@@ -1021,13 +1027,15 @@ function App() {
               <Preview
                 image={picture.image}
                 grid={chosen}
-                surprise={picture.item.surpriseNumber !== undefined}
+                surprise={imageSurpriseMode(picture.item)}
               />
             </div>
             <div className="setup-info">
               <strong title={picture.item.name}>{picture.item.name}</strong>
               <small>
-                {picture.image.width} × {picture.image.height}
+                {imageSurpriseMode(picture.item) === "hidden"
+                  ? formatMegapixels(picture.item.width, picture.item.height)
+                  : `${picture.image.width} × ${picture.image.height}`}
               </small>
             </div>
             <div className="setup-controls">

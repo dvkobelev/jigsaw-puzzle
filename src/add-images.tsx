@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Modal } from "./modal";
 import { GameIcon } from "./icons";
 import { clipboardImages, imageFromUrl, isImageFile } from "./image-import";
+import { validSurpriseMode, type SurpriseMode } from "./surprise";
 
 export function AddImages({
   busy,
@@ -10,8 +11,8 @@ export function AddImages({
   onImport,
 }: {
   busy: boolean;
-  surprise: boolean;
-  onSurpriseChange: (value: boolean) => void;
+  surprise: SurpriseMode;
+  onSurpriseChange: (value: SurpriseMode) => void;
   onImport: (files: File[]) => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
@@ -103,7 +104,13 @@ export function AddImages({
       >
         <GameIcon name="new" />
         <span>{busy ? "Подождите…" : "Добавить изображения"}</span>
-        {surprise && !busy && <small>Режим сюрприза</small>}
+        {surprise !== "none" && !busy && (
+          <small>
+            {surprise === "hidden"
+              ? "Сюрприз без подсказок"
+              : "Сюрприз с мозаикой"}
+          </small>
+        )}
       </button>
       <Modal
         open={open}
@@ -115,16 +122,18 @@ export function AddImages({
         returnFocus={trigger}
       >
         <label className="import-surprise">
-          <input
-            type="checkbox"
-            checked={surprise}
-            onChange={(e) => onSurpriseChange(e.target.checked)}
+          <span>Режим импорта</span>
+          <select
+            value={surprise}
+            onChange={(e) =>
+              onSurpriseChange(validSurpriseMode(e.target.value))
+            }
             disabled={loading || busy}
-          />
-          <span>
-            Пазл-сюрприз
-            <small>Изображение видно только после сборки.</small>
-          </span>
+          >
+            <option value="none">Обычные изображения</option>
+            <option value="mosaic">Сюрприз с мозаикой</option>
+            <option value="hidden">Сюрприз без подсказок</option>
+          </select>
         </label>
         <div className="import-options">
           <button

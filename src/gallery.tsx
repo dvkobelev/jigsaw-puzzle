@@ -4,11 +4,29 @@ import { landscape } from "./scene";
 import { GameIcon } from "./icons";
 import { AddImages } from "./add-images";
 import { progressTarget, progressPercent } from "./progress";
+import {
+  imageSurpriseMode,
+  formatMegapixels,
+  type SurpriseMode,
+} from "./surprise";
 
 export type LibraryTab = "gallery" | "parties";
 
 let classicThumbnail: string | undefined;
 function Thumb({ image }: { image: GalleryImage }) {
+  if (imageSurpriseMode(image) === "hidden")
+    return (
+      <div
+        className="surprise-placeholder"
+        role="img"
+        aria-label="Изображение скрыто"
+      >
+        <GameIcon name="puzzle" />
+      </div>
+    );
+  return <ImageThumb image={image} />;
+}
+function ImageThumb({ image }: { image: GalleryImage }) {
   const [url, setUrl] = useState(image.thumbSource);
   useEffect(() => {
     if (image.thumbSource) {
@@ -54,8 +72,8 @@ export function LibraryScreen({
   tab: LibraryTab;
   setTab: (tab: LibraryTab) => void;
   busy: boolean;
-  surprise: boolean;
-  onSurpriseChange: (value: boolean) => void;
+  surprise: SurpriseMode;
+  onSurpriseChange: (value: SurpriseMode) => void;
   onImport: (files: File[]) => void;
   onImage: (image: GalleryImage) => void;
   onParty: (party: Party) => void;
@@ -143,7 +161,9 @@ export function LibraryScreen({
                     <div className="library-card-info">
                       <strong title={image.name}>{image.name}</strong>
                       <small>
-                        {image.width} × {image.height}
+                        {imageSurpriseMode(image) === "hidden"
+                          ? formatMegapixels(image.width, image.height)
+                          : `${image.width} × ${image.height}`}
                       </small>
                     </div>
                   </button>

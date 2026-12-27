@@ -4,6 +4,10 @@ import {
   mosaicCanvas,
   paintMosaic,
   shuffled,
+  validSurpriseMode,
+  imageSurpriseMode,
+  formatMegapixels,
+  paintPreview,
 } from "../src/surprise.ts";
 
 assert.deepEqual(mosaicSize(100, 100), { width: 5, height: 5 });
@@ -53,6 +57,35 @@ assert.notEqual(
 assert.deepEqual([largeDraw[0].width, largeDraw[0].height], [5, 4]);
 assert.deepEqual(largeDraw.slice(1), [0, 0, 960, 720]);
 assert.equal(ctx.imageSmoothingEnabled, true);
+assert.equal(validSurpriseMode("true"), "mosaic");
+assert.equal(validSurpriseMode("false"), "none");
+assert.equal(validSurpriseMode("hidden"), "hidden");
+assert.equal(validSurpriseMode(null), "none");
+assert.equal(imageSurpriseMode({ surpriseNumber: 1 }), "mosaic");
+assert.equal(
+  imageSurpriseMode({ surpriseNumber: 2, surpriseMode: "hidden" }),
+  "hidden",
+);
+assert.equal(imageSurpriseMode({}), "none");
+assert.equal(formatMegapixels(3480, 2330), "8,1 Мп");
+assert.equal(formatMegapixels(1448, 1086), "1,6 Мп");
+assert.equal(formatMegapixels(1, 1), "Менее 0,1 Мп");
+
+const fills = [];
+const hiddenCtx = {
+  fillRect(...args) {
+    fills.push([this.fillStyle, ...args]);
+  },
+  drawImage() {
+    throw new Error("hidden preview must not draw source pixels");
+  },
+};
+paintPreview(hiddenCtx, picture, 960, 720, "hidden");
+paintPreview(hiddenCtx, { width: 2000, height: 1000 }, 960, 480, "hidden");
+assert.deepEqual(fills, [
+  ["#dce2df", 0, 0, 960, 720],
+  ["#dce2df", 0, 0, 960, 480],
+]);
 console.log(
   "Surprise mosaic size, shuffled order and spoiler-safe preview passed",
 );

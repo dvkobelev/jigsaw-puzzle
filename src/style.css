@@ -727,6 +727,18 @@ aside {
 .library-thumb .surprise-mosaic {
   image-rendering: pixelated;
 }
+.surprise-placeholder {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  background: #dce2df;
+  color: #788880;
+}
+.surprise-placeholder .game-icon {
+  width: 42px;
+  height: 42px;
+}
 .library-card-info {
   padding: 12px;
   display: grid;
@@ -986,27 +998,22 @@ aside {
   overflow: auto;
 }
 .import-surprise {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-bottom: 16px;
-  cursor: pointer;
-}
-.import-surprise input {
-  width: 20px;
-  height: 20px;
-  flex: 0 0 auto;
-  accent-color: #376d57;
-}
-.import-surprise span {
   display: grid;
-  gap: 4px;
+  gap: 7px;
+  margin-bottom: 16px;
   font-weight: 600;
 }
-.import-surprise small {
+.import-surprise select {
+  width: 100%;
+  min-height: 44px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #d5ded8;
+  border-radius: 9px;
+  background: white;
+  font: inherit;
   font-weight: 400;
-  font-size: 13px;
-  color: #64736a;
+  color: inherit;
 }
 .import-options,
 .import-url {

@@ -1,3 +1,29 @@
+export type SurpriseMode = "none" | "mosaic" | "hidden";
+
+export function validSurpriseMode(value: unknown): SurpriseMode {
+  // v0.29 stored the import preference as a boolean string.
+  if (value === "true" || value === "mosaic") return "mosaic";
+  return value === "hidden" ? "hidden" : "none";
+}
+
+export function imageSurpriseMode(image: {
+  surpriseNumber?: number;
+  surpriseMode?: Exclude<SurpriseMode, "none">;
+}): SurpriseMode {
+  return image.surpriseNumber === undefined
+    ? "none"
+    : (image.surpriseMode ?? "mosaic");
+}
+
+export function formatMegapixels(width: number, height: number) {
+  const megapixels = (width * height) / 1_000_000;
+  return megapixels < 0.1
+    ? "Менее 0,1 Мп"
+    : new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 }).format(
+        megapixels,
+      ) + " Мп";
+}
+
 export const surpriseMosaicSide = 5;
 
 // Keep the image proportions while limiting the longest side to five cells.
@@ -43,4 +69,19 @@ export function shuffled<T>(items: readonly T[], random = Math.random): T[] {
     [result[i], result[j]] = [result[j], result[i]];
   }
   return result;
+}
+
+// The fully hidden mode does not draw the source or derive any colors from it.
+export function paintPreview(
+  ctx: CanvasRenderingContext2D,
+  image: MosaicPicture,
+  width: number,
+  height: number,
+  mode: SurpriseMode,
+) {
+  if (mode === "hidden") {
+    ctx.fillStyle = "#dce2df";
+    ctx.fillRect(0, 0, width, height);
+  } else if (mode === "mosaic") paintMosaic(ctx, image, width, height);
+  else ctx.drawImage(image, 0, 0, width, height);
 }

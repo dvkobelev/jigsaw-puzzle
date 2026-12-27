@@ -24,7 +24,7 @@ try {
   });
   await page.goto(url);
   await openImport();
-  await page.getByRole("checkbox", { name: /Пазл-сюрприз/ }).check();
+  await page.getByLabel("Режим импорта").selectOption("mosaic");
   await page
     .locator(".image-file-input")
     .setInputFiles([
@@ -148,6 +148,36 @@ try {
     .locator(".image-file-input")
     .setInputFiles("public/images/mediterranean.webp");
   await card("Сюрприз №4").waitFor();
+  await openImport();
+  await page.getByLabel("Режим импорта").selectOption("hidden");
+  await page
+    .locator(".image-file-input")
+    .setInputFiles([
+      "public/images/japan.webp",
+      "public/images/dolomites.webp",
+    ]);
+  await card("Сюрприз №6").waitFor();
+  await page.reload();
+  await card("Сюрприз №5").waitFor();
+  for (const n of [5, 6]) {
+    const hidden = card("Сюрприз №" + n);
+    assert.equal(await hidden.locator("img").count(), 0);
+    assert.equal(await hidden.locator(".surprise-placeholder").count(), 1);
+    assert.match(await hidden.innerText(), /Мп/);
+    assert.doesNotMatch(await hidden.innerText(), /×|webp/);
+  }
+  await card("Сюрприз №5").click();
+  await preview.waitFor();
+  await page.waitForFunction(() => {
+    const c = document.querySelector(".setup-preview canvas");
+    return c?.getContext("2d").getImageData(0, 0, 1, 1).data[3] === 255;
+  });
+  assert.equal(await preview.evaluate((c) => c._lastSource), undefined);
+  assert.match(await page.locator(".setup-info").innerText(), /Мп/);
+  assert.doesNotMatch(await page.locator(".setup-info").innerText(), /×/);
+  await page.getByRole("button", { name: "Начать игру" }).click();
+  await eye.waitFor();
+  assert.ok(await eye.isDisabled());
   assert.deepEqual(errors, []);
   console.log(
     "Surprise import, numbering, hidden previews, persistent mode and final reveal passed",
