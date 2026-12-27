@@ -142,7 +142,7 @@ export function SettingsDialog({
           <option value="both">То и другое</option>
         </select>
         <small id="overlap-effect-hint">
-          Видно, когда деталь отпущена поверх другой без сцепления.
+          Видно после отпускания без сцепления, если деталь целиком лежит поверх других.
         </small>
       </div>
       <label className={settingsStyles.pocketSetting}>

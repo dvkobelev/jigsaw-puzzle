@@ -2,6 +2,7 @@ import { shuffleInPlace } from "../shared/shuffle";
 import { overviewRaster, overviewMinimumPieces } from "./rendering/overview";
 import {
   createPieceEffect,
+  createCoverageTest,
   overlappingPieces,
   validOverlapEffect,
   type OverlapEffect,
@@ -360,6 +361,7 @@ export function game(
   let overviewForCamera = false;
   const flashes = new Map<number, { start: number; intensity: number }>();
   const droppedEffects = new WeakSet<Group>();
+  const { covered, release: releaseCoverage } = createCoverageTest();
   const effectSprites = new Map<
     number,
     { canvas: HTMLCanvasElement; scale: number }
@@ -843,6 +845,7 @@ export function game(
           w,
           h,
           droppedEffects,
+          covered,
         );
         updateEffectFades(effectPieces, now);
       }
@@ -1627,7 +1630,8 @@ export function game(
         tiles,
         w,
         h,
-        droppedEffects,
+        overlapEffect === "off" ? new WeakSet([a]) : droppedEffects,
+        covered,
       );
       if (!a.ids.some((id) => overlaps.has(id))) droppedEffects.delete(a);
       if (settling) for (const id of a.ids) overlaps.delete(id);
@@ -1992,6 +1996,7 @@ export function game(
       clearPointers();
       cancelAnimationFrame(frame);
       releaseOverview();
+      releaseCoverage();
       if (dragLayer) dragLayer.width = dragLayer.height = 0;
       for (const { sprite } of tiles) sprite.width = sprite.height = 0;
       for (const key of effectSprites.keys()) releaseEffect(key);
