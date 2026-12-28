@@ -22,6 +22,7 @@ import {
 } from "../../engine/rendering/raster";
 import { validRenderQuality } from "../../engine/rendering/display";
 import { validSurpriseMode } from "../../library/images/surprise";
+import { validEdgeGuard } from "./edge-guard";
 import { validOverlapEffect } from "../../engine/rendering/piece-shadow";
 
 export const settingsWriteErrors = atom(0);
@@ -84,6 +85,7 @@ export const settings = {
   background: settingAtom("background", (raw) =>
     validBackground(raw) ? raw : defaultBackground,
   ),
+  edgeGuard: numberSettingAtom("edgeGuard", validEdgeGuard),
   touchTolerance: numberSettingAtom("touchTolerance", validTouchTolerance),
   mouseTolerance: numberSettingAtom("mouseTolerance", validMouseTolerance),
   snapTolerance: numberSettingAtom("snapTolerance", validSnapTolerance),

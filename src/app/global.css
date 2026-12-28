@@ -3,8 +3,23 @@
 }
 :root {
   --header-height: 64px;
-  --header-total: calc(var(--header-height) + env(safe-area-inset-top, 0px));
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --edge-guard: 0px;
+  --app-width: calc(100vw - 2 * var(--edge-guard));
+  --app-height: calc(100dvh - 2 * var(--edge-guard));
+  --safe-top: max(0px, calc(env(safe-area-inset-top, 0px) - var(--edge-guard)));
+  --safe-right: max(
+    0px,
+    calc(env(safe-area-inset-right, 0px) - var(--edge-guard))
+  );
+  --safe-bottom: max(
+    0px,
+    calc(env(safe-area-inset-bottom, 0px) - var(--edge-guard))
+  );
+  --safe-left: max(
+    0px,
+    calc(env(safe-area-inset-left, 0px) - var(--edge-guard))
+  );
+  --header-total: calc(var(--header-height) + var(--safe-top));
   --game-chrome: #303b3d;
   --game-ink: #edf2f0;
   --game-accent: #abd6c1;
@@ -19,8 +34,15 @@ body,
   overscroll-behavior: none;
   touch-action: pan-x pan-y;
 }
-body {
+#root {
+  position: fixed;
+  inset: var(--edge-guard);
+  width: auto;
+  height: auto;
   background: #eeefed;
+}
+body {
+  background: #101515;
   color: #242c29;
   font:
     15px system-ui,

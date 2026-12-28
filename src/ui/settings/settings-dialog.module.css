@@ -1,7 +1,7 @@
 .settingsDialog {
-  width: min(420px, calc(100% - 32px));
+  width: min(420px, min(calc(100% - 32px), var(--app-width)));
   padding: 24px;
-  max-height: calc(100dvh - 24px);
+  max-height: min(calc(100dvh - 24px), var(--app-height));
   overflow: auto;
   & .backgroundSetting {
     margin-bottom: 12px;
@@ -105,4 +105,32 @@
 .settingSelect {
   width: 100%;
   min-height: 44px;
+}
+
+.advanced {
+  margin-top: 20px;
+  border-top: 1px solid #eee;
+  & summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 48px;
+    font-weight: 600;
+    color: #326657;
+    cursor: pointer;
+    list-style: none;
+    &::-webkit-details-marker {
+      display: none;
+    }
+    & svg {
+      flex-shrink: 0;
+    }
+  }
+  &[open] > summary svg {
+    transform: rotate(180deg);
+  }
+  & > div:first-of-type label {
+    margin-top: 0;
+  }
 }

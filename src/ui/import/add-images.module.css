@@ -24,9 +24,9 @@
 }
 
 .importDialog {
-  width: min(460px, calc(100% - 32px));
+  width: min(460px, min(calc(100% - 32px), var(--app-width)));
   padding: 20px;
-  max-height: calc(100dvh - 24px);
+  max-height: min(calc(100dvh - 24px), var(--app-height));
   overflow: auto;
 }
 .importSurprise {

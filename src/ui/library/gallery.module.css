@@ -1,6 +1,6 @@
 .libraryScreen {
   --library-padding: 18px;
-  position: fixed;
+  position: absolute;
   inset: var(--header-total) 0 0;
   z-index: 2;
   overflow: hidden;
@@ -37,9 +37,8 @@
   overflow-x: hidden;
   overscroll-behavior-y: contain;
   touch-action: pan-y;
-  padding: 0 max(var(--library-padding), env(safe-area-inset-right, 0px))
-    max(18px, var(--safe-bottom))
-    max(var(--library-padding), env(safe-area-inset-left, 0px));
+  padding: 0 max(var(--library-padding), var(--safe-right))
+    max(18px, var(--safe-bottom)) max(var(--library-padding), var(--safe-left));
 }
 .libraryContent {
   width: min(1120px, 100%);

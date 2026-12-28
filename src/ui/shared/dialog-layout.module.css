@@ -1,7 +1,7 @@
 .compactDialog {
-  width: min(420px, calc(100% - 32px));
+  width: min(420px, min(calc(100% - 32px), var(--app-width)));
   padding: 24px;
-  max-height: calc(100dvh - 24px);
+  max-height: min(calc(100dvh - 24px), var(--app-height));
   overflow: auto;
 }
 .compactDialog p {

@@ -4,6 +4,22 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
 });
 const url = process.argv[2] || "http://127.0.0.1:4173/jigsaw-puzzle/";
+async function openAdvanced(dialog) {
+  const summary = dialog.getByText("Расширенные настройки", { exact: true });
+  const rendering = dialog.getByLabel("Качество отрисовки");
+  assert.ok(await dialog.getByLabel("Карман для деталей").isVisible());
+  assert.ok(await dialog.getByLabel("Размер деталей в кармане").isVisible());
+  assert.equal(
+    await rendering.isVisible(),
+    false,
+    "advanced settings are collapsed by default",
+  );
+  assert.equal(await dialog.getByLabel("Допуск касания").isVisible(), false);
+  await summary.press("Enter");
+  assert.ok(await rendering.isVisible());
+  assert.ok(await dialog.getByLabel("Допуск касания").isVisible());
+  return summary;
+}
 try {
   for (const hasTouch of [false, true]) {
     const page = await browser.newPage({
@@ -23,17 +39,29 @@ try {
         return page.getByRole("dialog", { name: "Настройки" });
       };
       let settings = await openSettings();
+      const summary = await openAdvanced(settings);
       assert.equal(
         await settings.getByText(/^Сейчас: \d+%$/).textContent(),
         "Сейчас: 200%",
       );
       await settings.getByLabel("Качество отрисовки").selectOption("100");
+      await summary.click();
+      assert.equal(
+        await settings.getByLabel("Качество отрисовки").isVisible(),
+        false,
+      );
+      await summary.click();
+      assert.equal(
+        await settings.getByLabel("Качество отрисовки").inputValue(),
+        "100",
+      );
       assert.equal(
         await page.evaluate(() => localStorage.getItem("renderQuality")),
         "100",
       );
       await page.reload();
       settings = await openSettings();
+      await openAdvanced(settings);
       assert.equal(
         await settings.getByLabel("Качество отрисовки").inputValue(),
         "100",
@@ -65,6 +93,7 @@ try {
     await page.getByRole("button", { name: "Меню игры" }).click();
     await page.getByRole("menuitem", { name: "Настройки" }).click();
     const dialog = page.getByRole("dialog", { name: "Настройки" });
+    await openAdvanced(dialog);
     const effect = dialog.getByLabel("Эффект наложения деталей");
     assert.equal(await effect.inputValue(), "off");
     await effect.selectOption("shadow");
@@ -116,20 +145,36 @@ try {
     await rendering.selectOption("0");
     await expectRatio(2);
     assert.equal(await currentRendering.textContent(), "Сейчас: 200%");
-    const quality = dialog.getByLabel("Разрешение мелких деталей");
+    const quality = dialog.getByLabel("Повышение чёткости мелких деталей");
     const info = dialog.getByText("Фактически:", { exact: false });
+    const cacheInfo = dialog.getByText("Кэш деталей ≈", { exact: false });
+    assert.deepEqual(await quality.locator("option").allTextContents(), [
+      "Без увеличения",
+      "Низкое",
+      "Среднее",
+      "Высокое (по умолчанию)",
+      "Максимальное",
+    ]);
+    assert.match(
+      await quality.getAttribute("aria-describedby"),
+      /raster-quality-hint/,
+    );
     const percent = async () =>
       Number((await info.textContent()).match(/(\d+)%/)[1]);
     const original = await percent();
     assert.ok(original > 100 && original <= 250);
     const before = Date.now();
-    await quality.selectOption("100");
+    await quality.selectOption({ label: "Без увеличения" });
     assert.equal(await percent(), 100);
-    await quality.selectOption("300");
+    assert.match(await info.textContent(), /без увеличения/);
+    await quality.selectOption({ label: "Максимальное" });
+    assert.match(await info.textContent(), /увеличено/);
     const enlarged = await percent();
     assert.ok(enlarged >= original && enlarged <= 300);
     if (hasTouch) {
-      const cache = Number((await info.textContent()).match(/(\d+) МиБ/)[1]);
+      const cache = Number(
+        (await cacheInfo.textContent()).match(/(\d+) МиБ/)[1],
+      );
       assert.ok(cache <= 92);
     }
     const budget = dialog.getByLabel("Лимит кэша деталей");
@@ -141,7 +186,7 @@ try {
     const reduced = await percent();
     assert.ok(reduced < increased);
     const reducedMemory = Number(
-      (await info.textContent()).match(/(\d+) МиБ/)[1],
+      (await cacheInfo.textContent()).match(/(\d+) МиБ/)[1],
     );
     assert.ok(reducedMemory <= 46);
     await budget.selectOption("0");

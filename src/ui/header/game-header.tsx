@@ -6,6 +6,7 @@ import type { LibraryTab } from "../library/library-navigation";
 import headerStyles from "./game-header.module.css";
 
 export function GameHeader({
+  edgeGuard,
   updating,
   busy,
   session,
@@ -31,6 +32,7 @@ export function GameHeader({
   onCollect,
   onPreview,
 }: {
+  edgeGuard: number;
   updating: boolean;
   busy: boolean;
   session?: { surprise?: boolean };
@@ -89,7 +91,7 @@ export function GameHeader({
             className={headerStyles.gameMenuPanel}
             align="start"
             sideOffset={10}
-            collisionPadding={8}
+            collisionPadding={edgeGuard + 8}
             onCloseAutoFocus={(event) => {
               if (openingModal.current) {
                 event.preventDefault();
@@ -103,10 +105,7 @@ export function GameHeader({
                 Пазлы <small>v{version}</small>
               </span>
             </Menu.Label>
-            <Menu.Item
-              disabled={inGallery}
-              onSelect={() => home("gallery")}
-            >
+            <Menu.Item disabled={inGallery} onSelect={() => home("gallery")}>
               <GameIcon name="new" /> Галерея
             </Menu.Item>
             <Menu.Item

@@ -1,5 +1,5 @@
 .board {
-  position: fixed;
+  position: absolute;
   inset: var(--header-total) 0 0;
   --pocket-space: 0px;
   background: #dfe3df;
@@ -8,10 +8,8 @@
   }
   & > canvas {
     position: absolute;
-    inset: 0 env(safe-area-inset-right, 0px) auto env(safe-area-inset-left, 0px);
-    width: calc(
-      100% - env(safe-area-inset-right, 0px) - env(safe-area-inset-left, 0px)
-    );
+    inset: 0 var(--safe-right) auto var(--safe-left);
+    width: calc(100% - var(--safe-right) - var(--safe-left));
     height: max(1px, calc(100% - var(--pocket-space) - var(--safe-bottom)));
     touch-action: none;
     user-select: none;
@@ -27,8 +25,8 @@
 .piecePocket {
   position: absolute;
   bottom: 0;
-  left: env(safe-area-inset-left, 0px);
-  right: env(safe-area-inset-right, 0px);
+  left: var(--safe-left);
+  right: var(--safe-right);
   height: calc(var(--pocket-space) + var(--safe-bottom));
   padding-bottom: var(--safe-bottom);
   display: flex;
@@ -78,10 +76,7 @@
 .board.pocketRight > canvas {
   width: max(
     1px,
-    calc(
-      100% - env(safe-area-inset-right, 0px) - env(safe-area-inset-left, 0px) -
-        var(--pocket-width)
-    )
+    calc(100% - var(--safe-right) - var(--safe-left) - var(--pocket-width))
   );
 }
 .pocketRight .piecePocket {

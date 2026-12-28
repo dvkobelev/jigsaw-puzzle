@@ -1,5 +1,5 @@
 .toast {
-  position: fixed;
+  position: absolute;
   z-index: 12;
   bottom: calc(12px + var(--safe-bottom));
   left: 50%;

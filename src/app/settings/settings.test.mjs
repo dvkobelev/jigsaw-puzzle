@@ -53,6 +53,7 @@ const store = createStore();
 const expected = {
   surpriseImport: "mosaic",
   background: "#8899aa",
+  edgeGuard: 0,
   touchTolerance: 0,
   mouseTolerance: 12,
   snapTolerance: 40,
@@ -85,6 +86,7 @@ store.set(settings.pocketColumns, 4);
 store.set(settings.touchTolerance, 8);
 store.set(settings.overlapEffect, "both");
 store.set(settings.renderQuality, 100);
+store.set(settings.edgeGuard, 24);
 assert.equal(values.get("surpriseImport"), "hidden");
 assert.equal(values.get("background"), "#123456");
 assert.equal(values.get("pocketEnabled"), "true");
@@ -93,7 +95,8 @@ assert.equal(values.get("touchTolerance"), "8");
 assert.equal(values.get("overlapEffect"), "both");
 assert.equal(store.get(settings.pocketColumns), 4);
 assert.equal(values.get("renderQuality"), "100");
-assert.equal(writes, 7);
+assert.equal(values.get("edgeGuard"), "24");
+assert.equal(writes, 8);
 assert.equal(store.get(settingsWriteErrors), 0);
 
 writeBlocked = true;
@@ -119,11 +122,13 @@ assert.equal(reloadStore.get(reloaded.pocketSize), 120);
 assert.equal(values.has("pocketSizeAdjustment"), false);
 assert.equal(reloadStore.get(reloaded.overlapEffect), "both");
 assert.equal(reloadStore.get(reloaded.renderQuality), 100);
+assert.equal(reloadStore.get(reloaded.edgeGuard), 24);
 
 values.set("background", "invalid");
 values.set("touchTolerance", "invalid");
 values.set("rasterBudget", "999");
 values.set("renderQuality", "999");
+values.set("edgeGuard", "999");
 values.set("overlapEffect", "invalid");
 values.delete("pocketColumns");
 const invalid = (await import(moduleUrl + "#invalid")).settings;
@@ -132,6 +137,7 @@ assert.equal(invalidStore.get(invalid.background), "#eceeeb");
 assert.equal(invalidStore.get(invalid.touchTolerance), 8);
 assert.equal(invalidStore.get(invalid.rasterBudget), 0);
 assert.equal(invalidStore.get(invalid.renderQuality), 0);
+assert.equal(invalidStore.get(invalid.edgeGuard), 0);
 assert.equal(invalidStore.get(invalid.overlapEffect), "off");
 assert.equal(invalidStore.get(invalid.pocketColumns), 0);
 assert.equal(invalidStore.get(invalid.legacyPocketWidth), 315);

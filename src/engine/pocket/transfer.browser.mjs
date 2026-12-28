@@ -18,9 +18,10 @@ try {
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     if (tablet)
-      await page.addInitScript(() =>
-        localStorage.setItem("renderQuality", "100"),
-      );
+      await page.addInitScript(() => {
+        localStorage.setItem("renderQuality", "100");
+        localStorage.setItem("edgeGuard", "24");
+      });
     await page.addInitScript(() => {
       const ids = new WeakMap();
       let next = 0;

@@ -5,9 +5,8 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: env(safe-area-inset-top, 0px)
-    max(16px, env(safe-area-inset-right, 0px)) 0
-    max(16px, env(safe-area-inset-left, 0px));
+  padding: var(--safe-top) max(16px, var(--safe-right)) 0
+    max(16px, var(--safe-left));
   background: var(--game-chrome);
   color: var(--game-ink);
   border-bottom: 1px solid #0003;
@@ -119,7 +118,7 @@ body:has(.gameMenuPanel)::before {
 .gameMenuPanel {
   touch-action: pan-x pan-y;
   z-index: 21;
-  width: min(250px, calc(100vw - 24px));
+  width: min(250px, calc(var(--app-width) - 24px));
   max-height: var(--radix-dropdown-menu-content-available-height);
   overflow: auto;
   padding: 6px;
@@ -192,8 +191,8 @@ body:has(.gameMenuPanel)::before {
 @media (max-width: 680px) {
   .gameHeader {
     gap: 7px;
-    padding-left: max(8px, env(safe-area-inset-left, 0px));
-    padding-right: max(8px, env(safe-area-inset-right, 0px));
+    padding-left: max(8px, var(--safe-left));
+    padding-right: max(8px, var(--safe-right));
   }
   .gameHeader:not(.homeHeader) .version {
     display: none;

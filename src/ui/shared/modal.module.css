@@ -17,8 +17,8 @@
 }
 .dialog canvas {
   display: block;
-  max-width: min(90vw, calc(100vw - 52px));
-  max-height: min(78dvh, calc(100dvh - 106px));
+  max-width: min(90vw, calc(100vw - 52px), calc(var(--app-width) - 24px));
+  max-height: min(78dvh, calc(100dvh - 106px), calc(var(--app-height) - 82px));
   width: auto;
   height: auto;
 }

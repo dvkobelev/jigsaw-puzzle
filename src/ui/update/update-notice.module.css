@@ -1,5 +1,5 @@
 .updateNotice {
-  position: fixed;
+  position: absolute;
   z-index: 15;
   top: calc(var(--header-total) + 8px);
   left: 50%;
@@ -7,7 +7,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: calc(100vw - 16px);
+  max-width: calc(100% - 16px);
   padding: 8px 12px;
   border-radius: 12px;
   background: #eef4ef;

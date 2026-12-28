@@ -1,13 +1,13 @@
 .imageDialog {
   position: fixed;
-  max-width: calc(100% - 24px);
-  max-height: calc(100% - 24px);
+  max-width: min(calc(100% - 24px), var(--app-width));
+  max-height: min(calc(100% - 24px), var(--app-height));
   padding: 12px;
 }
 .completionDialog {
-  width: min(560px, calc(100% - 32px));
+  width: min(560px, min(calc(100% - 32px), var(--app-width)));
   padding: 20px;
-  max-height: calc(100dvh - 24px);
+  max-height: min(calc(100dvh - 24px), var(--app-height));
   overflow: auto;
 }
 .completionPicture {
@@ -41,7 +41,7 @@
 }
 @media (max-height: 480px) and (orientation: landscape) {
   .imageDialog canvas {
-    max-height: calc(100dvh - 100px);
+    max-height: min(calc(100dvh - 100px), calc(var(--app-height) - 76px));
   }
 }
 .updateDialog > small {

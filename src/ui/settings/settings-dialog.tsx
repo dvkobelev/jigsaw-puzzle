@@ -1,6 +1,11 @@
 import { useSyncExternalStore, type RefObject } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { ChevronDown } from "lucide-react";
 import { settings, changePocketSizeAtom } from "../../app/settings/settings";
+import {
+  edgeGuardOptions,
+  recommendedEdgeGuard,
+} from "../../app/settings/edge-guard";
 
 import { Modal } from "../shared/modal";
 import { RangeSetting } from "./range-setting";
@@ -30,11 +35,23 @@ import {
 import buttonsStyles from "../shared/buttons.module.css";
 import settingsStyles from "./settings-dialog.module.css";
 
+const rasterQualityLabels: Record<
+  (typeof rasterQualityOptions)[number],
+  string
+> = {
+  100: "Без увеличения",
+  150: "Низкое",
+  200: "Среднее",
+  250: "Высокое",
+  300: "Максимальное",
+};
+
 export function SettingsDialog({
   open,
   onClose,
   menuTrigger,
   activeGame,
+  effectiveGuard,
   rasterInfo,
   sidePitch,
 }: {
@@ -42,10 +59,12 @@ export function SettingsDialog({
   onClose: () => void;
   menuTrigger: RefObject<HTMLButtonElement | null>;
   activeGame: boolean;
+  effectiveGuard: number;
   rasterInfo?: RasterInfo;
   sidePitch: number;
 }) {
   const [background, changeBackground] = useAtom(settings.background);
+  const [edgeGuard, changeEdgeGuard] = useAtom(settings.edgeGuard);
   const [touchTolerance, changeTouchTolerance] = useAtom(
     settings.touchTolerance,
   );
@@ -110,54 +129,6 @@ export function SettingsDialog({
       >
         Сбросить цвет
       </button>
-      <RangeSetting
-        id="touch-tolerance"
-        label="Допуск касания"
-        value={touchTolerance}
-        max={24}
-        unit=" px"
-        onChange={changeTouchTolerance}
-        hint={`По умолчанию: ${defaultTouchTolerance} px`}
-      />
-      <RangeSetting
-        id="mouse-tolerance"
-        label="Допуск мыши"
-        value={mouseTolerance}
-        max={24}
-        unit=" px"
-        onChange={changeMouseTolerance}
-        hint={`По умолчанию: ${defaultMouseTolerance} px`}
-      />
-      <RangeSetting
-        id="snap-tolerance"
-        label="Дальность сцепления"
-        value={snapTolerance}
-        max={50}
-        unit="%"
-        onChange={changeSnapTolerance}
-        hint={`От меньшей стороны детали. По умолчанию: ${defaultSnapTolerance}% (ранее 24%).`}
-      />
-      <div className={settingsStyles.touchSetting}>
-        <label htmlFor="overlap-effect">Эффект наложения деталей</label>
-        <select
-          id="overlap-effect"
-          className={settingsStyles.settingSelect}
-          value={overlapEffect}
-          aria-describedby="overlap-effect-hint"
-          onChange={(e) =>
-            changeOverlapEffect(validOverlapEffect(e.target.value))
-          }
-        >
-          <option value="off">Выкл. (по умолчанию)</option>
-          <option value="shadow">Тень</option>
-          <option value="relief">Усиленный объём</option>
-          <option value="both">То и другое</option>
-        </select>
-        <small id="overlap-effect-hint">
-          Видно после отпускания без сцепления, если деталь целиком лежит поверх
-          других.
-        </small>
-      </div>
       <label className={settingsStyles.pocketSetting}>
         Карман для деталей
         <input
@@ -178,79 +149,6 @@ export function SettingsDialog({
           <option value="right">Справа</option>
         </select>
       </label>
-      <div className={settingsStyles.touchSetting}>
-        <label htmlFor="render-quality">
-          Качество отрисовки
-          <output id="render-quality-current" htmlFor="render-quality">
-            Сейчас: {actualRenderQuality}%
-          </output>
-        </label>
-        <select
-          id="render-quality"
-          className={settingsStyles.settingSelect}
-          value={renderQuality}
-          aria-describedby="render-quality-current render-quality-hint"
-          onChange={(e) => changeRenderQuality(Number(e.target.value))}
-        >
-          {renderQualityOptions.map((value) => (
-            <option key={value} value={value}>
-              {value === 0 ? `Авто (до ${autoRenderQuality}%)` : `До ${value}%`}
-            </option>
-          ))}
-        </select>
-        <small id="render-quality-hint">
-          Разрешение игрового поля и кармана. Уменьшение снижает нагрузку, не
-          меняя кэш деталей.
-        </small>
-      </div>
-      <div className={settingsStyles.touchSetting}>
-        <label htmlFor="raster-quality">Разрешение мелких деталей</label>
-        <select
-          id="raster-quality"
-          className={settingsStyles.settingSelect}
-          value={rasterQuality}
-          onChange={(e) => changeRasterQuality(Number(e.target.value))}
-        >
-          {rasterQualityOptions.map((value) => (
-            <option key={value} value={value}>
-              {value === 100
-                ? "До 100% (без увеличения)"
-                : `До ${value}%${value === defaultRasterQuality ? " (по умолчанию)" : ""}`}
-            </option>
-          ))}
-        </select>
-        <small>
-          Повышает чёткость контура и рельефа в пределах лимита кэша.
-        </small>
-      </div>
-      <div className={settingsStyles.touchSetting}>
-        <label htmlFor="raster-budget">Лимит кэша деталей</label>
-        <select
-          id="raster-budget"
-          className={settingsStyles.settingSelect}
-          value={rasterBudget}
-          onChange={(e) => changeRasterBudget(Number(e.target.value))}
-        >
-          {rasterBudgetOptions.map((value) => (
-            <option key={value} value={value}>
-              {value === 0
-                ? `Авто (≈ ${budgetMiB(autoRasterBudget(matchMedia("(pointer: coarse)").matches))} МиБ)`
-                : `${value} Мп (≈ ${budgetMiB(value)} МиБ)`}
-            </option>
-          ))}
-        </select>
-        <small>
-          Высокий лимит может замедлить создание деталей и вызвать перезагрузку
-          вкладки из-за нехватки памяти.
-        </small>
-        {activeGame && rasterInfo && (
-          <small role="status">
-            Фактически: {Math.round(rasterInfo.scale * 100)}% ·{" "}
-            {rasterInfo.width} × {rasterInfo.height} px · кэш ≈{" "}
-            {Math.round((rasterInfo.pixels * 4) / 1048576)} МиБ
-          </small>
-        )}
-      </div>
       <RangeSetting
         id="pocket-size"
         label="Размер деталей в кармане"
@@ -262,6 +160,173 @@ export function SettingsDialog({
         onChange={(value) => changePocketSize({ value, sidePitch })}
         hint={`По умолчанию: ${defaultPocketSize}%. Крупные детали автоматически увеличиваются.`}
       />
+      <div className={settingsStyles.touchSetting}>
+        <label htmlFor="edge-guard">Защита от случайных системных жестов</label>
+        <select
+          id="edge-guard"
+          className={settingsStyles.settingSelect}
+          value={edgeGuard}
+          aria-describedby="edge-guard-hint"
+          onChange={(e) => changeEdgeGuard(Number(e.target.value))}
+        >
+          {edgeGuardOptions.map((value) => (
+            <option key={value} value={value}>
+              {value === 0
+                ? "Выкл."
+                : `${value} px${value === recommendedEdgeGuard ? " (рекомендуется)" : ""}`}
+            </option>
+          ))}
+        </select>
+        <small id="edge-guard-hint">
+          Оставляет неактивную рамку вокруг игры, чтобы реже задевать системные
+          жесты.{" "}
+          {effectiveGuard !== edgeGuard &&
+            `Сейчас: ${effectiveGuard} px из-за размера окна.`}
+        </small>
+      </div>
+      <details className={settingsStyles.advanced}>
+        <summary>
+          Расширенные настройки
+          <ChevronDown size={20} aria-hidden="true" />
+        </summary>
+        <div className={settingsStyles.touchSetting}>
+          <label htmlFor="render-quality">
+            Качество отрисовки
+            <output id="render-quality-current" htmlFor="render-quality">
+              Сейчас: {actualRenderQuality}%
+            </output>
+          </label>
+          <select
+            id="render-quality"
+            className={settingsStyles.settingSelect}
+            value={renderQuality}
+            aria-describedby="render-quality-current render-quality-hint"
+            onChange={(e) => changeRenderQuality(Number(e.target.value))}
+          >
+            {renderQualityOptions.map((value) => (
+              <option key={value} value={value}>
+                {value === 0
+                  ? `Авто (до ${autoRenderQuality}%)`
+                  : `До ${value}%`}
+              </option>
+            ))}
+          </select>
+          <small id="render-quality-hint">
+            Разрешение игрового поля и кармана. Уменьшение снижает нагрузку, не
+            меняя кэш деталей.
+          </small>
+        </div>
+        <div className={settingsStyles.touchSetting}>
+          <label htmlFor="raster-quality">
+            Повышение чёткости мелких деталей
+          </label>
+          <select
+            id="raster-quality"
+            className={settingsStyles.settingSelect}
+            value={rasterQuality}
+            aria-describedby="raster-quality-hint"
+            onChange={(e) => changeRasterQuality(Number(e.target.value))}
+          >
+            {rasterQualityOptions.map((value) => (
+              <option key={value} value={value}>
+                {rasterQualityLabels[value]}
+                {value === defaultRasterQuality ? " (по умолчанию)" : ""}
+              </option>
+            ))}
+          </select>
+          <small id="raster-quality-hint">
+            Улучшает чёткость контура и рельефа при приближении, если короткая
+            сторона детали меньше 128 px. Крупные детали не увеличиваются. Более
+            высокие уровни могут требовать больше памяти, но не добавляют
+            подробностей исходной фотографии.
+          </small>
+          {activeGame && rasterInfo && (
+            <small role="status">
+              Фактически: {Math.round(rasterInfo.scale * 100)}%
+              {rasterInfo.scale === 1
+                ? " (без увеличения)"
+                : rasterInfo.scale < 1
+                  ? " (уменьшено)"
+                  : " (увеличено)"}{" "}
+              · {rasterInfo.width} × {rasterInfo.height} px
+            </small>
+          )}
+        </div>
+        <div className={settingsStyles.touchSetting}>
+          <label htmlFor="raster-budget">Лимит кэша деталей</label>
+          <select
+            id="raster-budget"
+            className={settingsStyles.settingSelect}
+            value={rasterBudget}
+            onChange={(e) => changeRasterBudget(Number(e.target.value))}
+          >
+            {rasterBudgetOptions.map((value) => (
+              <option key={value} value={value}>
+                {value === 0
+                  ? `Авто (≈ ${budgetMiB(autoRasterBudget(matchMedia("(pointer: coarse)").matches))} МиБ)`
+                  : `${value} Мп (≈ ${budgetMiB(value)} МиБ)`}
+              </option>
+            ))}
+          </select>
+          <small>
+            Высокий лимит может замедлить создание деталей и вызвать
+            перезагрузку вкладки из-за нехватки памяти.
+          </small>
+          {activeGame && rasterInfo && (
+            <small role="status">
+              Кэш деталей ≈ {Math.round((rasterInfo.pixels * 4) / 1048576)} МиБ
+            </small>
+          )}
+        </div>
+        <RangeSetting
+          id="touch-tolerance"
+          label="Допуск касания"
+          value={touchTolerance}
+          max={24}
+          unit=" px"
+          onChange={changeTouchTolerance}
+          hint={`По умолчанию: ${defaultTouchTolerance} px`}
+        />
+        <RangeSetting
+          id="mouse-tolerance"
+          label="Допуск мыши"
+          value={mouseTolerance}
+          max={24}
+          unit=" px"
+          onChange={changeMouseTolerance}
+          hint={`По умолчанию: ${defaultMouseTolerance} px`}
+        />
+        <RangeSetting
+          id="snap-tolerance"
+          label="Дальность сцепления"
+          value={snapTolerance}
+          max={50}
+          unit="%"
+          onChange={changeSnapTolerance}
+          hint={`От меньшей стороны детали. По умолчанию: ${defaultSnapTolerance}% (ранее 24%).`}
+        />
+        <div className={settingsStyles.touchSetting}>
+          <label htmlFor="overlap-effect">Эффект наложения деталей</label>
+          <select
+            id="overlap-effect"
+            className={settingsStyles.settingSelect}
+            value={overlapEffect}
+            aria-describedby="overlap-effect-hint"
+            onChange={(e) =>
+              changeOverlapEffect(validOverlapEffect(e.target.value))
+            }
+          >
+            <option value="off">Выкл. (по умолчанию)</option>
+            <option value="shadow">Тень</option>
+            <option value="relief">Усиленный объём</option>
+            <option value="both">То и другое</option>
+          </select>
+          <small id="overlap-effect-hint">
+            Видно после отпускания без сцепления, если деталь целиком лежит
+            поверх других.
+          </small>
+        </div>
+      </details>
     </Modal>
   );
 }

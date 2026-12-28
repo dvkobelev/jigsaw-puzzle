@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+import { validEdgeGuard, effectiveEdgeGuard } from "./edge-guard.ts";
+assert.equal(validEdgeGuard(undefined), 0);
+assert.equal(validEdgeGuard(40), 40);
+assert.equal(validEdgeGuard(100), 0);
+assert.equal(effectiveEdgeGuard(24, 800, 1100), 24);
+assert.equal(effectiveEdgeGuard(24, 1100, 800), 24);
+assert.equal(effectiveEdgeGuard(40, 320, 600), 10);
+assert.equal(effectiveEdgeGuard(40, 800, 270), 15);
+assert.equal(effectiveEdgeGuard(40, 250, 200), 0);
+console.log("Edge guard preserves space for narrow and landscape layouts");

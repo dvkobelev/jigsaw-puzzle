@@ -7,9 +7,10 @@ import { SettingsDialog } from "../ui/settings/settings-dialog";
 import { UpdateNotice } from "../ui/update/update-notice";
 import { GameDialogs, type GameModal } from "../ui/dialogs/game-dialogs";
 import toastStyles from "./App.module.css";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAtom, useAtomValue } from "jotai";
 import { settings, settingsWriteErrors } from "./settings/settings";
+import { effectiveEdgeGuard } from "./settings/edge-guard";
 import { gridsFor, nearestGrid } from "../ui/setup/grid";
 import {
   resolvePocketPosition,
@@ -28,6 +29,7 @@ import {
 
 export function App() {
   const background = useAtomValue(settings.background);
+  const configuredGuard = useAtomValue(settings.edgeGuard);
   const pocketEnabled = useAtomValue(settings.pocketEnabled);
   const pocketMode = useAtomValue(settings.pocketMode);
   const pocketSize = useAtomValue(settings.pocketSize);
@@ -94,11 +96,21 @@ export function App() {
     warn,
     onComplete: () => setModal("complete"),
   });
-  const pocketPosition = resolvePocketPosition(
-    pocketMode,
+  const edgeGuard = effectiveEdgeGuard(
+    configuredGuard,
     windowSize.width,
     windowSize.height,
   );
+  const appWidth = windowSize.width - 2 * edgeGuard;
+  const appHeight = windowSize.height - 2 * edgeGuard;
+  useLayoutEffect(() => {
+    const style = document.documentElement.style;
+    style.setProperty("--edge-guard", `${edgeGuard}px`);
+    return () => {
+      style.removeProperty("--edge-guard");
+    };
+  }, [edgeGuard]);
+  const pocketPosition = resolvePocketPosition(pocketMode, appWidth, appHeight);
   function warn(message: string) {
     // A repeated warning gets its own lifetime, even if the text is unchanged.
     setError(message ? { message } : null);
@@ -138,7 +150,7 @@ export function App() {
   }
   const maxColumns = Math.max(
     1,
-    Math.floor(maxPocketWidth(windowSize.width) / sidePitch),
+    Math.floor(maxPocketWidth(appWidth) / sidePitch),
   );
   const effectiveColumns = Math.min(
     maxColumns,
@@ -205,6 +217,7 @@ export function App() {
   return (
     <>
       <GameHeader
+        edgeGuard={edgeGuard}
         updating={updating}
         busy={busy}
         session={session}
@@ -339,6 +352,7 @@ export function App() {
         onClose={() => setModal(null)}
         menuTrigger={menuTrigger}
         activeGame={!!session}
+        effectiveGuard={edgeGuard}
         rasterInfo={rasterInfo}
         sidePitch={sidePitch}
       />
