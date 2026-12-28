@@ -15,6 +15,40 @@ page.on("pageerror", (e) => errors.push(e.message));
 const rail = page.getByRole("radiogroup", { name: "Количество деталей" });
 const options = rail.getByRole("radio");
 const selected = () => rail.getByRole("radio", { checked: true });
+const expectCrispGrid = async (cols, rows, previewPage = page) => {
+  await previewPage.waitForFunction(
+    ({ cols, rows }) => {
+      const canvas = document.querySelector(
+        "[data-testid=setup-preview] canvas",
+      );
+      if (!canvas) return false;
+      const rect = canvas.getBoundingClientRect();
+      const ratio = devicePixelRatio;
+      const { width, height } = canvas;
+      if (
+        width !== Math.round(rect.width * ratio) ||
+        height !== Math.round(rect.height * ratio)
+      )
+        return false;
+      if (Math.abs(rect.width / rect.height - 4 / 3) > 0.02) return false;
+      const rgb = getComputedStyle(canvas.parentElement)
+        .backgroundColor.match(/\d+/g)
+        .slice(0, 3)
+        .map(Number);
+      const ctx = canvas.getContext("2d");
+      const thickness = Math.max(1, Math.round(ratio));
+      const x = Math.round(width / cols - thickness / 2);
+      const y = Math.round(height / rows - thickness / 2);
+      const same = (pixel) =>
+        rgb.every((value, i) => pixel[i] === value) && pixel[3] === 255;
+      return (
+        same(ctx.getImageData(x, 0, 1, 1).data) &&
+        same(ctx.getImageData(0, y, 1, 1).data)
+      );
+    },
+    { cols, rows },
+  );
+};
 const centered = async () => {
   await page.waitForFunction(() => {
     const rail = document.querySelector("[data-testid=grid-rail]");
@@ -115,13 +149,59 @@ try {
     "child presets have distinct colors",
   );
   assert.match(await childOptions[1].getAttribute("aria-label"), /7 × 5/);
+  const bubble = (option) => option.getByTestId("grid-bubble");
+  const bubbleSize = async (option) =>
+    (await bubble(option).boundingBox()).width;
+  const bubbleColor = (option) =>
+    bubble(option).evaluate((el) => getComputedStyle(el).backgroundColor);
+  const slotSize = await childOptions[1].evaluate((el) => el.offsetWidth);
+  const inactiveSize = await bubbleSize(childOptions[1]);
+  const inactiveColor = await bubbleColor(childOptions[1]);
+  assert.ok(inactiveSize < slotSize * 0.8);
+  assert.notEqual(
+    await bubble(childOptions[1]).evaluate(
+      (el) => getComputedStyle(el).transitionDuration,
+    ),
+    "0s",
+  );
   await childOptions[1].tap();
   await centered();
   assert.equal(await selected().getAttribute("data-difficulty"), "35");
+  await page.waitForFunction(() => {
+    const bubble = document.querySelector(
+      '[aria-checked="true"] [data-testid="grid-bubble"]',
+    );
+    return (
+      bubble &&
+      Math.abs(bubble.getBoundingClientRect().width - bubble.offsetWidth) < 1
+    );
+  });
+  assert.ok((await bubbleSize(childOptions[1])) > inactiveSize * 1.3);
+  assert.equal(await bubbleColor(childOptions[1]), inactiveColor);
+  assert.equal(
+    await childOptions[1].evaluate((el) => el.offsetWidth),
+    slotSize,
+  );
+  assert.ok(
+    Math.abs(
+      (await bubble(childOptions[1]).boundingBox()).height -
+        (await bubbleSize(childOptions[1])),
+    ) < 1,
+  );
+  await expectCrispGrid(7, 5);
   await page.screenshot({ path: ".picker-colors-mobile.png" });
   await page.getByRole("button", { name: "Меньше деталей" }).tap();
   await centered();
   assert.equal(await selected().getAttribute("data-difficulty"), "24");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  assert.equal(
+    await bubble(childOptions[1]).evaluate(
+      (el) => getComputedStyle(el).transitionDuration,
+    ),
+    "0s",
+  );
+  assert.ok(Math.abs((await bubbleSize(childOptions[1])) - inactiveSize) < 1);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   const before = await index();
   const firstPreview = await page
     .locator("[data-testid=setup-preview] canvas")
@@ -195,6 +275,10 @@ try {
   assert.ok(start.y + start.height <= 844);
   await page.setViewportSize({ width: 1280, height: 800 });
   await centered();
+  const denseGrid = (await selected().getAttribute("aria-label")).match(
+    /(\d+) × (\d+)/,
+  );
+  await expectCrispGrid(Number(denseGrid[1]), Number(denseGrid[2]));
   await selected().press("Home");
   await centered();
   assert.equal(await index(), 0);
@@ -235,6 +319,24 @@ try {
     initialCameraZoom,
   );
   assert.deepEqual(errors, []);
+  const highDpr = await browser.newPage({
+    viewport: { width: 1280, height: 800 },
+    deviceScaleFactor: 2,
+  });
+  await highDpr.goto(url);
+  await highDpr
+    .locator(
+      "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",
+    )
+    .filter({ hasText: "Подводный мир" })
+    .click();
+  await highDpr
+    .getByRole("radiogroup", { name: "Количество деталей" })
+    .getByRole("radio", { name: "35 деталей, 7 × 5" })
+    .click();
+  await expectCrispGrid(7, 5, highDpr);
+  await highDpr.screenshot({ path: ".picker-grid-desktop.png" });
+  await highDpr.close();
   console.log(
     "Live centered selection, deterministic release, click, arrows, keyboard, resize, grid redraw, page zoom prevention and game pinch passed",
   );

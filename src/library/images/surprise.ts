@@ -24,9 +24,9 @@ export function formatMegapixels(width: number, height: number) {
       ) + " Мп";
 }
 
-export const surpriseMosaicSide = 5;
+export const surpriseMosaicSide = 8;
 
-// Keep the image proportions while limiting the longest side to five cells.
+// Keep the image proportions while limiting the longest side to eight cells.
 export function mosaicSize(width: number, height: number) {
   const scale = surpriseMosaicSide / Math.max(width, height);
   return {
@@ -71,7 +71,7 @@ export function paintPreview(
   mode: SurpriseMode,
 ) {
   if (mode === "hidden") {
-    ctx.fillStyle = "#d5ded8";
+    ctx.fillStyle = "#cfd8d2";
     ctx.fillRect(0, 0, width, height);
   } else if (mode === "mosaic") paintMosaic(ctx, image, width, height);
   else ctx.drawImage(image, 0, 0, width, height);

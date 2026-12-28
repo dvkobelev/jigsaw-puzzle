@@ -103,7 +103,7 @@
 }
 .libraryThumb {
   aspect-ratio: 4 / 3;
-  background: #d5ded8;
+  background: #cfd8d2;
   & img,
   & canvas {
     display: block;
@@ -120,7 +120,7 @@
   height: 100%;
   display: grid;
   place-items: center;
-  background: #d5ded8;
+  background: #cfd8d2;
   color: #788880;
   & svg {
     width: 42px;

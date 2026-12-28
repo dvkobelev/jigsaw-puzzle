@@ -18,7 +18,12 @@ import {
   progressVersion,
   isPartyFinished,
 } from "../../engine/board/progress";
-import { mosaicCanvas, type SurpriseMode } from "../images/surprise";
+import {
+  imageSurpriseMode,
+  mosaicCanvas,
+  surpriseMosaicSide,
+  type SurpriseMode,
+} from "../images/surprise";
 
 export type GalleryImage = {
   id: string;
@@ -26,6 +31,7 @@ export type GalleryImage = {
   width: number;
   height: number;
   thumbnail?: Blob;
+  thumbnailMosaicSide?: number;
   surpriseNumber?: number;
   surpriseMode?: Exclude<SurpriseMode, "none">;
   builtin?: true;
@@ -214,6 +220,9 @@ async function describeImage(
       width: bitmap.width,
       height: bitmap.height,
       ...(thumb ? { thumbnail: thumb } : {}),
+      ...(surprise === "mosaic"
+        ? { thumbnailMosaicSide: surpriseMosaicSide }
+        : {}),
       ...(surpriseNumber === undefined ? {} : { surpriseNumber }),
       ...(surprise === "none" ? {} : { surpriseMode: surprise }),
     };
@@ -284,6 +293,56 @@ async function allMetadata() {
   };
 }
 const libraryStore = createStore("keyval-store", "keyval");
+
+function needsMosaicUpgrade(image: GalleryImage) {
+  return (
+    imageSurpriseMode(image) === "mosaic" &&
+    image.thumbnailMosaicSide !== surpriseMosaicSide
+  );
+}
+
+// Refresh old mosaics sequentially after loading the library, without touching
+// the stored originals, party records or hidden-mode images.
+export async function upgradeMosaicThumbnails(
+  images: GalleryImage[],
+  onUpgrade: (image: GalleryImage) => void,
+) {
+  for (const image of images) {
+    if (!needsMosaicUpgrade(image)) continue;
+    try {
+      const original = await get<Blob>(imageData(image.id));
+      if (!original) continue;
+      const bitmap = await decodeImage(original);
+      let thumb: Blob;
+      try {
+        thumb = await thumbnail(bitmap, true);
+      } finally {
+        bitmap.close();
+      }
+      let upgraded: GalleryImage | undefined;
+      // Re-read in a write transaction: do not recreate an image deleted
+      // while its original was being decoded, or overwrite newer metadata.
+      await libraryStore("readwrite", (store) => {
+        const key = imageMeta(image.id);
+        const request = store.get(key);
+        request.onsuccess = () => {
+          const current = request.result as GalleryImage | undefined;
+          if (!current || !needsMosaicUpgrade(current)) return;
+          upgraded = {
+            ...current,
+            thumbnail: thumb,
+            thumbnailMosaicSide: surpriseMosaicSide,
+          };
+          store.put(upgraded, key);
+        };
+        return promisifyRequest(store.transaction);
+      });
+      if (upgraded) onUpgrade(upgraded);
+    } catch {
+      // Retain the old, safe mosaic and retry next time if decoding/storage fails.
+    }
+  }
+}
 
 export async function deleteImage(id: string) {
   if (builtins.some((image) => image.id === id)) throw new Error("builtin");

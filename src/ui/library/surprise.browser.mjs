@@ -47,7 +47,7 @@ try {
       [...document.querySelectorAll("[data-testid=surprise-mosaic]")].length ===
         2 &&
       [...document.querySelectorAll("[data-testid=surprise-mosaic]")].every(
-        (i) => i.complete && Math.max(i.naturalWidth, i.naturalHeight) === 5,
+        (i) => i.complete && Math.max(i.naturalWidth, i.naturalHeight) === 8,
       ),
   );
   const sources = await page.evaluate(async () => {
@@ -76,12 +76,79 @@ try {
     return names;
   });
   assert.deepEqual(sources, ["dolomites.webp", "japan.webp"]);
+  // Simulate an existing 5-cell mosaic from the previous release, including
+  // a pre-surpriseMode metadata record. The original and ID must survive.
+  const legacyId = await page.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 5;
+    canvas.height = 4;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#81948b";
+    ctx.fillRect(0, 0, 5, 4);
+    const thumbnail = await new Promise((resolve) =>
+      canvas.toBlob(resolve, "image/png"),
+    );
+    const db = await new Promise((resolve, reject) => {
+      const r = indexedDB.open("keyval-store", 1);
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+    let id;
+    const tx = db.transaction("keyval", "readwrite");
+    const store = tx.objectStore("keyval");
+    const request = store.getAll();
+    request.onsuccess = () => {
+      const meta = request.result.find((item) => item?.surpriseNumber === 1);
+      id = meta.id;
+      delete meta.thumbnailMosaicSide;
+      delete meta.surpriseMode;
+      store.put({ ...meta, thumbnail }, "gallery-meta:" + id);
+    };
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = resolve;
+      tx.onerror = reject;
+    });
+    db.close();
+    return id;
+  });
   await page.reload();
-  await card("Сюрприз №1").waitFor();
-  await card("Сюрприз №1").click();
+  const oldCard = card("Сюрприз №1");
+  await oldCard.waitFor();
+  await oldCard.scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => {
+    const image = [
+      ...document.querySelectorAll("[data-testid=library-card-main]"),
+    ]
+      .find((el) => el.textContent.includes("Сюрприз №1"))
+      ?.querySelector("img");
+    return image?.naturalWidth === 8 && image.naturalHeight === 6;
+  });
+  assert.equal(
+    await page.evaluate(async (id) => {
+      const db = await new Promise((resolve, reject) => {
+        const r = indexedDB.open("keyval-store", 1);
+        r.onsuccess = () => resolve(r.result);
+        r.onerror = () => reject(r.error);
+      });
+      const read = (key) =>
+        new Promise((resolve, reject) => {
+          const req = db.transaction("keyval").objectStore("keyval").get(key);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      const meta = await read("gallery-meta:" + id);
+      const original = await read("gallery-data:" + id);
+      db.close();
+      return (
+        meta.thumbnailMosaicSide === 8 && original.name === "dolomites.webp"
+      );
+    }, legacyId),
+    true,
+  );
+  await oldCard.click();
   const preview = page.locator("[data-testid=setup-preview] canvas");
   await preview.waitFor();
-  assert.deepEqual(await preview.evaluate((c) => c._lastSource), [5, 4]);
+  assert.deepEqual(await preview.evaluate((c) => c._lastSource), [8, 6]);
   await page.getByRole("button", { name: "Начать игру" }).click();
   const eye = page.getByRole("button", { name: "Образец", exact: true });
   await eye.waitFor();
@@ -136,7 +203,7 @@ try {
   await card("Сюрприз №1").click();
   const result = page.getByLabel("Собранное изображение");
   await result.waitFor();
-  assert.ok(Math.max(...(await result.evaluate((c) => c._lastSource))) > 5);
+  assert.ok(Math.max(...(await result.evaluate((c) => c._lastSource))) > 8);
   await page
     .getByRole("button", { name: "Выбрать другое изображение" })
     .click();
@@ -183,6 +250,12 @@ try {
       await hidden.locator("[data-testid=surprise-placeholder]").count(),
       1,
     );
+    assert.equal(
+      await hidden
+        .getByTestId("surprise-placeholder")
+        .evaluate((el) => getComputedStyle(el).backgroundColor),
+      "rgb(207, 216, 210)",
+    );
     assert.match(await hidden.innerText(), /Мп/);
     assert.doesNotMatch(await hidden.innerText(), /×|webp/);
   }
@@ -193,6 +266,12 @@ try {
     return c?.getContext("2d").getImageData(0, 0, 1, 1).data[3] === 255;
   });
   assert.equal(await preview.evaluate((c) => c._lastSource), undefined);
+  assert.deepEqual(
+    await preview.evaluate((c) =>
+      Array.from(c.getContext("2d").getImageData(0, 0, 1, 1).data),
+    ),
+    [207, 216, 210, 255],
+  );
   assert.match(
     await page.locator("[data-testid=setup-info]").innerText(),
     /Мп/,

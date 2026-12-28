@@ -11,6 +11,7 @@ import { isPartyFinished } from "../../engine/board/progress";
 import {
   builtins,
   loadLibrary,
+  upgradeMosaicThumbnails,
   importImage,
   importSharedImages,
   openImage,
@@ -83,6 +84,13 @@ export function useLibrary({
             }
           }
         }
+        // Do not block opening the gallery or restoring a game while old
+        // surprise thumbnails are regenerated.
+        void upgradeMosaicThumbnails(images, (upgraded) =>
+          setImages((items) =>
+            items.map((item) => (item.id === upgraded.id ? upgraded : item)),
+          ),
+        );
       })
       .catch(() => warn("Не удалось открыть сохранённую библиотеку."))
       .finally(() => wait(false));

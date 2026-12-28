@@ -10,11 +10,11 @@ import {
   paintPreview,
 } from "./surprise.ts";
 
-assert.deepEqual(mosaicSize(100, 100), { width: 5, height: 5 });
-assert.deepEqual(mosaicSize(1448, 1086), { width: 5, height: 4 });
-assert.deepEqual(mosaicSize(1086, 1448), { width: 4, height: 5 });
-assert.deepEqual(mosaicSize(6000, 1), { width: 5, height: 1 });
-assert.deepEqual(mosaicSize(1, 6000), { width: 1, height: 5 });
+assert.deepEqual(mosaicSize(100, 100), { width: 8, height: 8 });
+assert.deepEqual(mosaicSize(1448, 1086), { width: 8, height: 6 });
+assert.deepEqual(mosaicSize(1086, 1448), { width: 6, height: 8 });
+assert.deepEqual(mosaicSize(6000, 1), { width: 8, height: 1 });
+assert.deepEqual(mosaicSize(1, 6000), { width: 1, height: 8 });
 const originals = ["a", "b", "c", "d"];
 assert.deepEqual(
   shuffled(originals, () => 0),
@@ -34,8 +34,8 @@ globalThis.document = {
 };
 const picture = { width: 1448, height: 1086 };
 const mosaic = mosaicCanvas(picture);
-assert.deepEqual([mosaic.width, mosaic.height], [5, 4]);
-assert.deepEqual(drawn[0], [picture, 0, 0, 5, 4]);
+assert.deepEqual([mosaic.width, mosaic.height], [8, 6]);
+assert.deepEqual(drawn[0], [picture, 0, 0, 8, 6]);
 let largeDraw;
 const ctx = {
   imageSmoothingEnabled: true,
@@ -54,7 +54,7 @@ assert.notEqual(
   picture,
   "never paint original into a hidden preview",
 );
-assert.deepEqual([largeDraw[0].width, largeDraw[0].height], [5, 4]);
+assert.deepEqual([largeDraw[0].width, largeDraw[0].height], [8, 6]);
 assert.deepEqual(largeDraw.slice(1), [0, 0, 960, 720]);
 assert.equal(ctx.imageSmoothingEnabled, true);
 assert.equal(validSurpriseMode("true"), "mosaic");
@@ -83,8 +83,8 @@ const hiddenCtx = {
 paintPreview(hiddenCtx, picture, 960, 720, "hidden");
 paintPreview(hiddenCtx, { width: 2000, height: 1000 }, 960, 480, "hidden");
 assert.deepEqual(fills, [
-  ["#d5ded8", 0, 0, 960, 720],
-  ["#d5ded8", 0, 0, 960, 480],
+  ["#cfd8d2", 0, 0, 960, 720],
+  ["#cfd8d2", 0, 0, 960, 480],
 ]);
 console.log(
   "Surprise mosaic size, shuffled order and spoiler-safe preview passed",

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { gridsFor, paintGridRelief } from "./grid.ts";
+import { gridsFor, paintGrid } from "./grid.ts";
 import { createWorkspace } from "../../engine/board/workspace.ts";
 for (const [w, h] of [
   [4096, 3072],
@@ -71,44 +71,33 @@ assert.deepEqual(
 assert.equal(gridsFor(1, 1)[0].target, 4);
 console.log("35-piece preset and consistent color identities passed");
 
-const relief = [];
+const dividers = [];
 const ctx = {
-  globalAlpha: 1,
+  fillStyle: "original",
   save() {},
   restore() {
-    this.globalAlpha = 1;
-  },
-  createLinearGradient(...axis) {
-    return {
-      axis,
-      stops: [],
-      addColorStop(...stop) {
-        this.stops.push(stop);
-      },
-    };
+    this.fillStyle = "original";
   },
   fillRect(...rect) {
-    relief.push({ rect, gradient: this.fillStyle, alpha: this.globalAlpha });
+    dividers.push({ rect, color: this.fillStyle });
   },
 };
-paintGridRelief(ctx, 960, 720, 38, 26);
-assert.equal(relief.length, 37 + 25);
-assert.equal(relief[0].rect[2], 5);
-assert.equal(relief[0].gradient.stops.length, 4);
-assert.equal(relief[0].alpha, 1);
-assert.deepEqual(relief[37].gradient.axis, [
-  0,
-  720 / 26 - 2.5,
-  0,
-  720 / 26 + 2.5,
-]);
-assert.equal(ctx.globalAlpha, 1);
-relief.length = 0;
-paintGridRelief(ctx, 100, 1, 100, 1);
-assert.equal(relief.length, 99);
-assert.equal(relief[0].rect[2], 0.3);
-assert.equal(relief[0].alpha, 0.125);
-relief.length = 0;
-paintGridRelief(ctx, 100, 100, 1, 1);
-assert.equal(relief.length, 0);
-console.log("Preview relief follows the grid and fades on dense layouts");
+paintGrid(ctx, 960, 720, 38, 26, "#e4e9e5");
+assert.equal(dividers.length, 37 + 25);
+assert.deepEqual(dividers[0], { rect: [25, 0, 1, 720], color: "#e4e9e5" });
+assert.deepEqual(dividers[37].rect, [0, 27, 960, 1]);
+assert.ok(dividers.every(({ rect }) => rect.every(Number.isInteger)));
+assert.equal(ctx.fillStyle, "original");
+dividers.length = 0;
+paintGrid(ctx, 960, 720, 7, 5, "#e4e9e5", 2);
+assert.equal(dividers.length, 10);
+assert.equal(dividers[0].rect[2], 2);
+assert.equal(dividers[6].rect[3], 2);
+dividers.length = 0;
+paintGrid(ctx, 100, 1, 100, 1, "#e4e9e5");
+assert.equal(dividers.length, 0);
+paintGrid(ctx, 100, 100, 1, 1, "#e4e9e5");
+assert.equal(dividers.length, 0);
+console.log(
+  "Preview grid draws crisp background-colored dividers at display resolution",
+);

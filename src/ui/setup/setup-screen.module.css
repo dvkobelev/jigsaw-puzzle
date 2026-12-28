@@ -67,15 +67,16 @@
   display: grid;
   place-items: center;
   background: #e4e9e5;
+  --preview-max-height: min(
+    56dvh,
+    560px,
+    max(140px, calc(var(--app-height) - var(--header-total) - 380px))
+  );
   & canvas {
     width: auto;
     height: auto;
     max-width: 100%;
-    max-height: min(
-      56dvh,
-      560px,
-      max(140px, calc(var(--app-height) - var(--header-total) - 380px))
-    );
+    max-height: var(--preview-max-height);
   }
 }
 .setupInfo {
@@ -114,8 +115,8 @@
   }
 }
 @media (max-height: 480px) and (orientation: landscape) {
-  .setupPreview canvas {
-    max-height: min(
+  .setupPreview {
+    --preview-max-height: min(
       45dvh,
       max(120px, calc(var(--app-height) - var(--header-total) - 300px))
     );

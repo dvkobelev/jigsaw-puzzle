@@ -170,10 +170,15 @@ export function GridPicker({
               tabIndex={index === selected ? 0 : -1}
               onClick={() => choose(index)}
             >
-              <strong>{grid.count}</strong>
-              <small>
-                {grid.cols} × {grid.rows}
-              </small>
+              <span
+                className={pickerStyles.gridBubble}
+                data-testid="grid-bubble"
+              >
+                <strong>{grid.count}</strong>
+                <small>
+                  {grid.cols} × {grid.rows}
+                </small>
+              </span>
             </button>
           ))}
         </div>
