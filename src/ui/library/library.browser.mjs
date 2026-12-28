@@ -307,7 +307,7 @@ try {
         "[data-testid=library-panel][data-active=true] [data-testid=library-card]",
       )
       .count(),
-    7,
+    10,
   );
   assert.equal(
     await page
@@ -317,7 +317,14 @@ try {
       .count(),
     0,
   );
-  for (const name of ["Лесные друзья", "Весёлый паровозик", "Подводный мир"]) {
+  for (const name of [
+    "Лесные друзья",
+    "Весёлый паровозик",
+    "Подводный мир",
+    "Весёлая ферма",
+    "Маленькие динозавры",
+    "Город машинок",
+  ]) {
     const thumb = card(name).locator("img");
     await thumb.scrollIntoViewIfNeeded();
     await thumb.evaluate((image) => image.decode());

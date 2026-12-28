@@ -116,7 +116,7 @@ try {
   const height = async () => (await tray.boundingBox()).height;
   const thumbnailWidth = () => tray.evaluate((c) => c._thumbnailWidth);
   const near = (a, b) => assert.ok(Math.abs(a - b) < 0.1);
-  async function start(count) {
+  async function start(target) {
     await page
       .locator(
         "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",
@@ -130,11 +130,22 @@ try {
     const startButton = page.getByRole("button", { name: "Начать игру" });
     await newParty.or(startButton).waitFor();
     if (await newParty.isVisible()) await newParty.click();
-    const radio = page
-      .getByRole("radiogroup", { name: "Количество деталей" })
-      .getByRole("radio", { checked: true });
+    const selector = page.getByRole("radiogroup", {
+      name: "Количество деталей",
+    });
+    const radio = selector.getByRole("radio", { checked: true });
+    const index = await selector
+      .getByRole("radio")
+      .evaluateAll(
+        (options, target) =>
+          options.findIndex(
+            (option) => Number(option.dataset.difficulty) === target,
+          ),
+        target,
+      );
+    assert.ok(index >= 0);
     await radio.press("Home");
-    for (let i = 0; i < count; i++) await radio.press("ArrowRight");
+    for (let i = 0; i < index; i++) await radio.press("ArrowRight");
     await startButton.click();
     await tray.waitFor();
     await page.waitForFunction(
@@ -144,7 +155,7 @@ try {
     );
   }
   await page.goto(url);
-  await start(3); // 24 pieces on the built-in 4:3 image.
+  await start(24); // 24 pieces on the built-in 4:3 image.
   assert.match(await tray.getAttribute("aria-label"), /24\./);
   near(await height(), 90 * 1.65);
   const largeWidth = await thumbnailWidth();
@@ -162,7 +173,7 @@ try {
     .getByRole("button", { name: "Закрыть" })
     .click();
   await page.getByRole("button", { name: "Пазлы — в галерею" }).click();
-  await start(7); // 300 pieces, neutral scale.
+  await start(300); // 300 pieces, neutral scale.
   assert.match(await tray.getAttribute("aria-label"), /300\./);
   near(await height(), 90 * 1.1);
   assert.ok(largeWidth > (await thumbnailWidth()) * 1.3);

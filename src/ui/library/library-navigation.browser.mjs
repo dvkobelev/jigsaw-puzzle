@@ -59,8 +59,27 @@ try {
     () => document.querySelector("[data-testid=library-panel]").scrollTop > 30,
   );
   await settled(0);
-  await page.waitForTimeout(400);
-  const galleryScroll = await gallery.evaluate((el) => el.scrollTop);
+  // More built-in cards mean the vertical fling no longer necessarily hits
+  // the bottom. Wait for the native inertial scroll to settle before swiping.
+  const galleryScroll = await gallery.evaluate(
+    (el) =>
+      new Promise((resolve, reject) => {
+        const start = performance.now();
+        let previous = el.scrollTop;
+        let stationarySince = start;
+        const frame = (now) => {
+          if (el.scrollTop !== previous) {
+            previous = el.scrollTop;
+            stationarySince = now;
+          }
+          if (now - stationarySince >= 250) resolve(previous);
+          else if (now - start > 4000)
+            reject(new Error("Gallery scroll did not settle"));
+          else requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      }),
+  );
 
   // The neighbouring page and the selected pill move while the finger is
   // still down, without changing the committed tab or opening a card.

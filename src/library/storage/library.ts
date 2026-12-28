@@ -113,6 +113,33 @@ export const builtins: GalleryImage[] = [
     source: assets + "kids-ocean.webp",
     thumbSource: assets + "kids-ocean-thumb.webp",
   },
+  {
+    id: "builtin:kids-farm",
+    name: "Весёлая ферма",
+    width: 1448,
+    height: 1086,
+    builtin: true,
+    source: assets + "kids-farm.webp",
+    thumbSource: assets + "kids-farm-thumb.webp",
+  },
+  {
+    id: "builtin:kids-dinosaurs",
+    name: "Маленькие динозавры",
+    width: 1448,
+    height: 1086,
+    builtin: true,
+    source: assets + "kids-dinosaurs.webp",
+    thumbSource: assets + "kids-dinosaurs-thumb.webp",
+  },
+  {
+    id: "builtin:kids-vehicles",
+    name: "Город машинок",
+    width: 1448,
+    height: 1086,
+    builtin: true,
+    source: assets + "kids-vehicles.webp",
+    thumbSource: assets + "kids-vehicles-thumb.webp",
+  },
 ];
 const imageMeta = (id: string) => "gallery-meta:" + id;
 const imageData = (id: string) => "gallery-data:" + id;

@@ -46,6 +46,31 @@ for (const [w, h] of [
 }
 console.log("Adaptive grids and extreme aspect ratios passed");
 
+const childPresets = (w, h) =>
+  gridsFor(w, h).filter(({ target }) => [24, 35, 48].includes(target));
+assert.deepEqual(
+  childPresets(1448, 1086).map(({ value, target, count }) => [
+    value,
+    target,
+    count,
+  ]),
+  [
+    ["6×4", 24, 24],
+    ["7×5", 35, 35],
+    ["8×6", 48, 48],
+  ],
+);
+assert.deepEqual(
+  childPresets(1086, 1448).map(({ value, target }) => [value, target]),
+  [
+    ["4×6", 24],
+    ["5×7", 35],
+    ["6×8", 48],
+  ],
+);
+assert.equal(gridsFor(1, 1)[0].target, 4);
+console.log("35-piece preset and consistent color identities passed");
+
 const relief = [];
 const ctx = {
   globalAlpha: 1,

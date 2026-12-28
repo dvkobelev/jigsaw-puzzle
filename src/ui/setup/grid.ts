@@ -1,6 +1,9 @@
 export type Grid = { cols: number; rows: number; count: number; value: string };
-const targets = [4, 6, 12, 24, 48, 100, 200, 300, 500, 700, 800, 1000];
-export function gridsFor(width: number, height: number): Grid[] {
+const targets = [
+  4, 6, 12, 24, 35, 48, 100, 200, 300, 500, 700, 800, 1000,
+] as const;
+export type GridOption = Grid & { target: (typeof targets)[number] };
+export function gridsFor(width: number, height: number): GridOption[] {
   const transpose = height > width;
   const long = Math.max(width, height),
     short = Math.min(width, height);
@@ -16,7 +19,7 @@ export function gridsFor(width: number, height: number): Grid[] {
       });
     }
   }
-  const result = new Map<string, Grid>();
+  const result = new Map<string, GridOption>();
   for (const target of targets) {
     let best = candidates[0],
       score = Infinity;
@@ -30,7 +33,14 @@ export function gridsFor(width: number, height: number): Grid[] {
     const cols = transpose ? best.r : best.c,
       rows = transpose ? best.c : best.r;
     const value = cols + "×" + rows;
-    result.set(value, { cols, rows, count: best.n, value });
+    // A very small image may yield the same grid for several presets.
+    // Use the closest preset for its color, rather than a later duplicate.
+    const previous = result.get(value);
+    if (
+      !previous ||
+      Math.abs(target - best.n) < Math.abs(previous.target - best.n)
+    )
+      result.set(value, { cols, rows, count: best.n, value, target });
   }
   return [...result.values()].sort((a, b) => a.count - b.count);
 }

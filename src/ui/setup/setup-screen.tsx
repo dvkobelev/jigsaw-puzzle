@@ -6,7 +6,7 @@ import {
   imageSurpriseMode,
   formatMegapixels,
 } from "../../library/images/surprise";
-import type { Grid } from "./grid";
+import type { Grid, GridOption } from "./grid";
 import { GridPicker } from "./grid-picker";
 import { GameIcon } from "../shared/icons";
 import { Preview } from "../shared/preview";
@@ -31,7 +31,7 @@ export function SetupScreen({
   resumeParty?: Party;
   onResume: (party: Party) => void;
   chosen?: Grid;
-  grids: Grid[];
+  grids: GridOption[];
   closePicture: () => void;
   select: (value: string) => void;
   onStart: () => void;

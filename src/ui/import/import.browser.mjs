@@ -185,30 +185,30 @@ try {
   // The new built-in pictures and their thumbnails must be precached too.
   const kidsSizes = await page.evaluate(async () =>
     Promise.all(
-      ["forest", "train", "ocean"].flatMap((name) =>
-        ["", "-thumb"].map(async (suffix) => {
-          const response = await fetch(
-            "./images/kids-" + name + suffix + ".webp",
-          );
-          if (!response.ok) throw new Error("Missing offline illustration");
-          const image = await createImageBitmap(await response.blob());
-          const size = [image.width, image.height];
-          image.close();
-          return size;
-        }),
+      ["forest", "train", "ocean", "farm", "dinosaurs", "vehicles"].flatMap(
+        (name) =>
+          ["", "-thumb"].map(async (suffix) => {
+            const response = await fetch(
+              "./images/kids-" + name + suffix + ".webp",
+            );
+            if (!response.ok) throw new Error("Missing offline illustration");
+            const image = await createImageBitmap(await response.blob());
+            const size = [image.width, image.height];
+            image.close();
+            return size;
+          }),
       ),
     ),
   );
-  assert.deepEqual(kidsSizes, [
-    [1448, 1086],
-    [480, 360],
-    [1448, 1086],
-    [480, 360],
-    [1448, 1086],
-    [480, 360],
-  ]);
+  assert.deepEqual(
+    kidsSizes,
+    Array.from({ length: 6 }, () => [
+      [1448, 1086],
+      [480, 360],
+    ]).flat(),
+  );
   console.log(
-    "All three children's illustrations and thumbnails available offline",
+    "All six children's illustrations and thumbnails available offline",
   );
   await page.evaluate(() => window.testShareForm.submit());
   await card("shared-first.webp").waitFor();

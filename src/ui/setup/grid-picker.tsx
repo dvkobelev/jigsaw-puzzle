@@ -1,7 +1,7 @@
 import pickerStyles from "./grid-picker.module.css";
 import { useEffect, useRef } from "react";
 import useEmblaCarousel from "embla-carousel-react";
-import type { Grid } from "./grid";
+import type { GridOption } from "./grid";
 import { GameIcon } from "../shared/icons";
 
 export function GridPicker({
@@ -9,7 +9,7 @@ export function GridPicker({
   value,
   onChange,
 }: {
-  grids: Grid[];
+  grids: GridOption[];
   value: string;
   onChange: (value: string) => void;
 }) {
@@ -163,6 +163,7 @@ export function GridPicker({
               }}
               type="button"
               className={pickerStyles.gridOption}
+              data-difficulty={grid.target}
               role="radio"
               aria-checked={index === selected}
               aria-label={`${grid.count} деталей, ${grid.cols} × ${grid.rows}`}

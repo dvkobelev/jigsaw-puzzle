@@ -16,6 +16,46 @@
   touch-action: pan-y;
 }
 .gridOption {
+  --difficulty-color: #b6c3cb;
+  &[data-difficulty="4"] {
+    --difficulty-color: #85cafa;
+  }
+  &[data-difficulty="6"] {
+    --difficulty-color: #b6abf4;
+  }
+  &[data-difficulty="12"] {
+    --difficulty-color: #76d6d0;
+  }
+  &[data-difficulty="24"] {
+    --difficulty-color: #71ca8a;
+  }
+  &[data-difficulty="35"] {
+    --difficulty-color: #f5ce61;
+  }
+  &[data-difficulty="48"] {
+    --difficulty-color: #f5ab70;
+  }
+  &[data-difficulty="100"] {
+    --difficulty-color: #f08a82;
+  }
+  &[data-difficulty="200"] {
+    --difficulty-color: #e69dad;
+  }
+  &[data-difficulty="300"] {
+    --difficulty-color: #d3a6e2;
+  }
+  &[data-difficulty="500"] {
+    --difficulty-color: #a4a9e3;
+  }
+  &[data-difficulty="700"] {
+    --difficulty-color: #8eb3d6;
+  }
+  &[data-difficulty="800"] {
+    --difficulty-color: #b6a99b;
+  }
+  &[data-difficulty="1000"] {
+    --difficulty-color: #a6b5b7;
+  }
   flex: 0 0 var(--option-width);
   min-height: 84px;
   display: flex;
@@ -24,10 +64,11 @@
   justify-content: center;
   gap: 5px;
   padding: 8px 3px;
-  border: 0;
-  background: transparent;
-  color: #64736a;
-  border-radius: 12px;
+  border: 3px solid transparent;
+  background: color-mix(in srgb, var(--difficulty-color) 38%, white);
+  background-clip: padding-box;
+  color: #42514a;
+  border-radius: 14px;
   & strong {
     font-size: 19px;
     font-variant-numeric: tabular-nums;
@@ -36,15 +77,23 @@
   & small {
     font-size: 11px;
   }
+  @media (hover: hover) {
+    &:not(:disabled):hover {
+      background-color: color-mix(in srgb, var(--difficulty-color) 60%, white);
+    }
+    &[aria-checked="true"]:not(:disabled):hover {
+      background-color: var(--difficulty-color);
+    }
+  }
   &[aria-checked="true"] {
-    color: #24604a;
-    background: #e0efe5;
+    color: #18251f;
+    background-color: var(--difficulty-color);
   }
   &[aria-checked="true"] strong {
     font-size: 29px;
   }
   &[aria-checked="true"] small {
-    color: #3a6a55;
+    color: inherit;
   }
 }
 .gridArrow {

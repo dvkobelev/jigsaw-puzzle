@@ -94,6 +94,34 @@ try {
     .tap();
   await rail.waitFor();
   await centered();
+  const childOptions = [24, 35, 48].map((count) =>
+    rail.getByRole("radio", { name: new RegExp(`^${count} деталей,`) }),
+  );
+  for (const [i, option] of childOptions.entries())
+    assert.equal(
+      await option.getAttribute("data-difficulty"),
+      String([24, 35, 48][i]),
+    );
+  const childColors = await Promise.all(
+    childOptions.map((option) =>
+      option.evaluate((el) =>
+        getComputedStyle(el).getPropertyValue("--difficulty-color").trim(),
+      ),
+    ),
+  );
+  assert.equal(
+    new Set(childColors).size,
+    3,
+    "child presets have distinct colors",
+  );
+  assert.match(await childOptions[1].getAttribute("aria-label"), /7 × 5/);
+  await childOptions[1].tap();
+  await centered();
+  assert.equal(await selected().getAttribute("data-difficulty"), "35");
+  await page.screenshot({ path: ".picker-colors-mobile.png" });
+  await page.getByRole("button", { name: "Меньше деталей" }).tap();
+  await centered();
+  assert.equal(await selected().getAttribute("data-difficulty"), "24");
   const before = await index();
   const firstPreview = await page
     .locator("[data-testid=setup-preview] canvas")
