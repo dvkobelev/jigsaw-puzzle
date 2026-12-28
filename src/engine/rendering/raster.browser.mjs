@@ -16,6 +16,35 @@ try {
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(url);
+    if (hasTouch) {
+      const openSettings = async () => {
+        await page.getByRole("button", { name: "Меню игры" }).click();
+        await page.getByRole("menuitem", { name: "Настройки" }).click();
+        return page.getByRole("dialog", { name: "Настройки" });
+      };
+      let settings = await openSettings();
+      assert.equal(
+        await settings.getByText(/^Сейчас: \d+%$/).textContent(),
+        "Сейчас: 200%",
+      );
+      await settings.getByLabel("Качество отрисовки").selectOption("100");
+      assert.equal(
+        await page.evaluate(() => localStorage.getItem("renderQuality")),
+        "100",
+      );
+      await page.reload();
+      settings = await openSettings();
+      assert.equal(
+        await settings.getByLabel("Качество отрисовки").inputValue(),
+        "100",
+      );
+      assert.equal(
+        await settings.getByText(/^Сейчас: \d+%$/).textContent(),
+        "Сейчас: 100%",
+      );
+      await settings.getByLabel("Качество отрисовки").selectOption("0");
+      await settings.getByRole("button", { name: "Закрыть" }).click();
+    }
     await page
       .locator(
         "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",
@@ -45,6 +74,48 @@ try {
       await page.evaluate(() => localStorage.getItem("overlapEffect")),
       "both",
     );
+    const rendering = dialog.getByLabel("Качество отрисовки");
+    const currentRendering = dialog.getByText(/^Сейчас: \d+%$/);
+    assert.equal(await rendering.inputValue(), "0");
+    assert.equal(await currentRendering.textContent(), "Сейчас: 200%");
+    const field = page.getByLabel("Игровое поле");
+    const expectRatio = async (ratio) => {
+      await page.waitForFunction((ratio) => {
+        const field = document.querySelector(
+          'canvas[aria-label="Игровое поле"]',
+        );
+        const base = field.previousElementSibling;
+        const pocket = document.querySelector(
+          '[data-testid="pocket-track"] canvas',
+        );
+        return [field, base, pocket].every((c) => {
+          const rect = c.getBoundingClientRect();
+          return (
+            c.width === Math.round(rect.width * ratio) &&
+            c.height === Math.round(rect.height * ratio)
+          );
+        });
+      }, ratio);
+    };
+    await expectRatio(2);
+    const fieldBox = await field.boundingBox();
+    const oldRaster = await dialog
+      .getByText("Фактически:", { exact: false })
+      .textContent();
+    await rendering.selectOption("100");
+    await expectRatio(1);
+    assert.equal(await currentRendering.textContent(), "Сейчас: 100%");
+    assert.deepEqual(await field.boundingBox(), fieldBox);
+    assert.equal(
+      await dialog.getByText("Фактически:", { exact: false }).textContent(),
+      oldRaster,
+    );
+    await rendering.selectOption("75");
+    await expectRatio(0.75);
+    assert.equal(await currentRendering.textContent(), "Сейчас: 75%");
+    await rendering.selectOption("0");
+    await expectRatio(2);
+    assert.equal(await currentRendering.textContent(), "Сейчас: 200%");
     const quality = dialog.getByLabel("Разрешение мелких деталей");
     const info = dialog.getByText("Фактически:", { exact: false });
     const percent = async () =>

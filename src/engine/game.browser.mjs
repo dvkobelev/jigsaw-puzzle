@@ -112,6 +112,13 @@ try {
       (count, v, i) => count + (v !== partial[i]),
       0,
     );
+    const overlayAreas = [];
+    const topCtx = top.getContext("2d");
+    const clearTop = topCtx.clearRect.bind(topCtx);
+    topCtx.clearRect = (x, y, w, h) => {
+      overlayAreas.push(w * h);
+      clearTop(x, y, w, h);
+    };
     click(599, "pointerdown", -80);
     await frame();
     click(599, "pointermove");
@@ -130,6 +137,7 @@ try {
       glow,
       finalDraws,
       finalArea,
+      overlayAreas,
       complete,
     };
   });
@@ -145,6 +153,11 @@ try {
   assert.equal(result.finalDraws, 1, "completion draws the original picture");
   assert.equal(result.finalArea, 900 * 600);
   assert.ok(result.complete);
+  assert.ok(result.overlayAreas.length > 0);
+  assert.ok(
+    result.overlayAreas.every((area) => area < (900 * 600) / 2),
+    "drag and glow clear only their previous bounds",
+  );
   console.log("600-piece anchored snap:", result);
 } finally {
   await browser.close();

@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import { useSyncExternalStore, type RefObject } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { settings, changePocketSizeAtom } from "../../app/settings/settings";
 
@@ -20,6 +20,13 @@ import {
   rasterQualityOptions,
   type RasterInfo,
 } from "../../engine/rendering/raster";
+import {
+  autoRenderQuality,
+  deviceRatio,
+  renderQualityOptions,
+  renderRatio,
+  watchDeviceRatio,
+} from "../../engine/rendering/display";
 import buttonsStyles from "../shared/buttons.module.css";
 import settingsStyles from "./settings-dialog.module.css";
 
@@ -49,6 +56,9 @@ export function SettingsDialog({
   const [overlapEffect, changeOverlapEffect] = useAtom(settings.overlapEffect);
   const [pocketEnabled, changePocket] = useAtom(settings.pocketEnabled);
   const [pocketMode, setPocketMode] = useAtom(settings.pocketMode);
+  const [renderQuality, changeRenderQuality] = useAtom(settings.renderQuality);
+  const dpr = useSyncExternalStore(watchDeviceRatio, deviceRatio);
+  const actualRenderQuality = Math.round(renderRatio(renderQuality, dpr) * 100);
   const [rasterQuality, changeRasterQuality] = useAtom(settings.rasterQuality);
   const [rasterBudget, changeRasterBudget] = useAtom(settings.rasterBudget);
   const pocketSize = useAtomValue(settings.pocketSize);
@@ -168,6 +178,31 @@ export function SettingsDialog({
           <option value="right">Справа</option>
         </select>
       </label>
+      <div className={settingsStyles.touchSetting}>
+        <label htmlFor="render-quality">
+          Качество отрисовки
+          <output id="render-quality-current" htmlFor="render-quality">
+            Сейчас: {actualRenderQuality}%
+          </output>
+        </label>
+        <select
+          id="render-quality"
+          className={settingsStyles.settingSelect}
+          value={renderQuality}
+          aria-describedby="render-quality-current render-quality-hint"
+          onChange={(e) => changeRenderQuality(Number(e.target.value))}
+        >
+          {renderQualityOptions.map((value) => (
+            <option key={value} value={value}>
+              {value === 0 ? `Авто (до ${autoRenderQuality}%)` : `До ${value}%`}
+            </option>
+          ))}
+        </select>
+        <small id="render-quality-hint">
+          Разрешение игрового поля и кармана. Уменьшение снижает нагрузку, не
+          меняя кэш деталей.
+        </small>
+      </div>
       <div className={settingsStyles.touchSetting}>
         <label htmlFor="raster-quality">Разрешение мелких деталей</label>
         <select

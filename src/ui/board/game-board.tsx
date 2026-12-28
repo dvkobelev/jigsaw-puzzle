@@ -148,12 +148,9 @@ export function GameBoard({
           />
         </div>
       </div>
-      <canvas
-        ref={dragLayer}
-        className={boardStyles.dragLayer}
-        data-testid="drag-layer"
-        aria-hidden="true"
-      />
+      <div className={boardStyles.dragSurface} aria-hidden="true">
+        <canvas ref={dragLayer} data-testid="drag-layer" width={0} height={0} />
+      </div>
     </main>
   );
 }

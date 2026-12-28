@@ -20,6 +20,7 @@ import {
   validRasterQuality,
   validRasterBudget,
 } from "../../engine/rendering/raster";
+import { validRenderQuality } from "../../engine/rendering/display";
 import { validSurpriseMode } from "../../library/images/surprise";
 import { validOverlapEffect } from "../../engine/rendering/piece-shadow";
 
@@ -119,6 +120,7 @@ export const settings = {
     },
     validPocketSize,
   ),
+  renderQuality: numberSettingAtom("renderQuality", validRenderQuality),
   rasterQuality: numberSettingAtom("rasterQuality", validRasterQuality),
   rasterBudget: numberSettingAtom("rasterBudget", validRasterBudget),
 };

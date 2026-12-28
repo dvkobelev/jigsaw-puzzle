@@ -13,6 +13,7 @@ export function readGameSettings(store: Store) {
     background: store.get(settings.background),
     pocketEnabled: store.get(settings.pocketEnabled),
     pocketSize: store.get(settings.pocketSize),
+    renderQuality: store.get(settings.renderQuality),
     rasterQuality: store.get(settings.rasterQuality),
     rasterBudget: store.get(settings.rasterBudget),
     touchTolerance: store.get(settings.touchTolerance),
@@ -29,6 +30,7 @@ export function bindGameSettings(
     | "setBackground"
     | "setPocketEnabled"
     | "setPocketSize"
+    | "setRenderQuality"
     | "setRasterQuality"
     | "setRasterBudget"
     | "setTouchTolerance"
@@ -58,6 +60,11 @@ export function bindGameSettings(
   );
   watch(settings.pocketSize, initial.pocketSize, instance.setPocketSize);
   watch(
+    settings.renderQuality,
+    initial.renderQuality,
+    instance.setRenderQuality,
+  );
+  watch(
     settings.rasterQuality,
     initial.rasterQuality,
     instance.setRasterQuality,
@@ -78,6 +85,10 @@ export function bindGameSettings(
     initial.snapTolerance,
     instance.setSnapTolerance,
   );
-  watch(settings.overlapEffect, initial.overlapEffect, instance.setOverlapEffect);
+  watch(
+    settings.overlapEffect,
+    initial.overlapEffect,
+    instance.setOverlapEffect,
+  );
   return () => cleanups.forEach((unsubscribe) => unsubscribe());
 }

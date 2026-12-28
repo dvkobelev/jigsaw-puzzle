@@ -21,6 +21,12 @@ import {
   validRasterBudget,
   type RasterInfo,
 } from "./rendering/raster";
+import {
+  deviceRatio,
+  renderRatio,
+  validRenderQuality,
+  watchDeviceRatio,
+} from "./rendering/display";
 import { cut, geometryPadding, type GeometryVersion } from "./geometry/cut";
 import { bevel } from "./rendering/bevel";
 import {
@@ -103,6 +109,7 @@ export function game(
     pocketArea?: HTMLElement;
     pocketEnabled?: boolean;
     pocketSize?: number;
+    renderQuality?: number;
     rasterQuality?: number;
     rasterBudget?: number;
     onRasterInfo?: (info: RasterInfo) => void;
@@ -127,6 +134,7 @@ export function game(
   const shadowWidth = spriteWidth + 2 * shadowInset;
   const shadowHeight = spriteHeight + 2 * shadowInset;
   const mobileRaster = matchMedia("(pointer: coarse)").matches;
+  let renderQuality = validRenderQuality(options.renderQuality);
   let rasterQuality = validRasterQuality(options.rasterQuality);
   let rasterBudget = validRasterBudget(options.rasterBudget);
   const dimensions = () =>
@@ -375,7 +383,7 @@ export function game(
     dragStart: Point | undefined,
     dragOrigin: "board" | "pocket" | undefined,
     viewport: Viewport | undefined,
-    ratio = Math.min(devicePixelRatio || 1, 2),
+    ratio = renderRatio(renderQuality, deviceRatio()),
     frame = 0;
   type TransferPose = Point & { scale: number };
   let transfer: { pointer: Point; anchor: Point; distance: number } | undefined;
@@ -388,8 +396,17 @@ export function game(
         batch?: PocketBatch;
       }
     | undefined;
-  let layerPainted = false;
-  let topPainted = false;
+  let transferPaint:
+    | {
+        group: Group;
+        batch?: PocketBatch;
+        scale: number;
+        ratio: number;
+        raster: RasterInfo;
+        fading: boolean;
+      }
+    | undefined;
+  let topDamage: Damage | undefined;
   let baseDirty = true;
   let snapDamage: Damage | undefined;
   let overviewForCamera = false;
@@ -599,7 +616,7 @@ export function game(
       count * (overlapEffect === "both" ? 2 : 1),
     );
   }
-  function pieceDamage(ids: Iterable<number>): Damage | undefined {
+  function pieceDamage(ids: Iterable<number>, extent = 0): Damage | undefined {
     const damage = { left: base.width, top: base.height, right: 0, bottom: 0 };
     for (const id of ids) {
       const { x, y, width, height } = effectBounds(id);
@@ -607,11 +624,11 @@ export function game(
       damage.top = Math.min(damage.top, Math.floor(y * scale + oy) - 1);
       damage.right = Math.max(
         damage.right,
-        Math.ceil((x + width) * scale + ox) + 1,
+        Math.ceil((x + width + extent) * scale + ox) + 1,
       );
       damage.bottom = Math.max(
         damage.bottom,
-        Math.ceil((y + height) * scale + oy) + 1,
+        Math.ceil((y + height + extent) * scale + oy) + 1,
       );
     }
     damage.left = Math.max(0, damage.left);
@@ -832,6 +849,7 @@ export function game(
     list: Group[],
     now = performance.now(),
     damage?: Damage,
+    clearCanvas = true,
   ) {
     const ctx = canvas.getContext("2d")!;
     const isBase = canvas === base;
@@ -840,7 +858,7 @@ export function game(
       clearWidth = (damage?.right ?? canvas.width) - left,
       clearHeight = (damage?.bottom ?? canvas.height) - top;
     ctx.resetTransform();
-    ctx.clearRect(left, top, clearWidth, clearHeight);
+    if (clearCanvas) ctx.clearRect(left, top, clearWidth, clearHeight);
     if (isBase) {
       ctx.fillStyle = palette.surface;
       ctx.fillRect(left, top, clearWidth, clearHeight);
@@ -984,11 +1002,36 @@ export function game(
         renderDamage(baseGroups(), now, damage);
       }
     }
-    // Pocket-only frames do not need to clear the full field overlay.
-    const activeTop = !!(drag && !transfer) || flashes.size > 0;
-    if (activeTop || topPainted)
-      render(top, drag && !transfer ? [drag] : [], now);
-    topPainted = activeTop;
+    // Erase only the pixels occupied by the previous overlay frame.
+    // The full-size input canvas remains stationary for hit testing.
+    if (topDamage) {
+      const ctx = top.getContext("2d")!;
+      ctx.resetTransform();
+      ctx.clearRect(
+        topDamage.left,
+        topDamage.top,
+        topDamage.right - topDamage.left,
+        topDamage.bottom - topDamage.top,
+      );
+    }
+    const held = drag && !transfer ? drag : undefined;
+    const heldDamage =
+      held &&
+      pieceDamage(
+        held.ids,
+        pocketBatch ? pocketBatch.step * pocketBatch.others.length : 0,
+      );
+    const flashDamage = pieceDamage(flashes.keys());
+    topDamage =
+      heldDamage && flashDamage
+        ? {
+            left: Math.min(heldDamage.left, flashDamage.left),
+            top: Math.min(heldDamage.top, flashDamage.top),
+            right: Math.max(heldDamage.right, flashDamage.right),
+            bottom: Math.max(heldDamage.bottom, flashDamage.bottom),
+          }
+        : heldDamage || flashDamage;
+    if (held) render(top, [held], now, undefined, false);
     paintTransfer(now);
     if (effectFades.size) {
       for (const [id, fade] of effectFades)
@@ -1392,50 +1435,69 @@ export function game(
       request(false);
     }
     if (!group || !pose) {
-      if (layerPainted) {
-        dragLayer.width = dragLayer.height = 0;
-        layerPainted = false;
-      }
+      releaseTransferLayer();
       return;
     }
-    const rect = dragLayer.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const width = Math.max(1, Math.round(rect.width * ratio));
-    const height = Math.max(1, Math.round(rect.height * ratio));
+    const rect = dragLayer.parentElement?.getBoundingClientRect();
+    if (!rect?.width || !rect.height) return;
+    const id = group.ids[0];
+    const fading = transfer && effectFades.get(id);
+    const inset = (fading ? shadowInset * pose.scale : 0) + 1;
+    const extent = (batch ? batch.step * batch.others.length : 0) * pose.scale;
+    const width = Math.max(
+      1,
+      Math.ceil((spriteWidth * pose.scale + extent + 2 * inset) * ratio),
+    );
+    const height = Math.max(
+      1,
+      Math.ceil((spriteHeight * pose.scale + extent + 2 * inset) * ratio),
+    );
+    // Position the small bitmap independently of its pixels. At constant
+    // scale, dragging requires only a compositor transform, not a canvas draw.
+    dragLayer.style.transform = `translate3d(${pose.x - rect.left - inset}px, ${pose.y - rect.top - inset}px, 0)`;
+    if (
+      transferPaint?.group === group &&
+      transferPaint.batch === batch &&
+      transferPaint.scale === pose.scale &&
+      transferPaint.ratio === ratio &&
+      transferPaint.raster === raster &&
+      !transferPaint.fading &&
+      !fading
+    )
+      return;
     if (dragLayer.width !== width) dragLayer.width = width;
+    dragLayer.style.width = `${width / ratio}px`;
     if (dragLayer.height !== height) dragLayer.height = height;
+    dragLayer.style.height = `${height / ratio}px`;
     const ctx = dragLayer.getContext("2d")!;
     ctx.resetTransform();
     ctx.clearRect(0, 0, width, height);
-    ctx.setTransform(width / rect.width, 0, 0, height / rect.height, 0, 0);
-    const id = group.ids[0];
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     if (batch)
       for (let i = batch.others.length - 1; i >= 0; i--) {
         const offset = (i + 1) * batch.step * pose.scale;
         ctx.drawImage(
           tiles[batch.others[i].ids[0]].sprite,
-          pose.x - rect.left + offset,
-          pose.y - rect.top + offset,
+          inset + offset,
+          inset + offset,
           spriteWidth * pose.scale,
           spriteHeight * pose.scale,
         );
       }
-    const fading = transfer && effectFades.get(id);
     function drawLiftEffect(mode: OverlapLayer) {
       if (!fading || !pose || !transfer) return;
       const alpha =
         fadeOpacity(fading, now) *
-        Math.min(1, fieldDistance(transfer.pointer) / transfer.distance);
+        Math.max(
+          0,
+          Math.min(1, fieldDistance(transfer.pointer) / transfer.distance),
+        );
       if (!alpha) return;
       ctx.globalAlpha = alpha;
       ctx.drawImage(
-        effectSprite(
-          id,
-          pose.scale * Math.max(width / rect.width, height / rect.height),
-          mode,
-        ),
-        pose.x - rect.left - shadowInset * pose.scale,
-        pose.y - rect.top - shadowInset * pose.scale,
+        effectSprite(id, pose.scale * ratio, mode),
+        inset - shadowInset * pose.scale,
+        inset - shadowInset * pose.scale,
         shadowWidth * pose.scale,
         shadowHeight * pose.scale,
       );
@@ -1444,14 +1506,30 @@ export function game(
     if (hasEffectLayer("shadow")) drawLiftEffect("shadow");
     ctx.drawImage(
       tiles[id].sprite,
-      pose.x - rect.left,
-      pose.y - rect.top,
+      inset,
+      inset,
       spriteWidth * pose.scale,
       spriteHeight * pose.scale,
     );
     if (hasEffectLayer("relief")) drawLiftEffect("relief");
     ctx.resetTransform();
-    layerPainted = true;
+    transferPaint = {
+      group,
+      batch,
+      scale: pose.scale,
+      ratio,
+      raster,
+      fading: !!fading,
+    };
+  }
+  function releaseTransferLayer() {
+    if (!dragLayer) return;
+    if (transferPaint) {
+      dragLayer.width = dragLayer.height = 0;
+      dragLayer.style.width = dragLayer.style.height = "0px";
+      dragLayer.style.transform = "";
+      transferPaint = undefined;
+    }
   }
   function stopSettling() {
     if (!settling) return;
@@ -2109,7 +2187,7 @@ export function game(
     };
   }
   function resize() {
-    const nextRatio = Math.min(devicePixelRatio || 1, 2);
+    const nextRatio = renderRatio(renderQuality, deviceRatio());
     const rect = top.getBoundingClientRect();
     const next = {
       width: Math.round(rect.width * nextRatio),
@@ -2127,6 +2205,7 @@ export function game(
       return;
     cancelDrag();
     clearPointers();
+    topDamage = undefined;
     for (const c of [base, top]) {
       c.width = next.width;
       c.height = next.height;
@@ -2150,14 +2229,7 @@ export function game(
   if (pocket) observer.observe(pocket);
   window.addEventListener("resize", resize);
   // A monitor change can update DPR without changing the CSS dimensions.
-  let dprQuery: MediaQueryList;
-  function watchDpr() {
-    dprQuery?.removeEventListener("change", watchDpr);
-    dprQuery = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
-    dprQuery.addEventListener("change", watchDpr);
-    resize();
-  }
-  watchDpr();
+  const unwatchDpr = watchDeviceRatio(resize);
   options.onRasterInfo?.(raster);
   reportPocketPitch();
   report();
@@ -2195,6 +2267,12 @@ export function game(
     },
     setSnapTolerance(value: number) {
       snapTolerance = validSnapTolerance(value);
+    },
+    setRenderQuality(value: number) {
+      const next = validRenderQuality(value);
+      if (next === renderQuality) return;
+      renderQuality = next;
+      resize();
     },
     setRasterQuality(value: number) {
       rasterQuality = validRasterQuality(value);
@@ -2265,12 +2343,12 @@ export function game(
     destroy() {
       observer.disconnect();
       window.removeEventListener("resize", resize);
-      dprQuery.removeEventListener("change", watchDpr);
+      unwatchDpr();
       clearPointers();
       cancelAnimationFrame(frame);
       releaseOverview();
       releaseCoverage();
-      if (dragLayer) dragLayer.width = dragLayer.height = 0;
+      releaseTransferLayer();
       for (const { sprite } of tiles) sprite.width = sprite.height = 0;
       for (const key of effectSprites.keys()) releaseEffect(key);
       if (pocket) {

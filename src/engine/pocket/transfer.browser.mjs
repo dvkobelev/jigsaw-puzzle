@@ -5,16 +5,22 @@ const browser = await chromium.launch({
 });
 const url = process.argv[2] || "http://127.0.0.1:4173/jigsaw-puzzle/";
 try {
-  for (const right of [false, true]) {
+  for (const { right, tablet, viewport } of [
+    { right: false, viewport: { width: 390, height: 844 } },
+    { right: true, viewport: { width: 1200, height: 800 } },
+    { right: false, tablet: true, viewport: { width: 800, height: 1100 } },
+  ]) {
     const page = await browser.newPage({
-      viewport: right
-        ? { width: 1200, height: 800 }
-        : { width: 390, height: 844 },
+      viewport,
       hasTouch: !right,
       deviceScaleFactor: 2,
     });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    if (tablet)
+      await page.addInitScript(() =>
+        localStorage.setItem("renderQuality", "100"),
+      );
     await page.addInitScript(() => {
       const ids = new WeakMap();
       let next = 0;
@@ -27,8 +33,10 @@ try {
         canvas.nextElementSibling?.getAttribute("aria-label") ===
         "Игровое поле";
       CanvasRenderingContext2D.prototype.clearRect = function (...args) {
-        if (this.canvas.matches("[data-testid=drag-layer]"))
+        if (this.canvas.matches("[data-testid=drag-layer]")) {
           this.canvas._poses = [];
+          this.canvas._clears = (this.canvas._clears ?? 0) + 1;
+        }
         if (isPocket(this.canvas)) {
           this.canvas._slots = [];
           this.canvas._selectedCount = 0;
@@ -53,8 +61,10 @@ try {
             width: args[2],
             height: args[3],
           };
-          if (this.canvas.matches("[data-testid=drag-layer]"))
+          if (this.canvas.matches("[data-testid=drag-layer]")) {
             (this.canvas._poses ??= []).push(pose);
+            this.canvas._draws = (this.canvas._draws ?? 0) + 1;
+          }
           if (isPocket(this.canvas)) (this.canvas._slots ??= []).push(pose);
           if (isBoard(this.canvas)) (this.canvas._pieces ??= []).push(pose);
         }
@@ -68,11 +78,14 @@ try {
       )
       .filter({ hasText: "Доломиты" })
       .click();
-    if (right)
-      await page
-        .getByRole("radiogroup", { name: "Количество деталей" })
-        .getByRole("radio", { checked: true })
-        .press("End");
+    const radio = page
+      .getByRole("radiogroup", { name: "Количество деталей" })
+      .getByRole("radio", { checked: true });
+    if (right) await radio.press("End");
+    if (tablet) {
+      await radio.press("Home");
+      for (let i = 0; i < 3; i++) await radio.press("ArrowRight");
+    }
     await page.getByRole("button", { name: "Начать игру" }).click();
     const tray = page.locator("[data-testid=pocket-track] canvas");
     const layer = page.locator("[data-testid=drag-layer]");
@@ -86,6 +99,7 @@ try {
     const count = async () =>
       Number((await tray.getAttribute("aria-label")).match(/\d+/)[0]);
     const initial = await count();
+    if (tablet) assert.equal(initial, 24);
     const b = await board.boundingBox();
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     for (let i = 0; i < (right ? 11 : 3); i++) await page.mouse.wheel(0, -180);
@@ -128,7 +142,20 @@ try {
         });
       else await page.mouse.move(point.x, point.y, { steps: 3 });
       await page.waitForTimeout(45);
-      return layer.evaluate((c) => c._poses?.at(-1));
+      return layer.evaluate((c) => {
+        const pose = c._poses?.at(-1);
+        if (!pose || !c.width) return undefined;
+        const rect = c.getBoundingClientRect();
+        return {
+          ...pose,
+          x: pose.x + rect.left,
+          y: pose.y + rect.top,
+          pixels: c.width * c.height,
+          ratio: c.width / rect.width,
+          draws: c._draws,
+          clears: c._clears,
+        };
+      });
     };
     const check = (actual, expected, message, tolerance = 1) =>
       assert.ok(
@@ -142,6 +169,12 @@ try {
       "shared layer draws the held piece inside the pocket",
     );
     assert.equal(startInside.id, first.id);
+    check(
+      startInside.ratio,
+      tablet ? 1 : 2,
+      "drag bitmap uses selected display ratio",
+      0.01,
+    );
     const earlySlots = await tray.evaluate((c) => c._slots);
     assert.ok(!earlySlots.some((slot) => slot.id === first.id));
     const shifted = earlySlots.find((slot) => slot.id === neighbour.id);
@@ -154,7 +187,25 @@ try {
       first.width,
       "inside pocket keeps the thumbnail size",
     );
+    assert.ok(
+      startInside.pixels < b.width * b.height,
+      "only the held piece has a raster surface",
+    );
     const edgeInside = await move(position(-2));
+    assert.equal(
+      edgeInside.draws,
+      startInside.draws,
+      "constant scale reuses the bitmap",
+    );
+    assert.equal(
+      edgeInside.clears,
+      startInside.clears,
+      "translation never clears the bitmap",
+    );
+    assert.ok(
+      Math.hypot(edgeInside.x - startInside.x, edgeInside.y - startInside.y) >
+        5,
+    );
     check(
       edgeInside.width,
       first.width,
@@ -171,22 +222,33 @@ try {
         middle.width < Math.max(full.width, first.width),
       "scale interpolates across field side",
     );
-    const overlayBox = await layer.boundingBox();
     check(
-      (position(32).x - overlayBox.x - middle.x) / middle.width,
+      (position(32).x - middle.x) / middle.width,
       0.54,
       "horizontal anchor",
       0.02,
     );
     check(
-      (position(32).y - overlayBox.y - middle.y) / middle.height,
+      (position(32).y - middle.y) / middle.height,
       0.52,
       "vertical anchor",
       0.02,
     );
+    const translated = await move(position(100));
+    assert.equal(
+      translated.draws,
+      full.draws,
+      "board movement reuses the bitmap",
+    );
+    await move(position(90));
     await up();
     await page.waitForTimeout(220);
     assert.equal(await count(), initial - 1);
+    assert.equal(
+      await layer.evaluate((c) => c.width * c.height),
+      0,
+      "idle layer releases its bitmap",
+    );
     // Pick the exact board piece again and return it at a different slot.
     await down(position(90));
     const comingBack = await move(position(32));
@@ -358,7 +420,7 @@ try {
     }
     assert.deepEqual(errors, []);
     console.log(
-      `${right ? "Side" : "Bottom"}: constant pocket scale, reversible smooth transfer, anchor and return passed`,
+      `${tablet ? "24-piece tablet" : right ? "Side" : "Bottom"}: small raster, bitmap reuse, reversible transfer, anchor and return passed`,
     );
     await page.close();
   }

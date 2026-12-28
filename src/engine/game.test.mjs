@@ -184,6 +184,20 @@ const resized = position(),
 equal(resized.scale, panned.scale * 2);
 equal(oldPoint.x, newPoint.x);
 equal(oldPoint.y, newPoint.y);
+// Render resolution changes preserve CSS zoom, world centre and saved state.
+board.setRenderQuality(100);
+flush();
+assert.equal(base.width, 390);
+assert.equal(base.height, 710);
+equal(position().scale, resized.scale / 2);
+const qualityCentre = world(position(), base.width / 2, base.height / 2);
+equal(qualityCentre.x, newPoint.x);
+equal(qualityCentre.y, newPoint.y);
+board.setRenderQuality(0);
+flush();
+assert.equal(base.width, 780);
+assert.equal(base.height, 1420);
+assert.deepEqual(position(), resized);
 // Resize back again, including a simulated desktop monitor DPR change.
 top.cssWidth = 900;
 top.cssHeight = 600;

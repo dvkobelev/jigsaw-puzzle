@@ -18,6 +18,7 @@ const values = new Map([
   ["background", "#8899aa"],
   ["pocketWidth", "315"],
   ["pocketSize", "130"],
+  ["renderQuality", "125"],
   ["rasterQuality", "200"],
 ]);
 let failWrite = false;
@@ -39,12 +40,14 @@ const store = createStore();
 const initial = api.readGameSettings(store);
 assert.equal(initial.background, "#8899aa");
 assert.equal(initial.rasterQuality, 200);
+assert.equal(initial.renderQuality, 125);
 assert.equal(initial.pocketSize, 120);
 assert.equal(initial.overlapEffect, "off");
 const methods = [
   ["background", "setBackground", "#123456"],
   ["pocketEnabled", "setPocketEnabled", false],
   ["pocketSize", "setPocketSize", 125],
+  ["renderQuality", "setRenderQuality", 100],
   ["rasterQuality", "setRasterQuality", 300],
   ["rasterBudget", "setRasterBudget", 48],
   ["touchTolerance", "setTouchTolerance", 12],
