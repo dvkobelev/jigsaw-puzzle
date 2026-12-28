@@ -19,6 +19,7 @@ import {
   inspectionDuration,
   inspectionTarget,
   inspectionPose,
+  inspectionDragPose,
   pocketReleaseDistance,
 } from "./pocket/transfer";
 import {
@@ -324,6 +325,7 @@ export function game(
         moved?: boolean;
         group?: Group;
         anchor?: Point;
+        inspectPoint?: Point;
         samples?: PocketScrollSample[];
       }
     | undefined;
@@ -442,7 +444,14 @@ export function game(
         painted: boolean;
       }
     | undefined;
-  let transfer: { pointer: Point; anchor: Point; distance: number } | undefined;
+  let transfer:
+    | {
+        pointer: Point;
+        anchor: Point;
+        distance: number;
+        inspected?: { from: TransferPose; pointer: Point; start: number };
+      }
+    | undefined;
   let settling:
     | {
         group: Group;
@@ -1456,9 +1465,23 @@ export function game(
       scale: scale * css,
     };
   }
-  function transferPose(): TransferPose | undefined {
+  function transferPose(now = performance.now()): TransferPose | undefined {
     if (!drag || !transfer) return undefined;
     const board = boardPose(drag);
+    if (transfer.inspected) {
+      const { from, pointer, start } = transfer.inspected;
+      return inspectionDragPose(
+        from,
+        pointer,
+        transfer.pointer,
+        {
+          x: transfer.pointer.x - (transfer.anchor.x + pad) * board.scale,
+          y: transfer.pointer.y - (transfer.anchor.y + pad) * board.scale,
+          scale: board.scale,
+        },
+        reducedMotion ? 1 : (now - start) / inspectionDuration,
+      );
+    }
     const rect = pocketRect();
     if (!rect) return board;
     const thumbnail = thumbnailMetrics(
@@ -1520,23 +1543,42 @@ export function game(
     releaseTransferLayer();
     requestPocket();
   }
-  function endInspection() {
-    if (!inspection) return;
-    const to = pocketPose(inspection.group);
+  function returnInspectedPiece(group: Group, from: TransferPose) {
+    // Animate to the final cell while other pieces finish their own reflow.
+    if (pocketMotion.delete(group) && lastPocketLayout)
+      updatePocketMotionExtent(lastPocketLayout);
+    const to = pocketPose(group);
     if (!to || reducedMotion) {
       stopInspection();
       return;
     }
-    const now = performance.now();
-    inspection.from = inspectionPose(
-      inspection.from,
-      inspection.to,
-      (now - inspection.start) / inspectionDuration,
+    const targetScale = Math.max(from.scale, to.scale);
+    // Keep an already prepared preview bitmap when possible.
+    const reuse =
+      inspection?.group === group && inspection.targetScale >= targetScale;
+    inspection = {
+      group,
+      from,
+      to,
+      targetScale: reuse ? inspection!.targetScale : targetScale,
+      start: performance.now(),
+      returning: true,
+      painted: !!reuse && !!inspection?.painted,
+    };
+    requestPocket();
+  }
+  function endInspection() {
+    if (!inspection) return;
+    returnInspectedPiece(
+      inspection.group,
+      inspectionPose(
+        inspection.from,
+        inspection.to,
+        reducedMotion
+          ? 1
+          : (performance.now() - inspection.start) / inspectionDuration,
+      ),
     );
-    inspection.to = to;
-    inspection.start = now;
-    inspection.returning = true;
-    request(false);
   }
   function paintInspection(now: number) {
     if (!dragLayer || !inspection) return;
@@ -1545,12 +1587,22 @@ export function game(
       stopInspection();
       return;
     }
-    const t = reducedMotion ? 1 : (now - inspection.start) / inspectionDuration;
+    const handoff = transfer?.inspected;
+    const t = reducedMotion
+      ? 1
+      : (now - (handoff?.start ?? inspection.start)) / inspectionDuration;
     if (t >= 1 && inspection.returning) {
       stopInspection();
       return;
     }
-    const pose = inspectionPose(inspection.from, inspection.to, t);
+    const pose = handoff
+      ? transferPose(now)!
+      : inspectionPose(inspection.from, inspection.to, t);
+    // A highly zoomed board may need more pixels than the inspection preview.
+    if (handoff && drag && boardPose(drag).scale > inspection.targetScale) {
+      inspection.targetScale = boardPose(drag).scale;
+      inspection.painted = false;
+    }
     const targetScale = inspection.targetScale;
     // Render just this piece directly from the original image, once. Animate
     // the small layer by compositing instead of rebuilding a bitmap each frame.
@@ -1572,8 +1624,35 @@ export function game(
       inspection.painted = true;
     }
     const enlargement = pose.scale / targetScale;
-    dragLayer.style.transform = `translate3d(${pose.x - rect.left}px, ${pose.y - rect.top}px, 0) scale(${enlargement})`;
-    dragLayer.style.filter = `drop-shadow(0 3px 6px rgba(0,0,0,${0.28 * Math.min(1, Math.max(0, (pose.scale / Math.min(inspection.from.scale, inspection.to.scale) - 1) / 2))}))`;
+    const x =
+      handoff && pixelAlignDrag
+        ? alignToPhysicalPixel(pose.x, deviceRatio())
+        : pose.x;
+    const y =
+      handoff && pixelAlignDrag
+        ? alignToPhysicalPixel(pose.y, deviceRatio())
+        : pose.y;
+    dragLayer.style.transform = `translate3d(${x - rect.left}px, ${y - rect.top}px, 0) scale(${enlargement})`;
+    const shadow = handoff
+      ? 0.28 *
+        Math.min(
+          1,
+          Math.max(0, (handoff.from.scale / inspection.from.scale - 1) / 2),
+        ) *
+        (1 - Math.max(0, Math.min(1, t)))
+      : 0.28 *
+        Math.min(
+          1,
+          Math.max(
+            0,
+            (pose.scale / Math.min(inspection.from.scale, inspection.to.scale) -
+              1) /
+              2,
+          ),
+        );
+    dragLayer.style.filter = shadow
+      ? `drop-shadow(0 3px 6px rgba(0,0,0,${shadow}))`
+      : "";
     if (t < 1) request(false);
   }
   function paintTransfer(now: number) {
@@ -1584,7 +1663,7 @@ export function game(
     }
     let group = drag;
     let batch = pocketBatch;
-    let pose = transferPose();
+    let pose = transferPose(now);
     if (settling && !pose) {
       group = settling.group;
       batch = settling.batch;
@@ -1743,6 +1822,7 @@ export function game(
     if (!drag) return;
     const g = drag;
     const pose = transferPose();
+    const inspected = !!transfer?.inspected;
     cancelDrag(false);
     droppedEffects.delete(g);
     g.inPocket = true;
@@ -1765,7 +1845,11 @@ export function game(
     report();
     // Hand the moving bitmap over to the animated cell at its current screen
     // position rather than fading it in at an unrelated location.
-    if (pose && rect && layout && !reducedMotion) {
+    if (inspected && pose && !reducedMotion) {
+      // The inspected tile may be at board scale. Animate both size and
+      // position to its new slot, not just the usual slot translation.
+      returnInspectedPiece(g, pose);
+    } else if (pose && rect && layout && !reducedMotion) {
       const index = pocketItems.indexOf(g);
       if (index >= 0) {
         const cell = pocketCell(layout, index, pocketScroll);
@@ -1869,6 +1953,7 @@ export function game(
     stopSettling();
     if (!drag) return;
     const fromPocket = dragOrigin === "pocket";
+    stopInspection();
     if (dragStart) {
       drag.x = dragStart.x;
       drag.y = dragStart.y;
@@ -2016,6 +2101,7 @@ export function game(
     const a = drag;
     const batch = pocketBatch;
     const from = transferPose();
+    stopInspection();
     // Only the simple case is eligible for partial repaint: the existing
     // board has already been painted without the dragged piece, and there
     // is exactly one stationary anchored group. No other group may move.
@@ -2299,7 +2385,10 @@ export function game(
             gesture.moved
           )
             return;
-          if (startInspection(group)) gesture.mode = "inspect";
+          if (startInspection(group)) {
+            gesture.mode = "inspect";
+            gesture.inspectPoint = gesture.last;
+          }
         }, inspectionHoldDuration);
       } else if (touch && group) {
         const gesture = pocketGesture;
@@ -2327,11 +2416,16 @@ export function game(
         return;
       }
       const g = pocketGesture;
+      if (!g || g.id !== e.pointerId || g.mode === "select") return;
+      const inspecting = g.mode === "inspect";
       if (
-        !g ||
-        g.id !== e.pointerId ||
-        g.mode === "select" ||
-        g.mode === "inspect"
+        inspecting &&
+        (!inspection ||
+          !g.inspectPoint ||
+          Math.hypot(
+            e.clientX - g.inspectPoint.x,
+            e.clientY - g.inspectPoint.y,
+          ) <= 10)
       )
         return;
       const dx = e.clientX - g.start.x,
@@ -2355,12 +2449,13 @@ export function game(
         (layout.vertical ? e.clientX < rect.left : e.clientY < rect.top);
       const wantsDrag =
         g.group &&
-        ((g.mode === "pending" &&
-          (!canScroll
-            ? distance > (isTouch ? pocketHoldSlop : 6)
-            : isTouch
-              ? outward < -8 && -outward >= Math.abs(along) * 0.7
-              : outward < -6 && -outward >= Math.abs(along))) ||
+        (inspecting ||
+          (g.mode === "pending" &&
+            (!canScroll
+              ? distance > (isTouch ? pocketHoldSlop : 6)
+              : isTouch
+                ? outward < -8 && -outward >= Math.abs(along) * 0.7
+                : outward < -6 && -outward >= Math.abs(along))) ||
           (g.mode !== "drag" && exits));
       if (wantsDrag) {
         clearTimeout(g.hold);
@@ -2369,6 +2464,7 @@ export function game(
         dragStart = { x: drag.x, y: drag.y };
         dragOrigin = "pocket";
         if (
+          !inspecting &&
           g.canBatch &&
           pocketSelection.has(drag) &&
           pocketSelection.size > 1
@@ -2387,9 +2483,24 @@ export function game(
             pointer: { x: e.clientX, y: e.clientY },
             anchor: g.anchor,
             distance: transferDistance,
+            inspected:
+              inspecting && inspection && g.inspectPoint
+                ? {
+                    from: inspectionPose(
+                      inspection.from,
+                      inspection.to,
+                      reducedMotion
+                        ? 1
+                        : (performance.now() - inspection.start) /
+                            inspectionDuration,
+                    ),
+                    pointer: g.inspectPoint,
+                    start: performance.now(),
+                  }
+                : undefined,
           };
-        // Lift immediately but keep the original cells until the gesture
-        // moves about one piece radius. Membership is committed on release.
+        // Lift immediately but keep the original cells until the piece has
+        // moved far enough. Membership is committed on release.
         pocketSlotsReleased = false;
         requestPocket();
       } else if (canScroll && g.mode === "pending" && Math.abs(along) > 8) {
@@ -2462,6 +2573,12 @@ export function game(
         ) {
           moveTransfer(e);
           returnToPocket(e);
+        } else if (transfer?.inspected && drag) {
+          const group = drag;
+          moveTransfer(e);
+          const from = transferPose();
+          cancelDrag();
+          if (from && !reducedMotion) returnInspectedPiece(group, from);
         } else cancelDrag();
       } else if (g.mode === "scroll" && g.samples) {
         const velocity = pocketReleaseVelocity(g.samples, e.timeStamp);

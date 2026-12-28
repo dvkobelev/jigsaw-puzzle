@@ -146,14 +146,87 @@ try {
     await page.mouse.up();
     await page.waitForTimeout(250);
     assert.deepEqual(await slots(), initial, "small drop keeps order");
-    await page.mouse.move(p.x, p.y);
-    await page.mouse.down();
-    await move(Math.max(first.width, first.height) * 0.8);
+    const inspect = async () => {
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+      await page.waitForFunction(
+        () => document.querySelector("[data-testid=drag-layer]").width > 0,
+      );
+      await page.waitForTimeout(260);
+      return layer.boundingBox();
+    };
+    const gameBoard = await page.getByLabel("Игровое поле").boundingBox();
+    // Test a board scale different from the thumbnail scale, including a
+    // board on which pieces are larger than the enlarged inspection view.
+    if (right) {
+      await page.mouse.move(
+        gameBoard.x + gameBoard.width / 2,
+        gameBoard.y + gameBoard.height / 2,
+      );
+      for (let i = 0; i < 10; i++) await page.mouse.wheel(0, -180);
+      await page.waitForTimeout(180);
+    }
+    const large = await inspect();
+    const sourceDraws = await layer.evaluate((c) => c._sourceDraws);
+    await move(14);
+    await page.waitForTimeout(70);
+    const mid = await layer.boundingBox();
+    await page.waitForTimeout(200);
+    const boardSize = await layer.boundingBox();
+    assert.ok(
+      Math.abs(boardSize.width - first.width) > 5,
+      "test needs distinct board and pocket sizes",
+    );
+    assert.ok(
+      mid.width >= Math.min(large.width, boardSize.width) - 1 &&
+        mid.width <= Math.max(large.width, boardSize.width) + 1,
+      "direct interpolation from inspection to board size",
+    );
+    assert.deepEqual(
+      await slots(),
+      others(first, initial),
+      "inspection drag reserves cell until larger movement",
+    );
+    assert.ok(
+      (await layer.evaluate((c) => c._sourceDraws)) <= sourceDraws + 1,
+      "handoff reuses high-resolution preview, rebuilding at most once",
+    );
+    // Early release returns to the original slot, even after handoff.
+    await page.mouse.up();
+    await page.waitForTimeout(70);
+    assert.ok(await layer.evaluate((c) => c.width > 0));
+    await page.waitForFunction(
+      () => document.querySelector("[data-testid=drag-layer]").width === 0,
+    );
+    assert.deepEqual(
+      await slots(),
+      initial,
+      "short inspected drag keeps order",
+    );
+    await inspect();
+    await move(14);
+    await page.waitForTimeout(260);
+    const overPocket = await layer.boundingBox();
+    const target = {
+      x: gameBoard.x + gameBoard.width / 2,
+      y: gameBoard.y + gameBoard.height / 2,
+    };
+    await page.mouse.move(target.x, target.y, { steps: 3 });
     await page.waitForTimeout(80);
+    const overField = await layer.boundingBox();
+    assert.ok(
+      Math.abs(overField.width - overPocket.width) < 1,
+      "crossing pocket boundary does not change board-sized piece",
+    );
     assert.notDeepEqual(
       await slots(),
       others(first, initial),
       "large drag starts reflow",
+    );
+    assert.equal(
+      await tray.getAttribute("aria-label"),
+      count,
+      "membership remains committed only on release",
     );
     await page.mouse.up();
     await page.waitForTimeout(250);
@@ -161,9 +234,21 @@ try {
       Number((await tray.getAttribute("aria-label")).match(/\d+/)[0]),
       Number(count.match(/\d+/)[0]) - 1,
     );
+    assert.equal(await layer.evaluate((c) => c.width), 0);
+    // Pick it up on the board: its ordinary board sprite has the same size.
+    await page.mouse.move(target.x, target.y);
+    await page.mouse.down();
+    await page.mouse.move(target.x + 3, target.y + 3);
+    await page.waitForTimeout(80);
+    const ordinary = await layer.boundingBox();
+    assert.ok(
+      Math.abs(ordinary.width - overField.width) < 4,
+      "inspected drag reaches actual board scale",
+    );
+    await page.mouse.up();
     assert.deepEqual(errors, []);
     console.log(
-      `${right ? "Right" : "Bottom"}: smooth inspection, viewport clamp, high resolution, reserved slots and delayed reflow passed`,
+      `${right ? "Right" : "Bottom"}: smooth inspection, viewport clamp, high resolution, reserved slots, direct board handoff and delayed reflow passed`,
     );
     await page.close();
   }

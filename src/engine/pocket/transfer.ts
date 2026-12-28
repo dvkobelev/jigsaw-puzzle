@@ -21,9 +21,9 @@ export function transferScale(
 export const inspectionHoldDuration = 350;
 export const inspectionDuration = 220;
 
-// Reserve the original slot until the piece has moved roughly one radius.
+// Keep the cell reserved until the piece has substantially left its position.
 export function pocketReleaseDistance(width: number, height: number) {
-  return Math.max(8, Math.min(width, height) * 0.45);
+  return Math.max(8, Math.min(width, height) * 0.65);
 }
 
 type Pose = { x: number; y: number; scale: number };
@@ -67,4 +67,22 @@ export function inspectionPose(from: Pose, to: Pose, progress: number): Pose {
     y: from.y + (to.y - from.y) * blend,
     scale: from.scale + (to.scale - from.scale) * blend,
   };
+}
+
+export function inspectionDragPose(
+  from: Pose,
+  origin: { x: number; y: number },
+  pointer: { x: number; y: number },
+  board: Pose,
+  progress: number,
+): Pose {
+  return inspectionPose(
+    {
+      ...from,
+      x: from.x + pointer.x - origin.x,
+      y: from.y + pointer.y - origin.y,
+    },
+    board,
+    progress,
+  );
 }

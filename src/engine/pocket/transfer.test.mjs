@@ -5,6 +5,7 @@ import {
   transferDistance,
   inspectionTarget,
   inspectionPose,
+  inspectionDragPose,
   pocketReleaseDistance,
 } from "./transfer.ts";
 assert.equal(alignToPhysicalPixel(10.3, 1), 10);
@@ -22,8 +23,8 @@ console.log(
   "Transfer scale remains constant inside the pocket and smoothly changes in both directions",
 );
 
-assert.equal(pocketReleaseDistance(80, 60), 27);
-assert.equal(pocketReleaseDistance(160, 120), 54);
+assert.equal(pocketReleaseDistance(80, 60), 39);
+assert.equal(pocketReleaseDistance(160, 120), 78);
 assert.equal(pocketReleaseDistance(10, 10), 8);
 const rect = { left: 20, top: 50, width: 400, height: 300 };
 for (const x of [20, 200, 400]) {
@@ -49,4 +50,44 @@ assert.ok(
 );
 console.log(
   "Inspection stays inside the viewport and scales smoothly; slot release follows piece size",
+);
+
+const inspected = { x: 30, y: 40, scale: 3 };
+const origin = { x: 50, y: 80 };
+const pointer = { x: 60, y: 60 };
+const board = { x: 10, y: 20, scale: 2 };
+assert.deepEqual(inspectionDragPose(inspected, origin, pointer, board, 0), {
+  x: 40,
+  y: 20,
+  scale: 3,
+});
+assert.deepEqual(
+  inspectionDragPose(inspected, origin, pointer, board, 1),
+  board,
+);
+assert.equal(
+  inspectionDragPose(inspected, origin, pointer, board, 0.5).scale,
+  2.5,
+);
+for (const target of [0.4, 2, 4]) {
+  const values = Array.from(
+    { length: 11 },
+    (_, i) =>
+      inspectionDragPose(
+        inspected,
+        origin,
+        pointer,
+        { ...board, scale: target },
+        i / 10,
+      ).scale,
+  );
+  assert.ok(
+    values.every(
+      (s, i) =>
+        i === 0 || (target < 3 ? s <= values[i - 1] : s >= values[i - 1]),
+    ),
+  );
+}
+console.log(
+  "Inspected piece goes directly to board scale, while tracking pointer movement",
 );
