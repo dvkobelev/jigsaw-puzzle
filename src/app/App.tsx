@@ -81,6 +81,7 @@ export function App() {
     pocketArea,
     dragLayer,
     sidePitch,
+    pocketZoom,
     rasterInfo,
     result,
     setResult,
@@ -204,6 +205,7 @@ export function App() {
       groups: undefined,
       edgesOnly: false,
       pocketAnchor: undefined,
+      pocketZoom,
       progress: 0,
       elapsedMs: 0,
       timePartial: false,
@@ -271,7 +273,9 @@ export function App() {
           pocketScale={effectivePocketScale(
             pocketSize,
             session.cols * session.rows,
+            pocketZoom,
           )}
+          pocketZoom={pocketZoom}
           pocketCount={pocketCount}
           sidePitch={sidePitch}
           maxColumns={maxColumns}

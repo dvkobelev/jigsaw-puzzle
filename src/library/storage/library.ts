@@ -54,6 +54,8 @@ export type Party = {
   elapsedMs?: number;
   // First visible piece in this party, independent of pocket layout.
   pocketAnchor?: number;
+  // Per-party magnification relative to the global base pocket size.
+  pocketZoom?: number;
   // Old saves have no recorded duration before the timing feature.
   timePartial?: boolean;
   updatedAt: number;

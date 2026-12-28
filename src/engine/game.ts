@@ -49,6 +49,7 @@ import {
   pocketLayout,
   pocketMetrics,
   validPocketSize,
+  validPocketZoom,
   clampPocketScroll,
   reflowPocketScroll,
   firstPocketIndex,
@@ -111,6 +112,8 @@ export function game(
     pocketArea?: HTMLElement;
     pocketEnabled?: boolean;
     pocketSize?: number;
+    pocketZoom?: number;
+    onPocketZoomChange?: (zoom: number) => void;
     renderQuality?: number;
     pixelAlignDrag?: boolean;
     rasterQuality?: number;
@@ -215,6 +218,7 @@ export function game(
   const pocket = options.pocket;
   const dragLayer = options.dragLayer;
   let pocketSize = validPocketSize(options.pocketSize);
+  let pocketZoom = validPocketZoom(options.pocketZoom);
   let pocketEnabled = !!pocket && !!options.pocketEnabled;
   let touchTolerance = validTouchTolerance(options.touchTolerance);
   let mouseTolerance = validMouseTolerance(options.mouseTolerance);
@@ -248,7 +252,7 @@ export function game(
   let lastPocketLayout: PocketLayout | undefined;
   function getPocketAnchor() {
     if (!pocketItems.length) return undefined;
-    if (!lastPocketLayout) {
+    if (!lastPocketLayout || initialPocketAnchor !== undefined) {
       return (
         pocketItems.find((g) => g.ids[0] === initialPocketAnchor)?.ids[0] ??
         pocketItems[0].ids[0]
@@ -304,6 +308,8 @@ export function game(
         last: Point;
         mode: "pending" | "scroll" | "drag" | "select";
         canBatch: boolean;
+        touch: boolean;
+        holdSelected?: boolean;
         hold?: ReturnType<typeof setTimeout>;
         held?: boolean;
         moved?: boolean;
@@ -312,6 +318,27 @@ export function game(
         samples?: PocketScrollSample[];
       }
     | undefined;
+  let pocketPinch:
+    | {
+        points: Map<number, Point>;
+        distance: number;
+        zoom: number;
+        anchor: number | undefined;
+      }
+    | undefined;
+  let wheelZoom: { anchor: number | undefined; last: number } | undefined;
+
+  function changePocketZoom(value: number, anchor = getPocketAnchor()) {
+    const next = validPocketZoom(value);
+    if (next === pocketZoom) return;
+    stopPocketFling();
+    clearPocketMotion();
+    pocketZoom = next;
+    initialPocketAnchor = anchor;
+    options.onPocketZoomChange?.(next);
+    requestPocket();
+  }
+
   function togglePocketSelection(group: Group) {
     if (pocketSelection.has(group)) pocketSelection.delete(group);
     else if (pocketSelection.size < pocketSelectionLimit)
@@ -1127,7 +1154,12 @@ export function game(
       e.clientY < rect.top + rect.height
     );
   }
-  function thumbnailMetrics(vertical: boolean, height: number) {
+  function thumbnailMetrics(
+    vertical: boolean,
+    height: number,
+    width = Infinity,
+    zoom = pocketZoom,
+  ) {
     return pocketMetrics(
       vertical,
       height,
@@ -1137,10 +1169,16 @@ export function game(
       maxShapeWidth,
       maxShapeHeight,
       tiles.length,
+      zoom,
+      width,
     );
   }
   function reportPocketPitch() {
-    options.onPocketPitch?.(thumbnailMetrics(true, Infinity).pitchX);
+    // The width preference is measured in unzoomed columns; zooming changes
+    // the number of visible columns, not the physical width of the pocket.
+    options.onPocketPitch?.(
+      thumbnailMetrics(true, Infinity, Infinity, 1).pitchX,
+    );
   }
   function currentPocketLayout(rect = pocketRect()) {
     if (!rect?.width || !rect.height) return undefined;
@@ -1148,6 +1186,7 @@ export function game(
     const { thumbnailScale, pitchX, pitchY } = thumbnailMetrics(
       vertical,
       rect.height,
+      rect.width,
     );
     const layout = {
       ...pocketLayout(
@@ -1402,6 +1441,7 @@ export function game(
     const thumbnail = thumbnailMetrics(
       pocket?.dataset.position === "right",
       rect.height,
+      rect.width,
     ).thumbnailScale;
     const distance = fieldDistance(transfer.pointer);
     const visualScale = transferScale(
@@ -1640,6 +1680,7 @@ export function game(
     request(false);
   }
   function scrollPocket(delta: number) {
+    wheelZoom = undefined;
     stopPocketFling();
     const layout = currentPocketLayout();
     if (!layout) return;
@@ -1676,7 +1717,7 @@ export function game(
     );
   }
   function zoom(factor: number, x = base.width / 2, y = base.height / 2) {
-    if (pointers.size || pocketGesture) return;
+    if (pointers.size || pocketGesture || pocketPinch) return;
     stopPocketFling();
     stopSettling();
     const at = { x, y };
@@ -1721,6 +1762,11 @@ export function game(
     pointers.clear();
     for (const id of ids)
       if (top.hasPointerCapture(id)) top.releasePointerCapture(id);
+    const pinchPointers = [...(pocketPinch?.points.keys() ?? [])];
+    pocketPinch = undefined;
+    wheelZoom = undefined;
+    for (const id of pinchPointers)
+      if (pocket?.hasPointerCapture(id)) pocket.releasePointerCapture(id);
     const gesture = pocketGesture;
     clearTimeout(gesture?.hold);
     pocketGesture = undefined;
@@ -1731,6 +1777,7 @@ export function game(
     if (e.pointerType === "touch") clearTimeout(pocketGesture?.hold);
     if (
       pocketGesture ||
+      pocketPinch ||
       e.button > 1 ||
       pointers.size >= 2 ||
       pointers.has(e.pointerId)
@@ -1979,7 +2026,8 @@ export function game(
   if (pocket) {
     pocket.oncontextmenu = (e) => e.preventDefault();
     pocket.onkeydown = (e) => {
-      if (!pocketEnabled || pocketGesture || pointers.size) return;
+      if (!pocketEnabled || pocketGesture || pocketPinch || pointers.size)
+        return;
       if (e.key === "Escape" && pocketSelection.size) {
         e.preventDefault();
         clearPocketSelection();
@@ -2008,7 +2056,20 @@ export function game(
     };
     pocket.onwheel = (e) => {
       e.preventDefault();
-      if (!pocketGesture && !pointers.size) {
+      if (pocketEnabled && !pocketGesture && !pocketPinch && !pointers.size) {
+        if (e.ctrlKey) {
+          if (!e.deltaY) return;
+          const now = performance.now();
+          if (!wheelZoom || now - wheelZoom.last > 250)
+            wheelZoom = { anchor: getPocketAnchor(), last: now };
+          wheelZoom.last = now;
+          stopSettling();
+          changePocketZoom(
+            pocketZoom * Math.exp(-Math.sign(e.deltaY) * 0.15),
+            wheelZoom.anchor,
+          );
+          return;
+        }
         const unit =
           e.deltaMode === 1
             ? 32
@@ -2022,10 +2083,42 @@ export function game(
       }
     };
     pocket.onpointerdown = (e) => {
-      if (pocketGesture && e.pointerType === "touch")
-        clearTimeout(pocketGesture.hold);
-      if (!pocketEnabled || pocketGesture || pointers.size || e.button !== 0)
+      if (!pocketEnabled || pocketPinch || pointers.size || e.button !== 0)
         return;
+      wheelZoom = undefined;
+      if (pocketGesture) {
+        const first = pocketGesture;
+        if (
+          !first.touch ||
+          e.pointerType !== "touch" ||
+          first.id === e.pointerId
+        )
+          return;
+        clearTimeout(first.hold);
+        // Undo only the selection created by this gesture, not a pre-existing selection.
+        if (first.holdSelected && first.group)
+          pocketSelection.delete(first.group);
+        cancelDrag();
+        stopPocketFling();
+        clearPocketMotion();
+        const point = { x: e.clientX, y: e.clientY };
+        pocketGesture = undefined;
+        pocketPinch = {
+          points: new Map([
+            [first.id, first.last],
+            [e.pointerId, point],
+          ]),
+          distance: Math.max(
+            1,
+            Math.hypot(point.x - first.last.x, point.y - first.last.y),
+          ),
+          zoom: pocketZoom,
+          anchor: getPocketAnchor(),
+        };
+        pocket.setPointerCapture(e.pointerId);
+        requestPocket();
+        return;
+      }
       stopPocketFling();
       const rect = pocketRect();
       const layout = currentPocketLayout(rect);
@@ -2057,6 +2150,7 @@ export function game(
         last: point,
         mode: mouse && e.ctrlKey ? "select" : "pending",
         canBatch: mouse || touch,
+        touch,
         group,
         anchor,
         samples:
@@ -2069,12 +2163,26 @@ export function game(
         gesture.hold = setTimeout(() => {
           if (pocketGesture !== gesture || gesture.mode !== "pending") return;
           gesture.held = true;
-          if (!pocketSelection.has(group)) togglePocketSelection(group);
+          if (!pocketSelection.has(group)) {
+            togglePocketSelection(group);
+            gesture.holdSelected = pocketSelection.has(group);
+          }
         }, pocketHoldDuration);
       }
       pocket.setPointerCapture(e.pointerId);
     };
     pocket.onpointermove = (e) => {
+      if (pocketPinch) {
+        const { points, distance, zoom, anchor } = pocketPinch;
+        if (!points.has(e.pointerId) || points.size !== 2) return;
+        points.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        const [a, b] = points.values();
+        changePocketZoom(
+          (zoom * Math.hypot(a.x - b.x, a.y - b.y)) / distance,
+          anchor,
+        );
+        return;
+      }
       const g = pocketGesture;
       if (!g || g.id !== e.pointerId || g.mode === "select") return;
       const dx = e.clientX - g.start.x,
@@ -2155,6 +2263,14 @@ export function game(
       g.last = { x: e.clientX, y: e.clientY };
     };
     pocket.onpointerup = (e) => {
+      if (pocketPinch) {
+        if (!pocketPinch.points.delete(e.pointerId)) return;
+        // The finger that remains after the pinch cannot drag, scroll or select.
+        if (!pocketPinch.points.size) pocketPinch = undefined;
+        if (pocket.hasPointerCapture(e.pointerId))
+          pocket.releasePointerCapture(e.pointerId);
+        return;
+      }
       const g = pocketGesture;
       if (!g || g.id !== e.pointerId) return;
       clearTimeout(g.hold);
@@ -2196,7 +2312,11 @@ export function game(
       }
     };
     pocket.onpointercancel = pocket.onlostpointercapture = (e) => {
-      if (pocketGesture?.id !== e.pointerId) return;
+      if (
+        pocketGesture?.id !== e.pointerId &&
+        !pocketPinch?.points.has(e.pointerId)
+      )
+        return;
       cancelDrag();
       clearPointers();
     };
@@ -2219,7 +2339,15 @@ export function game(
     )
       return;
     cancelDrag();
-    clearPointers();
+    // Increasing the bottom pocket changes the board height while the
+    // fingers are captured by the pocket. Do not interrupt that pinch.
+    if (!(
+      pocketPinch &&
+      viewport?.width === next.width &&
+      viewport.ratio === next.ratio &&
+      pocket?.dataset.position === "bottom"
+    ))
+      clearPointers();
     topDamage = undefined;
     for (const c of [base, top]) {
       c.width = next.width;
@@ -2314,6 +2442,7 @@ export function game(
       requestPocket();
     },
     getPocketAnchor,
+    getPocketZoom: () => pocketZoom,
     prepareForUpdate() {
       cancelDrag();
       clearPointers();

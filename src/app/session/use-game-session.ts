@@ -8,6 +8,7 @@ import {
 } from "react";
 import { useStore } from "jotai";
 import { game, type Group, type Picture } from "../../engine/game";
+import { validPocketZoom } from "../../engine/pocket/pocket";
 import type { RasterInfo } from "../../engine/rendering/raster";
 import { assemblyProgress, progressVersion } from "../../engine/board/progress";
 import {
@@ -46,6 +47,14 @@ export function useGameSession({
   const dragLayer = useRef<HTMLCanvasElement>(null);
   const board = useRef<ReturnType<typeof game> | null>(null);
   const [sidePitch, setSidePitch] = useState(76);
+  const [zoomState, setZoomState] = useState<{
+    session: Session;
+    value: number;
+  }>();
+  const pocketZoom =
+    zoomState?.session === session && zoomState
+      ? zoomState.value
+      : validPocketZoom(session?.pocketZoom);
   const [rasterInfo, setRasterInfo] = useState<RasterInfo>();
   const [result, setResult] = useState<Party>();
   const [pocketCount, setPocketCount] = useState(0);
@@ -57,10 +66,14 @@ export function useGameSession({
 
   // A new engine is created only for a new/restarted session, not for settings changes.
   useEffect(() => {
-    if (!session) return;
+    if (!session) {
+      setZoomState(undefined);
+      return;
+    }
     const initial = readGameSettings(store);
     const clock = playClock(session.elapsedMs);
     let latestParty: Party | undefined;
+    let currentPocketZoom = validPocketZoom(session.pocketZoom);
     let finished = false;
     let completionTimer: ReturnType<typeof setTimeout> | undefined;
     let pocketSaveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -76,12 +89,14 @@ export function useGameSession({
       if (!latestParty || finished) return;
       const elapsedMs = clock.read();
       const pocketAnchor = instance.getPocketAnchor();
+      const pocketZoom = instance.getPocketZoom();
       if (
         latestParty.elapsedMs === elapsedMs &&
-        latestParty.pocketAnchor === pocketAnchor
+        latestParty.pocketAnchor === pocketAnchor &&
+        latestParty.pocketZoom === pocketZoom
       )
         return;
-      const party = { ...latestParty, elapsedMs, pocketAnchor };
+      const party = { ...latestParty, elapsedMs, pocketAnchor, pocketZoom };
       latestParty = party;
       setParties((items) =>
         items.map((item) => (item.id === party.id ? party : item)),
@@ -151,6 +166,7 @@ export function useGameSession({
           progressVersion,
           elapsedMs,
           pocketAnchor,
+          pocketZoom: currentPocketZoom,
           timePartial,
           updatedAt: Date.now(),
         };
@@ -187,6 +203,13 @@ export function useGameSession({
         pocketArea: pocketArea.current!,
         pocketEnabled: initial.pocketEnabled,
         pocketSize: initial.pocketSize,
+        pocketZoom: currentPocketZoom,
+        onPocketZoomChange: (value) => {
+          currentPocketZoom = value;
+          setZoomState({ session, value });
+          clearTimeout(pocketSaveTimer);
+          if (!finished) pocketSaveTimer = setTimeout(checkpoint, 350);
+        },
         renderQuality: initial.renderQuality,
         pixelAlignDrag: initial.pixelAlignDrag,
         rasterQuality: initial.rasterQuality,
@@ -200,7 +223,11 @@ export function useGameSession({
         onPocketAnchorChange: (anchor) => {
           clearTimeout(pocketSaveTimer);
           pocketSaveTimer = undefined;
-          if (!finished && latestParty?.pocketAnchor !== anchor)
+          if (
+            !finished &&
+            (latestParty?.pocketAnchor !== anchor ||
+              latestParty?.pocketZoom !== currentPocketZoom)
+          )
             pocketSaveTimer = setTimeout(checkpoint, 350);
         },
         touchTolerance: initial.touchTolerance,
@@ -245,6 +272,7 @@ export function useGameSession({
     pocketArea,
     dragLayer,
     sidePitch,
+    pocketZoom,
     rasterInfo,
     result,
     setResult,

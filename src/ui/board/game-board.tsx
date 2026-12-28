@@ -14,6 +14,7 @@ export function GameBoard({
   pocketEnabled,
   pocketPosition,
   pocketScale,
+  pocketZoom,
   pocketCount,
   sidePitch,
   maxColumns,
@@ -32,6 +33,7 @@ export function GameBoard({
   pocketEnabled: boolean;
   pocketPosition: PocketPosition;
   pocketScale: number;
+  pocketZoom: number;
   pocketCount: number;
   sidePitch: number;
   maxColumns: number;
@@ -88,7 +90,11 @@ export function GameBoard({
             aria-valuemin={sidePitch}
             aria-valuemax={maxColumns * sidePitch}
             aria-valuenow={effectivePocketWidth}
-            aria-valuetext={`${effectiveColumns} ст.`}
+            aria-valuetext={
+              pocketZoom === 1
+                ? `${effectiveColumns} ст.`
+                : `${effectivePocketWidth} px`
+            }
             tabIndex={0}
             onPointerDown={(e) => {
               if (e.button !== 0 || pocketResize.current) return;
@@ -143,7 +149,7 @@ export function GameBoard({
             ref={pocket}
             data-position={pocketPosition}
             tabIndex={pocketEnabled ? 0 : -1}
-            title="Ctrl+клик или долгое касание — выбрать несколько деталей."
+            title="Ctrl+колесо или два пальца — масштаб кармана. Ctrl+клик или долгое касание — мультивыбор."
             aria-label={`Детали в кармане: ${pocketCount}. Прокрутка стрелками или колесом.`}
           />
         </div>

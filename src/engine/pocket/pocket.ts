@@ -27,14 +27,29 @@ export function maxPocketWidth(viewportWidth: number) {
 export const defaultPocketSize = 100;
 // The previous 110% is the new neutral size.
 export const pocketBaseScale = 1.1;
-export function effectivePocketScale(size: number, pieceCount: number) {
+export const defaultPocketZoom = 1;
+export function validPocketZoom(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(0.6, Math.min(2.5, Math.round(value * 20) / 20))
+    : defaultPocketZoom;
+}
+export function effectivePocketScale(
+  size: number,
+  pieceCount: number,
+  zoom = defaultPocketZoom,
+) {
   // Stable for the whole party; neither camera zoom nor the number of
   // pieces remaining in the pocket affects the logarithmic interpolation.
   const progress = Math.max(
     0,
     Math.min(1, Math.log(300 / Math.max(1, pieceCount)) / Math.log(300 / 24)),
   );
-  return pocketBaseScale * (validPocketSize(size) / 100) * (1 + 0.5 * progress);
+  return (
+    pocketBaseScale *
+    (validPocketSize(size) / 100) *
+    (1 + 0.5 * progress) *
+    validPocketZoom(zoom)
+  );
 }
 export function validPocketSize(value: unknown) {
   return typeof value === "number" && Number.isFinite(value)
@@ -50,8 +65,16 @@ export function pocketMetrics(
   maxShapeWidth: number,
   maxShapeHeight: number,
   pieceCount = 300,
+  zoom = defaultPocketZoom,
+  width = Infinity,
 ) {
-  const factor = effectivePocketScale(size, pieceCount);
+  const scale = effectivePocketScale(size, pieceCount, zoom);
+  // A fixed-width side pocket must always fit at least one full piece.
+  const unitPitch = Math.max(
+    66,
+    maxShapeWidth * Math.min(84 / spriteWidth, 88 / spriteHeight) + 6,
+  );
+  const factor = Math.min(scale, vertical ? width / unitPitch : height / 70);
   const thumbnailScale = Math.max(
     0,
     Math.min(
@@ -63,8 +86,11 @@ export function pocketMetrics(
   );
   return {
     thumbnailScale,
-    pitchX: Math.ceil(
-      Math.max(66 * factor, maxShapeWidth * thumbnailScale + 6 * factor),
+    pitchX: Math.min(
+      vertical ? Math.max(1, Math.floor(width)) : Infinity,
+      Math.ceil(
+        Math.max(66 * factor, maxShapeWidth * thumbnailScale + 6 * factor),
+      ),
     ),
     pitchY: Math.ceil(
       Math.max(66 * factor, maxShapeHeight * thumbnailScale + 6 * factor),

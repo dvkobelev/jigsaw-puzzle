@@ -1295,6 +1295,24 @@ assert.equal(
 flush();
 assert.equal(anchorChanges.at(-1), 0);
 assert.equal(anchorReports, 1, "scrolling does not report or save the groups");
+// A second pocket finger cancels a held piece, and the remaining finger
+// after the zoom cannot accidentally drop or select anything.
+const beforePinchAnchor = anchorGame.getPocketAnchor();
+const beforePinchReports = anchorReports;
+oldTray.onpointerdown(e(90, 50, 30));
+oldTray.onpointermove(e(90, 50, 0));
+oldTray.onpointerdown(e(91, 150, 0));
+oldTray.onpointermove(e(91, 220, 0));
+flush();
+assert.equal(anchorGame.getPocketZoom(), 1.7);
+assert.equal(anchorGame.getPocketAnchor(), beforePinchAnchor);
+oldTray.onpointerup(e(91, 220, 0));
+oldTray.onpointermove(e(90, 50, -150));
+oldTray.onpointerup(e(90, 50, -150));
+flush();
+assert.equal(anchorReports, beforePinchReports);
+assert.equal(oldTray.captures.size, 0);
+assert.equal(anchorGame.getPocketZoom(), 1.7);
 anchorGame.destroy();
 
 function reopenAnchor(anchor, vertical, width, height, size) {

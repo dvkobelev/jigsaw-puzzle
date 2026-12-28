@@ -62,8 +62,12 @@ assert.deepEqual(pocketCell(compact, 4, 10), { x: 79, y: 58 });
 console.log(
   "Pocket auto layout, columns, hit coordinates, scroll bounds and reflow passed",
 );
-const { pocketMetrics, validPocketSize, effectivePocketScale } =
-  await import("./pocket.ts");
+const {
+  pocketMetrics,
+  validPocketSize,
+  effectivePocketScale,
+  validPocketZoom,
+} = await import("./pocket.ts");
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8);
 near(effectivePocketScale(100, 300), 1.1);
 near(effectivePocketScale(100, 1000), 1.1);
@@ -87,6 +91,42 @@ assert.equal(
     .columns,
   3,
 );
+
+assert.equal(validPocketZoom(undefined), 1);
+assert.equal(validPocketZoom(0), 0.6);
+assert.equal(validPocketZoom(9), 2.5);
+assert.equal(validPocketZoom(1.13), 1.15);
+near(effectivePocketScale(100, 300, 2), 2.2);
+near(effectivePocketScale(120, 24, 1.5), 2.97);
+const zoomed = pocketMetrics(
+  true,
+  Infinity,
+  100,
+  170,
+  170,
+  148,
+  148,
+  300,
+  2,
+  300,
+);
+near(zoomed.thumbnailScale, regular.thumbnailScale * 2);
+const narrow = pocketMetrics(
+  true,
+  Infinity,
+  100,
+  170,
+  170,
+  148,
+  148,
+  300,
+  2.5,
+  120,
+);
+assert.ok(narrow.pitchX <= 120);
+assert.ok(narrow.thumbnailScale > regular.thumbnailScale);
+const short = pocketMetrics(false, 140, 150, 170, 170, 148, 148, 24, 2.5);
+assert.ok(short.thumbnailScale * 148 <= 140);
 
 // Removing the first piece slides its neighbours from the old visual cells.
 const removal = reflowPocketMotion(

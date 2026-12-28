@@ -4,7 +4,7 @@
   --pocket-space: 0px;
   background: #dfe3df;
   &.withPocket {
-    --pocket-space: calc(94px * var(--pocket-scale, 1));
+    --pocket-space: min(50%, calc(94px * var(--pocket-scale, 1)));
   }
   & > canvas {
     position: absolute;
@@ -61,12 +61,12 @@
 }
 @media (max-width: 680px) {
   .board.withPocket {
-    --pocket-space: calc(90px * var(--pocket-scale, 1));
+    --pocket-space: min(50%, calc(90px * var(--pocket-scale, 1)));
   }
 }
 @media (max-height: 480px) and (orientation: landscape) {
   .board.withPocket {
-    --pocket-space: calc(70px * var(--pocket-scale, 1));
+    --pocket-space: min(50%, calc(70px * var(--pocket-scale, 1)));
   }
 }
 
