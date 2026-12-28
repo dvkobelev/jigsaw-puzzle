@@ -154,10 +154,24 @@ try {
     (await bubble(option).boundingBox()).width;
   const bubbleColor = (option) =>
     bubble(option).evaluate((el) => getComputedStyle(el).backgroundColor);
+  const bubbleAlpha = (option) =>
+    bubble(option).evaluate((el) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = getComputedStyle(el).backgroundColor;
+      ctx.fillRect(0, 0, 1, 1);
+      return ctx.getImageData(0, 0, 1, 1).data[3];
+    });
   const slotSize = await childOptions[1].evaluate((el) => el.offsetWidth);
   const inactiveSize = await bubbleSize(childOptions[1]);
   const inactiveColor = await bubbleColor(childOptions[1]);
-  assert.ok(inactiveSize < slotSize * 0.8);
+  const bubbleWidth = await bubble(childOptions[1]).evaluate(
+    (el) => el.offsetWidth,
+  );
+  assert.ok(Math.abs(inactiveSize / bubbleWidth - 0.66) < 0.01);
+  assert.equal(await bubbleAlpha(childOptions[1]), 153);
+  assert.equal(await bubbleAlpha(childOptions[0]), 255);
   assert.notEqual(
     await bubble(childOptions[1]).evaluate(
       (el) => getComputedStyle(el).transitionDuration,
@@ -173,11 +187,15 @@ try {
     );
     return (
       bubble &&
+      bubble
+        .getAnimations()
+        .every((animation) => animation.playState === "finished") &&
       Math.abs(bubble.getBoundingClientRect().width - bubble.offsetWidth) < 1
     );
   });
   assert.ok((await bubbleSize(childOptions[1])) > inactiveSize * 1.3);
-  assert.equal(await bubbleColor(childOptions[1]), inactiveColor);
+  assert.notEqual(await bubbleColor(childOptions[1]), inactiveColor);
+  assert.equal(await bubbleAlpha(childOptions[1]), 255);
   assert.equal(
     await childOptions[1].evaluate((el) => el.offsetWidth),
     slotSize,
@@ -201,6 +219,8 @@ try {
     "0s",
   );
   assert.ok(Math.abs((await bubbleSize(childOptions[1])) - inactiveSize) < 1);
+  assert.equal(await bubbleColor(childOptions[1]), inactiveColor);
+  assert.equal(await bubbleAlpha(childOptions[1]), 153);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const before = await index();
   const firstPreview = await page

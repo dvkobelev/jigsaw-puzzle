@@ -71,6 +71,7 @@
   }
   &[aria-checked="true"] .gridBubble {
     transform: scale(1);
+    background-color: var(--difficulty-color);
   }
   &:focus-visible {
     outline: none;
@@ -89,9 +90,11 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  background: var(--difficulty-color);
-  transform: scale(0.72);
-  transition: transform 180ms ease-out;
+  background: color-mix(in srgb, var(--difficulty-color), transparent 40%);
+  transform: scale(0.66);
+  transition:
+    transform 180ms ease-out,
+    background-color 180ms ease-out;
   & strong {
     font-size: clamp(23px, 6.6vw, 28px);
     font-variant-numeric: tabular-nums;
