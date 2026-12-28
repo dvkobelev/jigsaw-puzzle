@@ -147,6 +147,8 @@ try {
     assert.equal(await currentRendering.textContent(), "Сейчас: 200%");
     const quality = dialog.getByLabel("Повышение чёткости мелких деталей");
     const info = dialog.getByText("Фактически:", { exact: false });
+    const target = dialog.getByLabel("Целевой размер мелких деталей");
+    assert.equal(await target.inputValue(), "128");
     const cacheInfo = dialog.getByText("Кэш деталей ≈", { exact: false });
     assert.deepEqual(await quality.locator("option").allTextContents(), [
       "Без увеличения",
@@ -166,6 +168,7 @@ try {
     const before = Date.now();
     await quality.selectOption({ label: "Без увеличения" });
     assert.equal(await percent(), 100);
+    assert.ok(await target.isDisabled());
     assert.match(await info.textContent(), /без увеличения/);
     await quality.selectOption({ label: "Максимальное" });
     assert.match(await info.textContent(), /увеличено/);
@@ -177,6 +180,13 @@ try {
       );
       assert.ok(cache <= 92);
     }
+    assert.ok(await target.isEnabled());
+    await target.selectOption("64");
+    assert.ok((await percent()) < enlarged);
+    await target.selectOption("256");
+    assert.ok((await percent()) >= enlarged);
+    await target.selectOption("128");
+    assert.equal(await percent(), enlarged);
     const budget = dialog.getByLabel("Лимит кэша деталей");
     await budget.selectOption(hasTouch ? "48" : "96");
     const increased = await percent();
@@ -192,6 +202,7 @@ try {
     await budget.selectOption("0");
     assert.equal(await percent(), enlarged);
     await budget.selectOption("12");
+    await target.selectOption("256");
     await dialog.getByRole("button", { name: "Закрыть" }).click();
     assert.equal(await tray.getAttribute("aria-label"), count);
     assert.equal(
@@ -201,6 +212,10 @@ try {
     assert.equal(
       await page.evaluate(() => localStorage.getItem("rasterBudget")),
       "12",
+    );
+    assert.equal(
+      await page.evaluate(() => localStorage.getItem("rasterTarget")),
+      "256",
     );
     assert.deepEqual(errors, []);
     console.log(

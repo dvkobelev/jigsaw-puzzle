@@ -15,6 +15,7 @@ export function readGameSettings(store: Store) {
     pocketSize: store.get(settings.pocketSize),
     renderQuality: store.get(settings.renderQuality),
     rasterQuality: store.get(settings.rasterQuality),
+    rasterTarget: store.get(settings.rasterTarget),
     rasterBudget: store.get(settings.rasterBudget),
     touchTolerance: store.get(settings.touchTolerance),
     mouseTolerance: store.get(settings.mouseTolerance),
@@ -32,6 +33,7 @@ export function bindGameSettings(
     | "setPocketSize"
     | "setRenderQuality"
     | "setRasterQuality"
+    | "setRasterTarget"
     | "setRasterBudget"
     | "setTouchTolerance"
     | "setMouseTolerance"
@@ -69,6 +71,7 @@ export function bindGameSettings(
     initial.rasterQuality,
     instance.setRasterQuality,
   );
+  watch(settings.rasterTarget, initial.rasterTarget, instance.setRasterTarget);
   watch(settings.rasterBudget, initial.rasterBudget, instance.setRasterBudget);
   watch(
     settings.touchTolerance,

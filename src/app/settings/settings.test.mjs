@@ -64,6 +64,7 @@ const expected = {
   pocketSize: 120,
   renderQuality: 0,
   rasterQuality: 200,
+  rasterTarget: 128,
   rasterBudget: 48,
 };
 const subscriptions = [];
@@ -87,6 +88,7 @@ store.set(settings.touchTolerance, 8);
 store.set(settings.overlapEffect, "both");
 store.set(settings.renderQuality, 100);
 store.set(settings.edgeGuard, 24);
+store.set(settings.rasterTarget, 256);
 assert.equal(values.get("surpriseImport"), "hidden");
 assert.equal(values.get("background"), "#123456");
 assert.equal(values.get("pocketEnabled"), "true");
@@ -96,7 +98,8 @@ assert.equal(values.get("overlapEffect"), "both");
 assert.equal(store.get(settings.pocketColumns), 4);
 assert.equal(values.get("renderQuality"), "100");
 assert.equal(values.get("edgeGuard"), "24");
-assert.equal(writes, 8);
+assert.equal(values.get("rasterTarget"), "256");
+assert.equal(writes, 9);
 assert.equal(store.get(settingsWriteErrors), 0);
 
 writeBlocked = true;
@@ -123,10 +126,12 @@ assert.equal(values.has("pocketSizeAdjustment"), false);
 assert.equal(reloadStore.get(reloaded.overlapEffect), "both");
 assert.equal(reloadStore.get(reloaded.renderQuality), 100);
 assert.equal(reloadStore.get(reloaded.edgeGuard), 24);
+assert.equal(reloadStore.get(reloaded.rasterTarget), 256);
 
 values.set("background", "invalid");
 values.set("touchTolerance", "invalid");
 values.set("rasterBudget", "999");
+values.set("rasterTarget", "999");
 values.set("renderQuality", "999");
 values.set("edgeGuard", "999");
 values.set("overlapEffect", "invalid");
@@ -136,6 +141,7 @@ const invalidStore = createStore();
 assert.equal(invalidStore.get(invalid.background), "#eceeeb");
 assert.equal(invalidStore.get(invalid.touchTolerance), 8);
 assert.equal(invalidStore.get(invalid.rasterBudget), 0);
+assert.equal(invalidStore.get(invalid.rasterTarget), 128);
 assert.equal(invalidStore.get(invalid.renderQuality), 0);
 assert.equal(invalidStore.get(invalid.edgeGuard), 0);
 assert.equal(invalidStore.get(invalid.overlapEffect), "off");

@@ -18,6 +18,7 @@ import {
 import {
   rasterDimensions,
   validRasterQuality,
+  validRasterTarget,
   validRasterBudget,
   type RasterInfo,
 } from "./rendering/raster";
@@ -111,6 +112,7 @@ export function game(
     pocketSize?: number;
     renderQuality?: number;
     rasterQuality?: number;
+    rasterTarget?: number;
     rasterBudget?: number;
     onRasterInfo?: (info: RasterInfo) => void;
     onPocketPitch?: (pitch: number) => void;
@@ -136,6 +138,7 @@ export function game(
   const mobileRaster = matchMedia("(pointer: coarse)").matches;
   let renderQuality = validRenderQuality(options.renderQuality);
   let rasterQuality = validRasterQuality(options.rasterQuality);
+  let rasterTarget = validRasterTarget(options.rasterTarget);
   let rasterBudget = validRasterBudget(options.rasterBudget);
   const dimensions = () =>
     rasterDimensions(
@@ -146,6 +149,7 @@ export function game(
       rasterQuality,
       mobileRaster,
       rasterBudget,
+      rasterTarget,
     );
   let raster = dimensions();
   function paintSprite({
@@ -2276,6 +2280,10 @@ export function game(
     },
     setRasterQuality(value: number) {
       rasterQuality = validRasterQuality(value);
+      rebuildRaster();
+    },
+    setRasterTarget(value: number) {
+      rasterTarget = validRasterTarget(value);
       rebuildRaster();
     },
     setRasterBudget(value: number) {

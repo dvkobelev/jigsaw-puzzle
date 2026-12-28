@@ -189,6 +189,7 @@ export function useGameSession({
         pocketSize: initial.pocketSize,
         renderQuality: initial.renderQuality,
         rasterQuality: initial.rasterQuality,
+        rasterTarget: initial.rasterTarget,
         rasterBudget: initial.rasterBudget,
         onRasterInfo: setRasterInfo,
         onPocketPitch: setSidePitch,

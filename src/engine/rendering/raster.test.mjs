@@ -3,6 +3,8 @@ import {
   rasterDimensions,
   validRasterQuality,
   defaultRasterQuality,
+  validRasterTarget,
+  defaultRasterTarget,
   validRasterBudget,
   autoRasterBudget,
   budgetMiB,
@@ -44,6 +46,23 @@ const lowerDesktop = rasterDimensions(315, 315, 180, 1000, 100, false, 24);
 assert.ok(lowerDesktop.scale < 1 && lowerDesktop.pixels <= 24_000_000);
 assert.deepEqual(rasterDimensions(74, 74, 40, 1000, 300, true, 0), mobile);
 console.log("Manual budget, auto defaults and desktop cap passed");
+
+assert.equal(validRasterTarget(undefined), defaultRasterTarget);
+assert.equal(validRasterTarget(999), defaultRasterTarget);
+assert.equal(validRasterTarget(256), 256);
+assert.equal(
+  rasterDimensions(400, 400, 220, 100, 300, false, 0, 384).scale,
+  384 / 220,
+);
+assert.equal(rasterDimensions(190, 190, 108, 100, 300, false, 0, 512).scale, 3);
+assert.equal(rasterDimensions(190, 190, 108, 100, 100, false, 0, 512).scale, 1);
+assert.equal(rasterDimensions(190, 190, 108, 100, 300, false, 0, 64).scale, 1);
+assert.ok(
+  rasterDimensions(315, 315, 180, 1000, 300, false, 48, 512).pixels <=
+    48_000_000,
+);
+assert.deepEqual(rasterDimensions(74, 74, 40, 1000, 300, true, 0, 512), mobile);
+console.log("Configurable raster target respects quality and memory caps");
 
 const { overviewRaster } = await import("./overview.ts");
 for (const mobile of [true, false]) {

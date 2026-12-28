@@ -6,6 +6,15 @@ export function validRasterQuality(value: unknown) {
     : defaultRasterQuality;
 }
 
+export const defaultRasterTarget = 128;
+export const rasterTargetOptions = [64, 128, 192, 256, 384, 512] as const;
+export function validRasterTarget(value: unknown): number {
+  return typeof value === "number" &&
+    rasterTargetOptions.some((option) => option === value)
+    ? value
+    : defaultRasterTarget;
+}
+
 // A zero value selects the existing device-specific automatic policy.
 // Manual values are real limits, including on desktop.
 export const rasterBudgetOptions = [0, 12, 24, 32, 48, 64, 96, 128] as const;
@@ -30,12 +39,13 @@ export function rasterDimensions(
   quality: number,
   mobile: boolean,
   budgetSetting = 0,
+  targetSetting = defaultRasterTarget,
 ) {
-  // Upsample only small pieces. 128 px is the target for the unpadded
+  // Upsample only small pieces. The target applies to the unpadded
   // shorter side, not a limit on the resolution of larger originals.
   const desired = Math.min(
     validRasterQuality(quality) / 100,
-    Math.max(1, 128 / pieceSide),
+    Math.max(1, validRasterTarget(targetSetting) / pieceSide),
   );
   const manualBudget = validRasterBudget(budgetSetting);
   const budget = (manualBudget || autoRasterBudget(mobile)) * 1_000_000;

@@ -18,6 +18,7 @@ import {
 } from "../../engine/pocket/pocket";
 import {
   validRasterQuality,
+  validRasterTarget,
   validRasterBudget,
 } from "../../engine/rendering/raster";
 import { validRenderQuality } from "../../engine/rendering/display";
@@ -124,6 +125,7 @@ export const settings = {
   ),
   renderQuality: numberSettingAtom("renderQuality", validRenderQuality),
   rasterQuality: numberSettingAtom("rasterQuality", validRasterQuality),
+  rasterTarget: numberSettingAtom("rasterTarget", validRasterTarget),
   rasterBudget: numberSettingAtom("rasterBudget", validRasterBudget),
 };
 

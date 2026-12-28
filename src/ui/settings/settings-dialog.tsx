@@ -19,6 +19,8 @@ import { defaultSnapTolerance } from "../../engine/board/assembly";
 import { validPocketMode, defaultPocketSize } from "../../engine/pocket/pocket";
 import {
   defaultRasterQuality,
+  defaultRasterTarget,
+  rasterTargetOptions,
   autoRasterBudget,
   budgetMiB,
   rasterBudgetOptions,
@@ -79,6 +81,7 @@ export function SettingsDialog({
   const dpr = useSyncExternalStore(watchDeviceRatio, deviceRatio);
   const actualRenderQuality = Math.round(renderRatio(renderQuality, dpr) * 100);
   const [rasterQuality, changeRasterQuality] = useAtom(settings.rasterQuality);
+  const [rasterTarget, changeRasterTarget] = useAtom(settings.rasterTarget);
   const [rasterBudget, changeRasterBudget] = useAtom(settings.rasterBudget);
   const pocketSize = useAtomValue(settings.pocketSize);
   const changePocketSize = useSetAtom(changePocketSizeAtom);
@@ -235,9 +238,8 @@ export function SettingsDialog({
             ))}
           </select>
           <small id="raster-quality-hint">
-            Улучшает чёткость контура и рельефа при приближении, если короткая
-            сторона детали меньше 128 px. Крупные детали не увеличиваются. Более
-            высокие уровни могут требовать больше памяти, но не добавляют
+            Улучшает чёткость контура и рельефа при приближении. Уровень задаёт
+            максимальное увеличение разрешения текстуры, но не добавляет
             подробностей исходной фотографии.
           </small>
           {activeGame && rasterInfo && (
@@ -251,6 +253,29 @@ export function SettingsDialog({
               · {rasterInfo.width} × {rasterInfo.height} px
             </small>
           )}
+        </div>
+        <div className={settingsStyles.touchSetting}>
+          <label htmlFor="raster-target">Целевой размер мелких деталей</label>
+          <select
+            id="raster-target"
+            className={settingsStyles.settingSelect}
+            value={rasterTarget}
+            disabled={rasterQuality === 100}
+            aria-describedby="raster-target-hint"
+            onChange={(e) => changeRasterTarget(Number(e.target.value))}
+          >
+            {rasterTargetOptions.map((value) => (
+              <option key={value} value={value}>
+                {value} px
+                {value === defaultRasterTarget ? " (по умолчанию)" : ""}
+              </option>
+            ))}
+          </select>
+          <small id="raster-target-hint">
+            Короткая сторона детали увеличивается до этого размера с учётом
+            выбранного уровня чёткости и лимита кэша. Детали крупнее цели не
+            увеличиваются.
+          </small>
         </div>
         <div className={settingsStyles.touchSetting}>
           <label htmlFor="raster-budget">Лимит кэша деталей</label>
