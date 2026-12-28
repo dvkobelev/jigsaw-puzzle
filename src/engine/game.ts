@@ -305,7 +305,6 @@ export function game(
     ...tiles.map(({ bounds }) => bounds.bottom - bounds.top),
   );
   const pocketSelectionLimit = 24;
-  const pocketHoldDuration = 500;
   const pocketHoldSlop = 8;
   const pocketSelection = new Set<Group>();
   type PocketBatch = { others: Group[]; step: number };
@@ -319,9 +318,7 @@ export function game(
         mode: "pending" | "scroll" | "drag" | "select" | "inspect";
         canBatch: boolean;
         touch: boolean;
-        holdSelected?: boolean;
         hold?: ReturnType<typeof setTimeout>;
-        held?: boolean;
         moved?: boolean;
         group?: Group;
         anchor?: Point;
@@ -449,7 +446,7 @@ export function game(
         pointer: Point;
         anchor: Point;
         distance: number;
-        inspected?: { from: TransferPose; pointer: Point; start: number };
+        inspected?: { from: TransferPose; pointer: Point };
       }
     | undefined;
   let settling:
@@ -1465,11 +1462,12 @@ export function game(
       scale: scale * css,
     };
   }
-  function transferPose(now = performance.now()): TransferPose | undefined {
+  function transferPose(): TransferPose | undefined {
     if (!drag || !transfer) return undefined;
     const board = boardPose(drag);
     if (transfer.inspected) {
-      const { from, pointer, start } = transfer.inspected;
+      const { from, pointer } = transfer.inspected;
+      const rect = dragLayer?.parentElement?.getBoundingClientRect();
       return inspectionDragPose(
         from,
         pointer,
@@ -1479,7 +1477,11 @@ export function game(
           y: transfer.pointer.y - (transfer.anchor.y + pad) * board.scale,
           scale: board.scale,
         },
-        reducedMotion ? 1 : (now - start) / inspectionDuration,
+        fieldDistance(transfer.pointer) /
+          (reducedMotion ? 1 : transfer.distance),
+        rect?.width && rect.height
+          ? { width: spriteWidth, height: spriteHeight, rect }
+          : undefined,
       );
     }
     const rect = pocketRect();
@@ -1588,18 +1590,21 @@ export function game(
       return;
     }
     const handoff = transfer?.inspected;
-    const t = reducedMotion
-      ? 1
-      : (now - (handoff?.start ?? inspection.start)) / inspectionDuration;
+    const t = handoff
+      ? fieldDistance(transfer!.pointer) /
+        (reducedMotion ? 1 : transfer!.distance)
+      : reducedMotion
+        ? 1
+        : (now - inspection.start) / inspectionDuration;
     if (t >= 1 && inspection.returning) {
       stopInspection();
       return;
     }
     const pose = handoff
-      ? transferPose(now)!
+      ? transferPose()!
       : inspectionPose(inspection.from, inspection.to, t);
     // A highly zoomed board may need more pixels than the inspection preview.
-    if (handoff && drag && boardPose(drag).scale > inspection.targetScale) {
+    if (handoff && drag && pose.scale > inspection.targetScale) {
       inspection.targetScale = boardPose(drag).scale;
       inspection.painted = false;
     }
@@ -1653,7 +1658,7 @@ export function game(
     dragLayer.style.filter = shadow
       ? `drop-shadow(0 3px 6px rgba(0,0,0,${shadow}))`
       : "";
-    if (t < 1) request(false);
+    if (!handoff && t < 1) request(false);
   }
   function paintTransfer(now: number) {
     if (!dragLayer) return;
@@ -1663,7 +1668,7 @@ export function game(
     }
     let group = drag;
     let batch = pocketBatch;
-    let pose = transferPose(now);
+    let pose = transferPose();
     if (settling && !pose) {
       group = settling.group;
       batch = settling.batch;
@@ -2312,10 +2317,8 @@ export function game(
         )
           return;
         clearTimeout(first.hold);
-        // Undo only the selection created by this gesture, not a pre-existing selection.
-        if (first.holdSelected && first.group)
-          pocketSelection.delete(first.group);
         cancelDrag();
+        stopInspection();
         stopPocketFling();
         clearPocketMotion();
         const point = { x: e.clientX, y: e.clientY };
@@ -2346,7 +2349,10 @@ export function game(
       const touch = e.pointerType === "touch";
       const group = pickPocket(point, rect, layout, touch);
       const mouse = e.pointerType === "mouse";
-      if (mouse && !e.ctrlKey && (!group || !pocketSelection.has(group)))
+      if (
+        touch ||
+        (mouse && !e.ctrlKey && (!group || !pocketSelection.has(group)))
+      )
         clearPocketSelection();
       let anchor: Point | undefined;
       if (group && layout.thumbnailScale > 0) {
@@ -2367,7 +2373,7 @@ export function game(
         start: point,
         last: point,
         mode: mouse && e.ctrlKey ? "select" : "pending",
-        canBatch: mouse || touch,
+        canBatch: mouse,
         touch,
         group,
         anchor,
@@ -2376,7 +2382,7 @@ export function game(
             ? [{ scroll: pocketScroll, time: e.timeStamp }]
             : undefined,
       };
-      if (mouse && !e.ctrlKey && group && dragLayer) {
+      if ((touch || (mouse && !e.ctrlKey)) && group && dragLayer) {
         const gesture = pocketGesture;
         gesture.hold = setTimeout(() => {
           if (
@@ -2390,16 +2396,6 @@ export function game(
             gesture.inspectPoint = gesture.last;
           }
         }, inspectionHoldDuration);
-      } else if (touch && group) {
-        const gesture = pocketGesture;
-        gesture.hold = setTimeout(() => {
-          if (pocketGesture !== gesture || gesture.mode !== "pending") return;
-          gesture.held = true;
-          if (!pocketSelection.has(group)) {
-            togglePocketSelection(group);
-            gesture.holdSelected = pocketSelection.has(group);
-          }
-        }, pocketHoldDuration);
       }
       pocket.setPointerCapture(e.pointerId);
     };
@@ -2495,7 +2491,6 @@ export function game(
                             inspectionDuration,
                     ),
                     pointer: g.inspectPoint,
-                    start: performance.now(),
                   }
                 : undefined,
           };
@@ -2586,17 +2581,6 @@ export function game(
           pocketFling = { velocity, last: performance.now() };
           requestPocket();
         }
-      } else if (
-        g.mode === "pending" &&
-        e.pointerType === "touch" &&
-        pocketSelection.size &&
-        !g.held &&
-        !g.moved &&
-        Math.hypot(e.clientX - g.start.x, e.clientY - g.start.y) <=
-          pocketHoldSlop
-      ) {
-        if (g.group) togglePocketSelection(g.group);
-        else clearPocketSelection();
       }
     };
     pocket.onpointercancel = pocket.onlostpointercapture = (e) => {

@@ -349,57 +349,19 @@ try {
       assert.equal(await count(), initial, "selection does not move pieces");
       await tray.press("Escape");
     }
-    {
+    if (right) {
       const picked = (await slots())
         .filter((slot) => {
           const point = pointFor(slot);
-          return right
-            ? point.y > box.y + 40 && point.y < box.y + box.height - 40
-            : point.x > box.x && point.x < box.x + box.width;
+          return point.y > box.y + 40 && point.y < box.y + box.height - 40;
         })
         .slice(0, 3);
       assert.equal(picked.length, 3);
       const anchor = pointFor(picked[0]);
-      if (right) {
-        await page.keyboard.down("Control");
-        for (const slot of picked) await click(pointFor(slot));
-        await click(pointFor(picked[2]));
-        await page.keyboard.up("Control");
-      } else {
-        const tap = async (point) => {
-          await down(point);
-          await up();
-        };
-        const selected = () => tray.evaluate((c) => c._selectedCount);
-        await tap(anchor);
-        assert.equal(
-          await selected(),
-          0,
-          "ordinary taps do not start selection",
-        );
-        await down(anchor);
-        await cdp.send("Input.dispatchTouchEvent", {
-          type: "touchCancel",
-          touchPoints: [],
-        });
-        await page.waitForTimeout(550);
-        assert.equal(await selected(), 0, "cancelled hold does not select");
-        await down(anchor);
-        await page.waitForFunction(
-          () =>
-            document.querySelector("[data-testid=pocket-track] canvas")
-              ._selectedCount === 1,
-        );
-        await up();
-        await tap(pointFor(picked[1]));
-        await tap(pointFor(picked[2]));
-        await tap(pointFor(picked[2]));
-        await page.waitForFunction(
-          () =>
-            document.querySelector("[data-testid=pocket-track] canvas")
-              ._selectedCount === 2,
-        );
-      }
+      await page.keyboard.down("Control");
+      for (const slot of picked) await click(pointFor(slot));
+      await click(pointFor(picked[2]));
+      await page.keyboard.up("Control");
       const destination = right
         ? { x: box.x - 90, y: anchor.y }
         : { x: anchor.x, y: box.y - 90 };

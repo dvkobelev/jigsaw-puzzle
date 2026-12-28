@@ -18,7 +18,7 @@ export function transferScale(
   return pocketScale + (boardScale - pocketScale) * blend;
 }
 
-export const inspectionHoldDuration = 350;
+export const inspectionHoldDuration = 700;
 export const inspectionDuration = 220;
 
 // Keep the cell reserved until the piece has substantially left its position.
@@ -40,21 +40,34 @@ export function inspectionTarget(
     (rect.width - 2 * margin) / width,
     (rect.height - 2 * margin) / height,
   );
+  return clampInspectionPose(
+    {
+      scale,
+      x: from.x + (width * (from.scale - scale)) / 2,
+      y: from.y + (height * (from.scale - scale)) / 2,
+    },
+    width,
+    height,
+    rect,
+  );
+}
+
+export function clampInspectionPose(
+  pose: Pose,
+  width: number,
+  height: number,
+  rect: { left: number; top: number; width: number; height: number },
+): Pose {
+  const margin = Math.min(8, rect.width / 4, rect.height / 4);
   return {
-    scale,
+    ...pose,
     x: Math.max(
       rect.left + margin,
-      Math.min(
-        rect.left + rect.width - margin - width * scale,
-        from.x + (width * (from.scale - scale)) / 2,
-      ),
+      Math.min(rect.left + rect.width - margin - width * pose.scale, pose.x),
     ),
     y: Math.max(
       rect.top + margin,
-      Math.min(
-        rect.top + rect.height - margin - height * scale,
-        from.y + (height * (from.scale - scale)) / 2,
-      ),
+      Math.min(rect.top + rect.height - margin - height * pose.scale, pose.y),
     ),
   };
 }
@@ -75,13 +88,26 @@ export function inspectionDragPose(
   pointer: { x: number; y: number },
   board: Pose,
   progress: number,
+  bounds?: {
+    width: number;
+    height: number;
+    rect: { left: number; top: number; width: number; height: number };
+  },
 ): Pose {
+  const translated = {
+    ...from,
+    x: from.x + pointer.x - origin.x,
+    y: from.y + pointer.y - origin.y,
+  };
   return inspectionPose(
-    {
-      ...from,
-      x: from.x + pointer.x - origin.x,
-      y: from.y + pointer.y - origin.y,
-    },
+    bounds
+      ? clampInspectionPose(
+          translated,
+          bounds.width,
+          bounds.height,
+          bounds.rect,
+        )
+      : translated,
     board,
     progress,
   );

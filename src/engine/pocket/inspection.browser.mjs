@@ -6,11 +6,32 @@ const browser = await chromium.launch({
 });
 const url = process.argv[2] || "http://127.0.0.1:4173/jigsaw-puzzle/";
 try {
-  for (const viewport of [
-    { width: 820, height: 1000 },
-    { width: 1200, height: 760 },
+  for (const { viewport, touch = false } of [
+    { viewport: { width: 820, height: 1000 } },
+    { viewport: { width: 1200, height: 760 } },
+    { viewport: { width: 390, height: 844 }, touch: true },
+    { viewport: { width: 960, height: 540 }, touch: true },
   ]) {
-    const page = await browser.newPage({ viewport, deviceScaleFactor: 2 });
+    const page = await browser.newPage({
+      viewport,
+      deviceScaleFactor: 2,
+      hasTouch: touch,
+      isMobile: touch,
+    });
+    const cdp = touch ? await page.context().newCDPSession(page) : undefined;
+    const touchEvent = (type, points) =>
+      cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+    const down = async (p) => {
+      if (touch) await touchEvent("touchStart", [p]);
+      else {
+        await page.mouse.move(p.x, p.y);
+        await page.mouse.down();
+      }
+    };
+    const up = () => (touch ? touchEvent("touchEnd", []) : page.mouse.up());
+    const dragMove = (p) =>
+      touch ? touchEvent("touchMove", [p]) : page.mouse.move(p.x, p.y);
+
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.addInitScript(() => {
@@ -18,10 +39,19 @@ try {
       let next = 0;
       const draw = CanvasRenderingContext2D.prototype.drawImage;
       const clear = CanvasRenderingContext2D.prototype.clearRect;
+      const stroke = CanvasRenderingContext2D.prototype.strokeRect;
+      CanvasRenderingContext2D.prototype.strokeRect = function (...args) {
+        if (isPocket(this.canvas))
+          this.canvas._selected = (this.canvas._selected ?? 0) + 1;
+        return stroke.apply(this, args);
+      };
       const isPocket = (canvas) =>
         canvas.parentElement?.matches("[data-testid=pocket-track]");
       CanvasRenderingContext2D.prototype.clearRect = function (...args) {
-        if (isPocket(this.canvas)) this.canvas._slots = [];
+        if (isPocket(this.canvas)) {
+          this.canvas._slots = [];
+          this.canvas._selected = 0;
+        }
         return clear.apply(this, args);
       };
       CanvasRenderingContext2D.prototype.drawImage = function (src, ...args) {
@@ -77,9 +107,14 @@ try {
     const others = (slot, list) => list.filter((s) => s.id !== slot.id);
     for (const slot of [full[0], full.at(-1)]) {
       const p = point(slot);
-      await page.mouse.move(p.x, p.y);
-      await page.mouse.down();
-      await page.mouse.move(p.x + 2, p.y - 2);
+      await down(p);
+      await dragMove({ x: p.x + 2, y: p.y - 2 });
+      await page.waitForTimeout(430);
+      assert.equal(
+        await layer.evaluate((c) => c.width),
+        0,
+        "hold delay is longer than 350ms",
+      );
       await page.waitForFunction(
         () => document.querySelector("[data-testid=drag-layer]").width > 0,
       );
@@ -102,6 +137,11 @@ try {
         "other slots stay fixed",
       );
       assert.equal(await tray.getAttribute("aria-label"), count);
+      assert.equal(
+        await tray.evaluate((c) => c._selected),
+        0,
+        "inspection does not select pieces",
+      );
       const raster = await layer.evaluate((c) => ({
         width: c.width,
         height: c.height,
@@ -112,7 +152,7 @@ try {
         "preview uses physical resolution",
       );
       assert.ok(raster.draws > 0, "preview drawn directly from source");
-      await page.mouse.up();
+      await up();
       await page.waitForTimeout(75);
       const returning = await layer.boundingBox();
       assert.ok(returning.width > slot.width && returning.width < large.width);
@@ -133,9 +173,8 @@ try {
     const first = full[0];
     const p = point(first);
     const move = (d) =>
-      page.mouse.move(p.x - (right ? d : 0), p.y - (right ? 0 : d));
-    await page.mouse.move(p.x, p.y);
-    await page.mouse.down();
+      dragMove({ x: p.x - (right ? d : 0), y: p.y - (right ? 0 : d) });
+    await down(p);
     await move(10);
     await page.waitForTimeout(100);
     assert.deepEqual(
@@ -143,12 +182,11 @@ try {
       others(first, initial),
       "small drag reserves cell",
     );
-    await page.mouse.up();
+    await up();
     await page.waitForTimeout(250);
     assert.deepEqual(await slots(), initial, "small drop keeps order");
     const inspect = async () => {
-      await page.mouse.move(p.x, p.y);
-      await page.mouse.down();
+      await down(p);
       await page.waitForFunction(
         () => document.querySelector("[data-testid=drag-layer]").width > 0,
       );
@@ -172,15 +210,11 @@ try {
     await page.waitForTimeout(70);
     const mid = await layer.boundingBox();
     await page.waitForTimeout(200);
-    const boardSize = await layer.boundingBox();
+    const overPocketLong = await layer.boundingBox();
     assert.ok(
-      Math.abs(boardSize.width - first.width) > 5,
-      "test needs distinct board and pocket sizes",
-    );
-    assert.ok(
-      mid.width >= Math.min(large.width, boardSize.width) - 1 &&
-        mid.width <= Math.max(large.width, boardSize.width) + 1,
-      "direct interpolation from inspection to board size",
+      Math.abs(mid.width - large.width) < 1 &&
+        Math.abs(overPocketLong.width - large.width) < 1,
+      "inspection size stays constant above pocket",
     );
     assert.deepEqual(
       await slots(),
@@ -192,7 +226,7 @@ try {
       "handoff reuses high-resolution preview, rebuilding at most once",
     );
     // Early release returns to the original slot, even after handoff.
-    await page.mouse.up();
+    await up();
     await page.waitForTimeout(70);
     assert.ok(await layer.evaluate((c) => c.width > 0));
     await page.waitForFunction(
@@ -203,20 +237,78 @@ try {
       initial,
       "short inspected drag keeps order",
     );
+    if (touch) {
+      // A second finger cancels the active inspection and hands the pocket
+      // back to the existing pinch gesture. No piece is moved or selected.
+      await inspect();
+      const second = right
+        ? { x: p.x, y: p.y + 100 }
+        : { x: p.x + 100, y: p.y };
+      await touchEvent("touchStart", [
+        { ...p, id: 0 },
+        { ...second, id: 1 },
+      ]);
+      await page.waitForFunction(
+        () => document.querySelector("[data-testid=drag-layer]").width === 0,
+      );
+      await up();
+      assert.equal(await tray.evaluate((c) => c._selected), 0);
+      assert.deepEqual(
+        await slots(),
+        initial,
+        "pinch cancels active inspection",
+      );
+      await touchEvent("touchStart", [p]);
+      await touchEvent("touchCancel", []);
+      await page.waitForTimeout(750);
+      assert.equal(
+        await layer.evaluate((c) => c.width),
+        0,
+        "cancelled hold stays cancelled",
+      );
+    }
     await inspect();
     await move(14);
-    await page.waitForTimeout(260);
+    await page.waitForTimeout(70);
     const overPocket = await layer.boundingBox();
+    const edge = right ? box.x : box.y;
+    const crossing = (d) =>
+      dragMove(right ? { x: edge - d, y: p.y } : { x: p.x, y: edge - d });
+    await crossing(-1);
+    await page.waitForTimeout(70);
+    assert.ok(
+      Math.abs((await layer.boundingBox()).width - overPocket.width) < 1,
+      "zoom stays unchanged up to pocket boundary",
+    );
+    await crossing(32);
+    await page.waitForTimeout(70);
+    const middle = await layer.boundingBox();
+    await crossing(90);
+    await page.waitForTimeout(70);
+    const overField = await layer.boundingBox();
+    assert.ok(
+      Math.abs(overField.width - overPocket.width) > 5,
+      "test needs distinct board and inspection sizes",
+    );
+    assert.ok(
+      middle.width > Math.min(overField.width, overPocket.width) &&
+        middle.width < Math.max(overField.width, overPocket.width),
+      "direct interpolation to board scale on field side",
+    );
+    await crossing(-1);
+    await page.waitForTimeout(70);
+    assert.ok(
+      Math.abs((await layer.boundingBox()).width - overPocket.width) < 1,
+      "returning above pocket restores inspection size",
+    );
     const target = {
       x: gameBoard.x + gameBoard.width / 2,
       y: gameBoard.y + gameBoard.height / 2,
     };
-    await page.mouse.move(target.x, target.y, { steps: 3 });
+    await dragMove(target);
     await page.waitForTimeout(80);
-    const overField = await layer.boundingBox();
     assert.ok(
-      Math.abs(overField.width - overPocket.width) < 1,
-      "crossing pocket boundary does not change board-sized piece",
+      Math.abs((await layer.boundingBox()).width - overField.width) < 1,
     );
     assert.notDeepEqual(
       await slots(),
@@ -228,7 +320,7 @@ try {
       count,
       "membership remains committed only on release",
     );
-    await page.mouse.up();
+    await up();
     await page.waitForTimeout(250);
     assert.equal(
       Number((await tray.getAttribute("aria-label")).match(/\d+/)[0]),
@@ -236,19 +328,18 @@ try {
     );
     assert.equal(await layer.evaluate((c) => c.width), 0);
     // Pick it up on the board: its ordinary board sprite has the same size.
-    await page.mouse.move(target.x, target.y);
-    await page.mouse.down();
-    await page.mouse.move(target.x + 3, target.y + 3);
+    await down(target);
+    await dragMove({ x: target.x + 3, y: target.y + 3 });
     await page.waitForTimeout(80);
     const ordinary = await layer.boundingBox();
     assert.ok(
       Math.abs(ordinary.width - overField.width) < 4,
       "inspected drag reaches actual board scale",
     );
-    await page.mouse.up();
+    await up();
     assert.deepEqual(errors, []);
     console.log(
-      `${right ? "Right" : "Bottom"}: smooth inspection, viewport clamp, high resolution, reserved slots, direct board handoff and delayed reflow passed`,
+      `${touch ? "Touch" : "Mouse"} ${right ? "Right" : "Bottom"}: smooth inspection, viewport clamp, high resolution, reserved slots, direct board handoff and delayed reflow passed`,
     );
     await page.close();
   }

@@ -6,6 +6,7 @@ import {
   inspectionTarget,
   inspectionPose,
   inspectionDragPose,
+  inspectionHoldDuration,
   pocketReleaseDistance,
 } from "./transfer.ts";
 assert.equal(alignToPhysicalPixel(10.3, 1), 10);
@@ -90,4 +91,30 @@ for (const target of [0.4, 2, 4]) {
 }
 console.log(
   "Inspected piece goes directly to board scale, while tracking pointer movement",
+);
+
+assert.equal(inspectionHoldDuration, 700);
+assert.equal(
+  inspectionDragPose(inspected, origin, pointer, board, -1).scale,
+  inspected.scale,
+);
+const clampedDrag = inspectionDragPose(
+  inspected,
+  origin,
+  { x: 999, y: 999 },
+  board,
+  -1,
+  {
+    width: 100,
+    height: 80,
+    rect: { left: 0, top: 0, width: 400, height: 300 },
+  },
+);
+assert.deepEqual(clampedDrag, { x: 92, y: 52, scale: 3 });
+assert.deepEqual(
+  inspectionDragPose(inspected, origin, pointer, board, 2),
+  board,
+);
+console.log(
+  "Inspection stays zoomed over the pocket and fits near screen edges",
 );
