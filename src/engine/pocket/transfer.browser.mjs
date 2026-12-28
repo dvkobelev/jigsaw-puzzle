@@ -1,5 +1,6 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
+import { touchPocketLift } from "./transfer.ts";
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
 });
@@ -235,6 +236,12 @@ try {
       first.width,
       "size stays constant up to the boundary",
     );
+    check(
+      (position(-2).y - edgeInside.y) / edgeInside.height,
+      0.52,
+      "no lift inside pocket",
+      0.02,
+    );
     const middle = await move(position(32));
     const shifted = (await tray.evaluate((c) => c._slots)).find(
       (slot) => slot.id === neighbour.id,
@@ -260,15 +267,31 @@ try {
       0.02,
     );
     check(
-      (position(32).y - middle.y) / middle.height,
+      (position(32).y - (right ? 0 : touchPocketLift / 2) - middle.y) /
+        middle.height,
       0.52,
       "vertical anchor",
       0.02,
     );
+    check(
+      (position(90).y - (right ? 0 : touchPocketLift) - full.y) / full.height,
+      0.52,
+      "full field lift",
+      0.02,
+    );
+    // Returning during the same touch gesture removes the lift.
+    const back = await move(position(-2));
+    check(
+      (position(-2).y - back.y) / back.height,
+      0.52,
+      "lift reverses over pocket",
+      0.02,
+    );
+    const beforeTranslation = await move(position(90));
     const translated = await move(position(100));
     assert.equal(
       translated.draws,
-      full.draws,
+      beforeTranslation.draws,
       "board movement reuses the bitmap",
     );
     await move(position(90));
@@ -281,7 +304,10 @@ try {
       "idle layer releases its bitmap",
     );
     // Pick the exact board piece again and return it at a different slot.
-    await down(position(90));
+    await down({
+      ...position(90),
+      y: position(90).y - (right ? 0 : touchPocketLift),
+    });
     const comingBack = await move(position(32));
     assert.ok(comingBack, "board piece picked");
     check(

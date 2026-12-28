@@ -14,6 +14,7 @@ import {
   alignToPhysicalPixel,
   transferDistance,
   transferScale,
+  touchPocketLift,
   transferSettleDuration,
   inspectionHoldDuration,
   inspectionDuration,
@@ -446,7 +447,8 @@ export function game(
         pointer: Point;
         anchor: Point;
         distance: number;
-        inspected?: { from: TransferPose; pointer: Point };
+        touch?: boolean;
+        inspected?: { from: TransferPose; pointer: Point; start: number };
       }
     | undefined;
   let settling:
@@ -1462,48 +1464,63 @@ export function game(
       scale: scale * css,
     };
   }
-  function transferPose(): TransferPose | undefined {
+  function transferPointer(): Point {
+    const { pointer, touch, distance } = transfer!;
+    return {
+      x: pointer.x,
+      y:
+        pointer.y -
+        (touch
+          ? transferScale(
+              0,
+              touchPocketLift,
+              fieldDistance(pointer),
+              reducedMotion ? 1 : distance,
+            )
+          : 0),
+    };
+  }
+  function transferPose(now = performance.now()): TransferPose | undefined {
     if (!drag || !transfer) return undefined;
     const board = boardPose(drag);
+    const rect = pocketRect();
+    const distance = fieldDistance(transfer.pointer);
+    const threshold = reducedMotion ? 1 : transfer.distance;
+    let pose = board;
+    if (rect && distance < threshold) {
+      const thumbnail = thumbnailMetrics(
+        pocket?.dataset.position === "right",
+        rect.height,
+        rect.width,
+      ).thumbnailScale;
+      const visualScale = transferScale(
+        thumbnail,
+        board.scale,
+        distance,
+        threshold,
+      );
+      const pointer = transferPointer();
+      pose = {
+        x: pointer.x - (transfer.anchor.x + pad) * visualScale,
+        y: pointer.y - (transfer.anchor.y + pad) * visualScale,
+        scale: visualScale,
+      };
+    }
     if (transfer.inspected) {
-      const { from, pointer } = transfer.inspected;
-      const rect = dragLayer?.parentElement?.getBoundingClientRect();
+      const { from, pointer, start } = transfer.inspected;
+      const bounds = dragLayer?.parentElement?.getBoundingClientRect();
       return inspectionDragPose(
         from,
         pointer,
         transfer.pointer,
-        {
-          x: transfer.pointer.x - (transfer.anchor.x + pad) * board.scale,
-          y: transfer.pointer.y - (transfer.anchor.y + pad) * board.scale,
-          scale: board.scale,
-        },
-        fieldDistance(transfer.pointer) /
-          (reducedMotion ? 1 : transfer.distance),
-        rect?.width && rect.height
-          ? { width: spriteWidth, height: spriteHeight, rect }
+        pose,
+        reducedMotion ? 1 : (now - start) / inspectionDuration,
+        bounds?.width && bounds.height
+          ? { width: spriteWidth, height: spriteHeight, rect: bounds }
           : undefined,
       );
     }
-    const rect = pocketRect();
-    if (!rect) return board;
-    const thumbnail = thumbnailMetrics(
-      pocket?.dataset.position === "right",
-      rect.height,
-      rect.width,
-    ).thumbnailScale;
-    const distance = fieldDistance(transfer.pointer);
-    const visualScale = transferScale(
-      thumbnail,
-      board.scale,
-      distance,
-      reducedMotion ? 1 : transfer.distance,
-    );
-    if (distance >= (reducedMotion ? 1 : transfer.distance)) return board;
-    return {
-      x: transfer.pointer.x - (transfer.anchor.x + pad) * visualScale,
-      y: transfer.pointer.y - (transfer.anchor.y + pad) * visualScale,
-      scale: visualScale,
-    };
+    return pose;
   }
   function pocketPose(group: Group): TransferPose | undefined {
     const rect = pocketRect();
@@ -1590,18 +1607,15 @@ export function game(
       return;
     }
     const handoff = transfer?.inspected;
-    const t = handoff
-      ? fieldDistance(transfer!.pointer) /
-        (reducedMotion ? 1 : transfer!.distance)
-      : reducedMotion
-        ? 1
-        : (now - inspection.start) / inspectionDuration;
+    const t = reducedMotion
+      ? 1
+      : (now - (handoff?.start ?? inspection.start)) / inspectionDuration;
     if (t >= 1 && inspection.returning) {
       stopInspection();
       return;
     }
     const pose = handoff
-      ? transferPose()!
+      ? transferPose(now)!
       : inspectionPose(inspection.from, inspection.to, t);
     // A highly zoomed board may need more pixels than the inspection preview.
     if (handoff && drag && pose.scale > inspection.targetScale) {
@@ -1658,7 +1672,7 @@ export function game(
     dragLayer.style.filter = shadow
       ? `drop-shadow(0 3px 6px rgba(0,0,0,${shadow}))`
       : "";
-    if (!handoff && t < 1) request(false);
+    if (t < 1) request(false);
   }
   function paintTransfer(now: number) {
     if (!dragLayer) return;
@@ -1668,7 +1682,7 @@ export function game(
     }
     let group = drag;
     let batch = pocketBatch;
-    let pose = transferPose();
+    let pose = transferPose(now);
     if (settling && !pose) {
       group = settling.group;
       batch = settling.batch;
@@ -1803,7 +1817,8 @@ export function game(
   function moveTransfer(e: PointerEvent) {
     if (!drag || !transfer) return;
     transfer.pointer = { x: e.clientX, y: e.clientY };
-    const at = localPoint(e),
+    const pointer = transferPointer();
+    const at = localPoint({ clientX: pointer.x, clientY: pointer.y }),
       tile = tiles[drag.ids[0]];
     drag.x = (at.x - ox) / scale - tile.x - transfer.anchor.x;
     drag.y = (at.y - oy) / scale - tile.y - transfer.anchor.y;
@@ -1941,7 +1956,7 @@ export function game(
     clampCamera();
     requestCamera();
   }
-  function localPoint(e: MouseEvent): Point {
+  function localPoint(e: Pick<MouseEvent, "clientX" | "clientY">): Point {
     const rect = top.getBoundingClientRect();
     return {
       x: ((e.clientX - rect.left) * base.width) / Math.max(1, rect.width),
@@ -2479,6 +2494,7 @@ export function game(
             pointer: { x: e.clientX, y: e.clientY },
             anchor: g.anchor,
             distance: transferDistance,
+            touch: g.touch,
             inspected:
               inspecting && inspection && g.inspectPoint
                 ? {
@@ -2491,6 +2507,7 @@ export function game(
                             inspectionDuration,
                     ),
                     pointer: g.inspectPoint,
+                    start: performance.now(),
                   }
                 : undefined,
           };

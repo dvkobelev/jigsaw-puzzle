@@ -1,5 +1,6 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
+import { touchPocketLift } from "./transfer.ts";
 
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
@@ -212,9 +213,10 @@ try {
     await page.waitForTimeout(200);
     const overPocketLong = await layer.boundingBox();
     assert.ok(
-      Math.abs(mid.width - large.width) < 1 &&
-        Math.abs(overPocketLong.width - large.width) < 1,
-      "inspection size stays constant above pocket",
+      mid.width < large.width &&
+        mid.width > first.width &&
+        Math.abs(overPocketLong.width - first.width) < 1,
+      "inspection smoothly returns to thumbnail size above pocket",
     );
     assert.deepEqual(
       await slots(),
@@ -269,7 +271,7 @@ try {
     }
     await inspect();
     await move(14);
-    await page.waitForTimeout(70);
+    await page.waitForTimeout(260);
     const overPocket = await layer.boundingBox();
     const edge = right ? box.x : box.y;
     const crossing = (d) =>
@@ -278,7 +280,7 @@ try {
     await page.waitForTimeout(70);
     assert.ok(
       Math.abs((await layer.boundingBox()).width - overPocket.width) < 1,
-      "zoom stays unchanged up to pocket boundary",
+      "thumbnail size stays unchanged up to pocket boundary",
     );
     await crossing(32);
     await page.waitForTimeout(70);
@@ -288,18 +290,18 @@ try {
     const overField = await layer.boundingBox();
     assert.ok(
       Math.abs(overField.width - overPocket.width) > 5,
-      "test needs distinct board and inspection sizes",
+      "test needs distinct board and pocket sizes",
     );
     assert.ok(
       middle.width > Math.min(overField.width, overPocket.width) &&
         middle.width < Math.max(overField.width, overPocket.width),
-      "direct interpolation to board scale on field side",
+      "interpolation from thumbnail to board scale on field side",
     );
     await crossing(-1);
     await page.waitForTimeout(70);
     assert.ok(
       Math.abs((await layer.boundingBox()).width - overPocket.width) < 1,
-      "returning above pocket restores inspection size",
+      "returning above pocket restores thumbnail size",
     );
     const target = {
       x: gameBoard.x + gameBoard.width / 2,
@@ -328,8 +330,9 @@ try {
     );
     assert.equal(await layer.evaluate((c) => c.width), 0);
     // Pick it up on the board: its ordinary board sprite has the same size.
-    await down(target);
-    await dragMove({ x: target.x + 3, y: target.y + 3 });
+    const placed = { ...target, y: target.y - (touch ? touchPocketLift : 0) };
+    await down(placed);
+    await dragMove({ x: placed.x + 3, y: placed.y + 3 });
     await page.waitForTimeout(80);
     const ordinary = await layer.boundingBox();
     assert.ok(
@@ -339,7 +342,7 @@ try {
     await up();
     assert.deepEqual(errors, []);
     console.log(
-      `${touch ? "Touch" : "Mouse"} ${right ? "Right" : "Bottom"}: smooth inspection, viewport clamp, high resolution, reserved slots, direct board handoff and delayed reflow passed`,
+      `${touch ? "Touch" : "Mouse"} ${right ? "Right" : "Bottom"}: smooth inspection, viewport clamp, high resolution, reserved slots, thumbnail handoff and delayed reflow passed`,
     );
     await page.close();
   }

@@ -3,6 +3,7 @@ import {
   alignToPhysicalPixel,
   transferScale,
   transferDistance,
+  touchPocketLift,
   inspectionTarget,
   inspectionPose,
   inspectionDragPose,
@@ -20,6 +21,10 @@ assert.equal(transferScale(0.5, 2, transferDistance), 2);
 assert.equal(transferScale(0.5, 2, 200), 2);
 assert.equal(transferScale(2, 0.5, transferDistance / 2), 1.25);
 assert.equal(transferScale(0.5, 2, 12, 12), 2);
+assert.equal(transferScale(0, touchPocketLift, -10), 0);
+assert.equal(transferScale(0, touchPocketLift, 0), 0);
+assert.equal(transferScale(0, touchPocketLift, 32), 16);
+assert.equal(transferScale(0, touchPocketLift, 64), 32);
 console.log(
   "Transfer scale remains constant inside the pocket and smoothly changes in both directions",
 );
@@ -90,7 +95,7 @@ for (const target of [0.4, 2, 4]) {
   );
 }
 console.log(
-  "Inspected piece goes directly to board scale, while tracking pointer movement",
+  "Inspected piece returns to the current transfer scale, while tracking pointer movement",
 );
 
 assert.equal(inspectionHoldDuration, 700);
@@ -115,6 +120,4 @@ assert.deepEqual(
   inspectionDragPose(inspected, origin, pointer, board, 2),
   board,
 );
-console.log(
-  "Inspection stays zoomed over the pocket and fits near screen edges",
-);
+console.log("Inspection handoff fits near screen edges");
