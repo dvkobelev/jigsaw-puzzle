@@ -14,6 +14,7 @@ export function readGameSettings(store: Store) {
     pocketEnabled: store.get(settings.pocketEnabled),
     pocketSize: store.get(settings.pocketSize),
     renderQuality: store.get(settings.renderQuality),
+    pixelAlignDrag: store.get(settings.pixelAlignDrag),
     rasterQuality: store.get(settings.rasterQuality),
     rasterTarget: store.get(settings.rasterTarget),
     rasterBudget: store.get(settings.rasterBudget),
@@ -32,6 +33,7 @@ export function bindGameSettings(
     | "setPocketEnabled"
     | "setPocketSize"
     | "setRenderQuality"
+    | "setPixelAlignDrag"
     | "setRasterQuality"
     | "setRasterTarget"
     | "setRasterBudget"
@@ -61,6 +63,11 @@ export function bindGameSettings(
     instance.setPocketEnabled,
   );
   watch(settings.pocketSize, initial.pocketSize, instance.setPocketSize);
+  watch(
+    settings.pixelAlignDrag,
+    initial.pixelAlignDrag,
+    instance.setPixelAlignDrag,
+  );
   watch(
     settings.renderQuality,
     initial.renderQuality,

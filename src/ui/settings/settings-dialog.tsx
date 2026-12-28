@@ -78,6 +78,9 @@ export function SettingsDialog({
   const [pocketEnabled, changePocket] = useAtom(settings.pocketEnabled);
   const [pocketMode, setPocketMode] = useAtom(settings.pocketMode);
   const [renderQuality, changeRenderQuality] = useAtom(settings.renderQuality);
+  const [pixelAlignDrag, changePixelAlignDrag] = useAtom(
+    settings.pixelAlignDrag,
+  );
   const dpr = useSyncExternalStore(watchDeviceRatio, deviceRatio);
   const actualRenderQuality = Math.round(renderRatio(renderQuality, dpr) * 100);
   const [rasterQuality, changeRasterQuality] = useAtom(settings.rasterQuality);
@@ -217,6 +220,21 @@ export function SettingsDialog({
           <small id="render-quality-hint">
             Разрешение игрового поля и кармана. Уменьшение снижает нагрузку, не
             меняя кэш деталей.
+          </small>
+        </div>
+        <div>
+          <label className={settingsStyles.pocketSetting}>
+            Выравнивание при перетаскивании
+            <input
+              type="checkbox"
+              checked={pixelAlignDrag}
+              aria-describedby="pixel-align-drag-hint"
+              onChange={(e) => changePixelAlignDrag(e.target.checked)}
+            />
+          </label>
+          <small id="pixel-align-drag-hint">
+            Привязка отдельного слоя детали к физическим пикселям экрана. Может
+            повысить чёткость, но сделать медленное движение менее плавным.
           </small>
         </div>
         <div className={settingsStyles.touchSetting}>

@@ -97,6 +97,24 @@ try {
         document.querySelector("[data-testid=pocket-track] canvas")._slots
           ?.length > 0,
     );
+    // Apply after the engine has started, including a tablet with a render
+    // ratio lower than the physical device ratio.
+    if (right || tablet) {
+      await page.getByRole("button", { name: "Меню игры" }).click();
+      await page.getByRole("menuitem", { name: "Настройки" }).click();
+      const dialog = page.getByRole("dialog", { name: "Настройки" });
+      await dialog.getByText("Расширенные настройки", { exact: true }).click();
+      const align = dialog.getByRole("checkbox", {
+        name: "Выравнивание при перетаскивании",
+      });
+      assert.equal(await align.isChecked(), false);
+      await align.check();
+      assert.equal(
+        await page.evaluate(() => localStorage.getItem("pixelAlignDrag")),
+        "true",
+      );
+      await dialog.getByRole("button", { name: "Закрыть" }).click();
+    }
     const count = async () =>
       Number((await tray.getAttribute("aria-label")).match(/\d+/)[0]);
     const initial = await count();
@@ -143,12 +161,14 @@ try {
         });
       else await page.mouse.move(point.x, point.y, { steps: 3 });
       await page.waitForTimeout(45);
-      return layer.evaluate((c) => {
+      const result = await layer.evaluate((c) => {
         const pose = c._poses?.at(-1);
         if (!pose || !c.width) return undefined;
         const rect = c.getBoundingClientRect();
         return {
           ...pose,
+          layerX: rect.left,
+          layerY: rect.top,
           x: pose.x + rect.left,
           y: pose.y + rect.top,
           pixels: c.width * c.height,
@@ -157,6 +177,14 @@ try {
           clears: c._clears,
         };
       });
+      if (result && (right || tablet)) {
+        for (const pos of [result.layerX, result.layerY])
+          assert.ok(
+            Math.abs(pos * 2 - Math.round(pos * 2)) < 0.01,
+            "drag layer is aligned to physical pixels",
+          );
+      }
+      return result;
     };
     const check = (actual, expected, message, tolerance = 1) =>
       assert.ok(

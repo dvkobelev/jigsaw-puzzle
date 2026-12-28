@@ -123,6 +123,7 @@ export const settings = {
     },
     validPocketSize,
   ),
+  pixelAlignDrag: settingAtom("pixelAlignDrag", (raw) => raw === "true"),
   renderQuality: numberSettingAtom("renderQuality", validRenderQuality),
   rasterQuality: numberSettingAtom("rasterQuality", validRasterQuality),
   rasterTarget: numberSettingAtom("rasterTarget", validRasterTarget),

@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+import { maxBuiltinFileSize } from "./src/library/images/builtins.generated";
 export default defineConfig({
   base: "/jigsaw-puzzle/",
   plugins: [
@@ -24,7 +25,11 @@ export default defineConfig({
         })),
       },
       workbox: {
-        globPatterns: ["**/*.{html,js,css,svg,png,webp,jpg}"],
+        globPatterns: ["**/*.{html,js,css,svg,png,webp,jpg,jpeg,avif}"],
+        maximumFileSizeToCacheInBytes: Math.max(
+          2 * 1024 * 1024,
+          maxBuiltinFileSize,
+        ),
         importScripts: ["share-target.js", "update-bridge.js"],
         skipWaiting: false,
         clientsClaim: true,

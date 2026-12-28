@@ -12,6 +12,8 @@ import {
 import type { GeometryVersion } from "../../engine/geometry/cut";
 import type { Group } from "../../engine/board/workspace";
 import { landscape } from "../images/scene";
+import { builtins } from "../images/builtins";
+export { builtins } from "../images/builtins";
 import {
   assemblyProgress,
   legacyProgress,
@@ -35,6 +37,7 @@ export type GalleryImage = {
   surpriseNumber?: number;
   surpriseMode?: Exclude<SurpriseMode, "none">;
   builtin?: true;
+  category?: string;
   source?: string;
   thumbSource?: string;
 };
@@ -56,97 +59,6 @@ export type Party = {
   updatedAt: number;
 };
 export type PartyState = { groups: Group[]; edgesOnly: boolean };
-const assets = import.meta.env.BASE_URL + "images/";
-export const builtins: GalleryImage[] = [
-  {
-    id: "builtin:dolomites",
-    name: "Доломиты",
-    width: 1448,
-    height: 1086,
-    builtin: true,
-    source: assets + "dolomites.webp",
-    thumbSource: assets + "dolomites-thumb.webp",
-  },
-  {
-    id: "builtin:japan",
-    name: "Японский сад",
-    width: 1448,
-    height: 1086,
-    builtin: true,
-    source: assets + "japan.webp",
-    thumbSource: assets + "japan-thumb.webp",
-  },
-  {
-    id: "builtin:mediterranean",
-    name: "Средиземноморье",
-    width: 1448,
-    height: 1086,
-    builtin: true,
-    source: assets + "mediterranean.webp",
-    thumbSource: assets + "mediterranean-thumb.webp",
-  },
-  {
-    id: "builtin:classic",
-    name: "Горное озеро",
-    width: 4096,
-    height: 3072,
-    builtin: true,
-  },
-  {
-    id: "builtin:kids-forest",
-    name: "Лесные друзья",
-    width: 1448,
-    height: 1086,
-    builtin: true,
-    source: assets + "kids-forest.webp",
-    thumbSource: assets + "kids-forest-thumb.webp",
-  },
-  {
-    id: "builtin:kids-train",
-    name: "Весёлый паровозик",
-    width: 1448,
-    height: 1086,
-    builtin: true,
-    source: assets + "kids-train.webp",
-    thumbSource: assets + "kids-train-thumb.webp",
-  },
-  {
-    id: "builtin:kids-ocean",
-    name: "Подводный мир",
-    width: 1448,
-    height: 1086,
-    builtin: true,
-    source: assets + "kids-ocean.webp",
-    thumbSource: assets + "kids-ocean-thumb.webp",
-  },
-  {
-    id: "builtin:kids-farm",
-    name: "Весёлая ферма",
-    width: 1448,
-    height: 1086,
-    builtin: true,
-    source: assets + "kids-farm.webp",
-    thumbSource: assets + "kids-farm-thumb.webp",
-  },
-  {
-    id: "builtin:kids-dinosaurs",
-    name: "Маленькие динозавры",
-    width: 1448,
-    height: 1086,
-    builtin: true,
-    source: assets + "kids-dinosaurs.webp",
-    thumbSource: assets + "kids-dinosaurs-thumb.webp",
-  },
-  {
-    id: "builtin:kids-vehicles",
-    name: "Город машинок",
-    width: 1448,
-    height: 1086,
-    builtin: true,
-    source: assets + "kids-vehicles.webp",
-    thumbSource: assets + "kids-vehicles-thumb.webp",
-  },
-];
 const imageMeta = (id: string) => "gallery-meta:" + id;
 const imageData = (id: string) => "gallery-data:" + id;
 const partyMeta = (id: string) => "party-meta:" + id;

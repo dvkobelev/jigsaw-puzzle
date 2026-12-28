@@ -43,6 +43,7 @@ assert.equal(initial.background, "#8899aa");
 assert.equal(initial.rasterQuality, 200);
 assert.equal(initial.rasterTarget, 192);
 assert.equal(initial.renderQuality, 125);
+assert.equal(initial.pixelAlignDrag, false);
 assert.equal(initial.pocketSize, 120);
 assert.equal(initial.overlapEffect, "off");
 const methods = [
@@ -50,6 +51,7 @@ const methods = [
   ["pocketEnabled", "setPocketEnabled", false],
   ["pocketSize", "setPocketSize", 125],
   ["renderQuality", "setRenderQuality", 100],
+  ["pixelAlignDrag", "setPixelAlignDrag", true],
   ["rasterQuality", "setRasterQuality", 300],
   ["rasterTarget", "setRasterTarget", 256],
   ["rasterBudget", "setRasterBudget", 48],

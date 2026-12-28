@@ -11,6 +11,7 @@ import {
   type OverlapLayer,
 } from "./rendering/piece-shadow";
 import {
+  alignToPhysicalPixel,
   transferDistance,
   transferScale,
   transferSettleDuration,
@@ -111,6 +112,7 @@ export function game(
     pocketEnabled?: boolean;
     pocketSize?: number;
     renderQuality?: number;
+    pixelAlignDrag?: boolean;
     rasterQuality?: number;
     rasterTarget?: number;
     rasterBudget?: number;
@@ -137,6 +139,7 @@ export function game(
   const shadowHeight = spriteHeight + 2 * shadowInset;
   const mobileRaster = matchMedia("(pointer: coarse)").matches;
   let renderQuality = validRenderQuality(options.renderQuality);
+  let pixelAlignDrag = options.pixelAlignDrag === true;
   let rasterQuality = validRasterQuality(options.rasterQuality);
   let rasterTarget = validRasterTarget(options.rasterTarget);
   let rasterBudget = validRasterBudget(options.rasterBudget);
@@ -1458,7 +1461,15 @@ export function game(
     );
     // Position the small bitmap independently of its pixels. At constant
     // scale, dragging requires only a compositor transform, not a canvas draw.
-    dragLayer.style.transform = `translate3d(${pose.x - rect.left - inset}px, ${pose.y - rect.top - inset}px, 0)`;
+    let x = pose.x - inset;
+    let y = pose.y - inset;
+    if (pixelAlignDrag) {
+      // Use physical display pixels, independently of the canvas quality cap.
+      const dpr = deviceRatio();
+      x = alignToPhysicalPixel(x, dpr);
+      y = alignToPhysicalPixel(y, dpr);
+    }
+    dragLayer.style.transform = `translate3d(${x - rect.left}px, ${y - rect.top}px, 0)`;
     if (
       transferPaint?.group === group &&
       transferPaint.batch === batch &&
@@ -2271,6 +2282,11 @@ export function game(
     },
     setSnapTolerance(value: number) {
       snapTolerance = validSnapTolerance(value);
+    },
+    setPixelAlignDrag(value: boolean) {
+      if (pixelAlignDrag === value) return;
+      pixelAlignDrag = value;
+      request(false);
     },
     setRenderQuality(value: number) {
       const next = validRenderQuality(value);

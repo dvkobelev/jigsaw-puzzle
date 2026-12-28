@@ -63,6 +63,7 @@ const expected = {
   pocketColumns: 3,
   pocketSize: 120,
   renderQuality: 0,
+  pixelAlignDrag: false,
   rasterQuality: 200,
   rasterTarget: 128,
   rasterBudget: 48,
@@ -87,6 +88,7 @@ store.set(settings.pocketColumns, 4);
 store.set(settings.touchTolerance, 8);
 store.set(settings.overlapEffect, "both");
 store.set(settings.renderQuality, 100);
+store.set(settings.pixelAlignDrag, true);
 store.set(settings.edgeGuard, 24);
 store.set(settings.rasterTarget, 256);
 assert.equal(values.get("surpriseImport"), "hidden");
@@ -99,7 +101,8 @@ assert.equal(store.get(settings.pocketColumns), 4);
 assert.equal(values.get("renderQuality"), "100");
 assert.equal(values.get("edgeGuard"), "24");
 assert.equal(values.get("rasterTarget"), "256");
-assert.equal(writes, 9);
+assert.equal(values.get("pixelAlignDrag"), "true");
+assert.equal(writes, 10);
 assert.equal(store.get(settingsWriteErrors), 0);
 
 writeBlocked = true;
@@ -125,6 +128,7 @@ assert.equal(reloadStore.get(reloaded.pocketSize), 120);
 assert.equal(values.has("pocketSizeAdjustment"), false);
 assert.equal(reloadStore.get(reloaded.overlapEffect), "both");
 assert.equal(reloadStore.get(reloaded.renderQuality), 100);
+assert.equal(reloadStore.get(reloaded.pixelAlignDrag), true);
 assert.equal(reloadStore.get(reloaded.edgeGuard), 24);
 assert.equal(reloadStore.get(reloaded.rasterTarget), 256);
 

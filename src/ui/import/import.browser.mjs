@@ -1,3 +1,4 @@
+import { builtinFiles } from "../../library/images/builtins.generated.ts";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { mkdtemp, copyFile, writeFile, rm } from "node:fs/promises";
@@ -182,34 +183,33 @@ try {
     window.testShareForm = form;
   });
   await context.setOffline(true);
-  // The new built-in pictures and their thumbnails must be precached too.
-  const kidsSizes = await page.evaluate(async () =>
-    Promise.all(
-      ["forest", "train", "ocean", "farm", "dinosaurs", "vehicles"].flatMap(
-        (name) =>
-          ["", "-thumb"].map(async (suffix) => {
-            const response = await fetch(
-              "./images/kids-" + name + suffix + ".webp",
-            );
-            if (!response.ok) throw new Error("Missing offline illustration");
-            const image = await createImageBitmap(await response.blob());
-            const size = [image.width, image.height];
-            image.close();
-            return size;
-          }),
-      ),
-    ),
-  );
-  assert.deepEqual(
-    kidsSizes,
-    Array.from({ length: 6 }, () => [
-      [1448, 1086],
-      [480, 360],
-    ]).flat(),
-  );
-  console.log(
-    "All six children's illustrations and thumbnails available offline",
-  );
+  // Every scanned original and thumbnail must be available offline.
+  for (const { source, thumbSource, width, height } of builtinFiles) {
+    const sizes = await page.evaluate(
+      async (paths) => {
+        const result = [];
+        for (const path of paths) {
+          const response = await fetch("./" + path);
+          if (!response.ok)
+            throw new Error("Missing offline illustration: " + path);
+          const image = await createImageBitmap(await response.blob());
+          result.push([image.width, image.height]);
+          image.close();
+        }
+        return result;
+      },
+      [source, thumbSource],
+    );
+    const scale = Math.min(1, 480 / Math.max(width, height));
+    assert.deepEqual(sizes, [
+      [width, height],
+      [
+        Math.max(1, Math.round(width * scale)),
+        Math.max(1, Math.round(height * scale)),
+      ],
+    ]);
+  }
+  console.log("All built-in images and thumbnails available offline");
   await page.evaluate(() => window.testShareForm.submit());
   await card("shared-first.webp").waitFor();
   await card("shared-second.webp").waitFor();

@@ -1,0 +1,12 @@
+{
+  "dolomites": { "name": "Доломиты", "order": 10 },
+  "japan": { "name": "Японский сад", "order": 20 },
+  "mediterranean": { "name": "Средиземноморье", "order": 30 },
+  "classic": { "name": "Горное озеро", "order": 40 },
+  "kids-forest": { "name": "Лесные друзья", "order": 50 },
+  "kids-train": { "name": "Весёлый паровозик", "order": 60 },
+  "kids-ocean": { "name": "Подводный мир", "order": 70 },
+  "kids-farm": { "name": "Весёлая ферма", "order": 80 },
+  "kids-dinosaurs": { "name": "Маленькие динозавры", "order": 90 },
+  "kids-vehicles": { "name": "Город машинок", "order": 100 }
+}

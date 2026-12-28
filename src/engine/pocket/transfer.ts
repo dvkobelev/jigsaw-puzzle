@@ -1,6 +1,11 @@
 export const transferDistance = 64;
 export const transferSettleDuration = 120;
 
+// Align the compositor layer's viewport position, not the stored piece position.
+export function alignToPhysicalPixel(value: number, dpr: number) {
+  return Math.round(value * dpr) / dpr;
+}
+
 export function transferScale(
   pocketScale: number,
   boardScale: number,
