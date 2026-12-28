@@ -206,11 +206,6 @@ try {
     );
     const earlySlots = await tray.evaluate((c) => c._slots);
     assert.ok(!earlySlots.some((slot) => slot.id === first.id));
-    const shifted = earlySlots.find((slot) => slot.id === neighbour.id);
-    assert.ok(
-      shifted && (shifted.x !== neighbour.x || shifted.y !== neighbour.y),
-      "pocket begins reflow before pointer-up",
-    );
     check(
       startInside.width,
       first.width,
@@ -241,6 +236,13 @@ try {
       "size stays constant up to the boundary",
     );
     const middle = await move(position(32));
+    const shifted = (await tray.evaluate((c) => c._slots)).find(
+      (slot) => slot.id === neighbour.id,
+    );
+    assert.ok(
+      shifted && (shifted.x !== neighbour.x || shifted.y !== neighbour.y),
+      "pocket begins reflow after moving about one radius, before pointer-up",
+    );
     const full = await move(position(90));
     assert.ok(
       Math.abs(full.width - first.width) > 5,

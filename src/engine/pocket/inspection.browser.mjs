@@ -1,0 +1,172 @@
+import { chromium } from "playwright-core";
+import assert from "node:assert/strict";
+
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || undefined,
+});
+const url = process.argv[2] || "http://127.0.0.1:4173/jigsaw-puzzle/";
+try {
+  for (const viewport of [
+    { width: 820, height: 1000 },
+    { width: 1200, height: 760 },
+  ]) {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 2 });
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.addInitScript(() => {
+      const ids = new WeakMap();
+      let next = 0;
+      const draw = CanvasRenderingContext2D.prototype.drawImage;
+      const clear = CanvasRenderingContext2D.prototype.clearRect;
+      const isPocket = (canvas) =>
+        canvas.parentElement?.matches("[data-testid=pocket-track]");
+      CanvasRenderingContext2D.prototype.clearRect = function (...args) {
+        if (isPocket(this.canvas)) this.canvas._slots = [];
+        return clear.apply(this, args);
+      };
+      CanvasRenderingContext2D.prototype.drawImage = function (src, ...args) {
+        if (isPocket(this.canvas) && args.length === 4) {
+          if (!ids.has(src)) ids.set(src, ++next);
+          (this.canvas._slots ??= []).push({
+            id: ids.get(src),
+            x: args[0],
+            y: args[1],
+            width: args[2],
+            height: args[3],
+          });
+        }
+        if (
+          this.canvas.matches("[data-testid=drag-layer]") &&
+          args.length === 8
+        )
+          this.canvas._sourceDraws = (this.canvas._sourceDraws ?? 0) + 1;
+        return draw.call(this, src, ...args);
+      };
+    });
+    await page.goto(url);
+    await page
+      .locator(
+        "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",
+      )
+      .filter({ hasText: "Доломиты" })
+      .click();
+    await page.getByRole("button", { name: "Начать игру" }).click();
+    const tray = page.locator("[data-testid=pocket-track] canvas");
+    const layer = page.locator("[data-testid=drag-layer]");
+    await tray.waitFor();
+    await page.waitForFunction(
+      () =>
+        document.querySelector("[data-testid=pocket-track] canvas")._slots
+          ?.length > 2,
+    );
+    const right = (await tray.getAttribute("data-position")) === "right";
+    assert.equal(right, viewport.width > viewport.height);
+    const box = await tray.boundingBox();
+    const slots = () => tray.evaluate((c) => c._slots);
+    const initial = await slots();
+    const full = initial.filter((slot) => {
+      const x = slot.x + slot.width / 2,
+        y = slot.y + slot.height / 2;
+      return x > 15 && x < box.width - 15 && y > 15 && y < box.height - 15;
+    });
+    const count = await tray.getAttribute("aria-label");
+    const point = (slot) => ({
+      x: box.x + slot.x + slot.width / 2,
+      y: box.y + slot.y + slot.height / 2,
+    });
+    const others = (slot, list) => list.filter((s) => s.id !== slot.id);
+    for (const slot of [full[0], full.at(-1)]) {
+      const p = point(slot);
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+      await page.mouse.move(p.x + 2, p.y - 2);
+      await page.waitForFunction(
+        () => document.querySelector("[data-testid=drag-layer]").width > 0,
+      );
+      const early = await layer.boundingBox();
+      await page.waitForTimeout(260);
+      const large = await layer.boundingBox();
+      assert.ok(large.width > slot.width * 2.5);
+      assert.ok(early.width < large.width, "piece grows smoothly");
+      const parent = await layer.evaluate((c) => {
+        const { left, top, right, bottom } =
+          c.parentElement.getBoundingClientRect();
+        return { left, top, right, bottom };
+      });
+      assert.ok(large.x >= parent.left && large.y >= parent.top);
+      assert.ok(large.x + large.width <= parent.right + 0.1);
+      assert.ok(large.y + large.height <= parent.bottom + 0.1);
+      assert.deepEqual(
+        await slots(),
+        others(slot, initial),
+        "other slots stay fixed",
+      );
+      assert.equal(await tray.getAttribute("aria-label"), count);
+      const raster = await layer.evaluate((c) => ({
+        width: c.width,
+        height: c.height,
+        draws: c._sourceDraws,
+      }));
+      assert.ok(
+        raster.width >= large.width * 1.99,
+        "preview uses physical resolution",
+      );
+      assert.ok(raster.draws > 0, "preview drawn directly from source");
+      await page.mouse.up();
+      await page.waitForTimeout(75);
+      const returning = await layer.boundingBox();
+      assert.ok(returning.width > slot.width && returning.width < large.width);
+      assert.equal(
+        await layer.evaluate((c) => c._sourceDraws),
+        raster.draws,
+        "animation reuses a single raster",
+      );
+      await page.waitForFunction(
+        () => document.querySelector("[data-testid=drag-layer]").width === 0,
+      );
+      assert.deepEqual(
+        await slots(),
+        initial,
+        "preview returns to original slot",
+      );
+    }
+    const first = full[0];
+    const p = point(first);
+    const move = (d) =>
+      page.mouse.move(p.x - (right ? d : 0), p.y - (right ? 0 : d));
+    await page.mouse.move(p.x, p.y);
+    await page.mouse.down();
+    await move(10);
+    await page.waitForTimeout(100);
+    assert.deepEqual(
+      await slots(),
+      others(first, initial),
+      "small drag reserves cell",
+    );
+    await page.mouse.up();
+    await page.waitForTimeout(250);
+    assert.deepEqual(await slots(), initial, "small drop keeps order");
+    await page.mouse.move(p.x, p.y);
+    await page.mouse.down();
+    await move(Math.max(first.width, first.height) * 0.8);
+    await page.waitForTimeout(80);
+    assert.notDeepEqual(
+      await slots(),
+      others(first, initial),
+      "large drag starts reflow",
+    );
+    await page.mouse.up();
+    await page.waitForTimeout(250);
+    assert.equal(
+      Number((await tray.getAttribute("aria-label")).match(/\d+/)[0]),
+      Number(count.match(/\d+/)[0]) - 1,
+    );
+    assert.deepEqual(errors, []);
+    console.log(
+      `${right ? "Right" : "Bottom"}: smooth inspection, viewport clamp, high resolution, reserved slots and delayed reflow passed`,
+    );
+    await page.close();
+  }
+} finally {
+  await browser.close();
+}

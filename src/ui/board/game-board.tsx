@@ -149,7 +149,7 @@ export function GameBoard({
             ref={pocket}
             data-position={pocketPosition}
             tabIndex={pocketEnabled ? 0 : -1}
-            title="Ctrl+колесо или два пальца — масштаб кармана. Ctrl+клик или долгое касание — мультивыбор."
+            title="Ctrl+колесо или два пальца — масштаб кармана. Удержание мыши — рассмотреть деталь. Ctrl+клик или долгое касание — мультивыбор."
             aria-label={`Детали в кармане: ${pocketCount}. Прокрутка стрелками или колесом.`}
           />
         </div>
