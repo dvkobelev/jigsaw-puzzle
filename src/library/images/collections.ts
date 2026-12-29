@@ -3,6 +3,7 @@ import type { GalleryImage } from "../storage/library";
 export const collections = [
   { id: "kids", name: "Детские" },
   { id: "nature", name: "Природа" },
+  { id: "architecture", name: "Архитектура" },
   { id: "custom", name: "Пользовательские" },
 ] as const;
 
@@ -10,7 +11,10 @@ export type CollectionId = (typeof collections)[number]["id"];
 
 export function imageCollection(image: GalleryImage): CollectionId {
   if (!image.builtin) return "custom";
-  return image.category === "kids" ? "kids" : "nature";
+  return (
+    collections.find(({ id }) => id !== "custom" && id === image.category)
+      ?.id ?? "nature"
+  );
 }
 
 export function collectionSummaries(

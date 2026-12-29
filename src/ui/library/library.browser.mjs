@@ -156,8 +156,34 @@ try {
     .getByTestId("collection-nature")
     .getByRole("progressbar", { name: "Собрано 1 из 4" })
     .waitFor();
-  assert.equal(await page.getByTestId("collection-card").count(), 3);
+  assert.equal(await page.getByTestId("collection-card").count(), 4);
+  await page
+    .getByTestId("collection-architecture")
+    .getByRole("progressbar", { name: "Собрано 0 из 3" })
+    .waitFor();
+  await openCollection(page, "architecture");
+  const architecturePanel = page.locator(
+    "[data-testid=library-panel][data-active=true]",
+  );
+  assert.equal(await architecturePanel.getByTestId("library-card").count(), 3);
+  assert.equal(
+    await architecturePanel.getByTestId("library-delete").count(),
+    0,
+  );
   assert.equal(await page.getByTestId("add-image").count(), 0);
+  for (const name of [
+    "Каналы Амстердама",
+    "Марокканский дворик",
+    "Старинная площадь",
+  ]) {
+    const thumb = card(name).locator("img");
+    await thumb.scrollIntoViewIfNeeded();
+    await thumb.evaluate((image) => image.decode());
+  }
+  await card("Каналы Амстердама").tap();
+  await page.getByRole("radiogroup", { name: "Количество деталей" }).waitFor();
+  await page.getByRole("button", { name: "Вернуться в галерею" }).tap();
+  await card("Каналы Амстердама").waitFor();
   await openCollection(page, "nature");
   await card("Горное озеро").waitFor();
   assert.equal(await tab("Галерея").getAttribute("aria-pressed"), "true");

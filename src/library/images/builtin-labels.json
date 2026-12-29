@@ -8,5 +8,8 @@
   "kids-ocean": { "name": "Подводный мир", "order": 70 },
   "kids-farm": { "name": "Весёлая ферма", "order": 80 },
   "kids-dinosaurs": { "name": "Маленькие динозавры", "order": 90 },
-  "kids-vehicles": { "name": "Город машинок", "order": 100 }
+  "kids-vehicles": { "name": "Город машинок", "order": 100 },
+  "amsterdam-canal": { "name": "Каналы Амстердама", "order": 110 },
+  "moroccan-riad": { "name": "Марокканский дворик", "order": 120 },
+  "half-timbered-town": { "name": "Старинная площадь", "order": 130 }
 }

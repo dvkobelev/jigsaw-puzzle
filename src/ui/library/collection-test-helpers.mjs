@@ -1,6 +1,7 @@
 const names = {
   kids: "Детские",
   nature: "Природа",
+  architecture: "Архитектура",
   custom: "Пользовательские",
 };
 
