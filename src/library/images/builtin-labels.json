@@ -11,5 +11,6 @@
   "kids-vehicles": { "name": "Город машинок", "order": 100 },
   "amsterdam-canal": { "name": "Каналы Амстердама", "order": 110 },
   "moroccan-riad": { "name": "Марокканский дворик", "order": 120 },
-  "half-timbered-town": { "name": "Старинная площадь", "order": 130 }
+  "half-timbered-town": { "name": "Старинная площадь", "order": 130 },
+  "kids-snow-tram": { "name": "Трамвай в снежном городе", "order": 140 }
 }
