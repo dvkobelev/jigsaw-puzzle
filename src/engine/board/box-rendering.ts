@@ -99,7 +99,9 @@ export function paintHandle(
   ctx.save();
   ctx.setTransform(ratio, 0, 0, ratio, handle.x, handle.y);
   ctx.fillStyle = handle.kind === "delete" ? "#8d4c43" : "#405e53";
-  ctx.fillRect(-12, -12, 24, 24);
+  const background = new Path2D();
+  background.arc(0, 0, 12, 0, Math.PI * 2);
+  ctx.fill(background);
   ctx.strokeStyle = "#f3f8f4";
   ctx.lineWidth = 1.6;
   ctx.lineCap = "round";
@@ -109,13 +111,13 @@ export function paintHandle(
     p.lineTo(x2, y2);
   };
   if (handle.kind === "move") {
-    line(-7, 0, 7, 0);
-    line(0, -7, 0, 7);
+    line(-8, 0, 8, 0);
+    line(0, -8, 0, 8);
     for (const s of [-1, 1]) {
-      line(s * 7, 0, s * 4, -3);
-      line(s * 7, 0, s * 4, 3);
-      line(0, s * 7, -3, s * 4);
-      line(0, s * 7, 3, s * 4);
+      line(s * 8, 0, s * 4.5, -3);
+      line(s * 8, 0, s * 4.5, 3);
+      line(0, s * 8, -3, s * 4.5);
+      line(0, s * 8, 3, s * 4.5);
     }
   } else if (handle.kind === "resize") {
     line(-6, -6, 6, 6);

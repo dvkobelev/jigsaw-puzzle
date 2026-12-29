@@ -21,6 +21,7 @@ class FakePath {
   bezierCurveTo() {}
   closePath() {}
   rect() {}
+  arc() {}
   addPath() {}
 }
 let coverageReads = 0;
