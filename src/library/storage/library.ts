@@ -10,6 +10,7 @@ import {
   update,
 } from "idb-keyval";
 import type { GeometryVersion } from "../../engine/geometry/cut";
+import type { SortingBox } from "../../engine/board/boxes";
 import type { Group } from "../../engine/board/workspace";
 import { landscape } from "../images/scene";
 import { builtins } from "../images/builtins";
@@ -60,7 +61,11 @@ export type Party = {
   timePartial?: boolean;
   updatedAt: number;
 };
-export type PartyState = { groups: Group[]; edgesOnly: boolean };
+export type PartyState = {
+  groups: Group[];
+  edgesOnly: boolean;
+  boxes?: SortingBox[];
+};
 const imageMeta = (id: string) => "gallery-meta:" + id;
 const imageData = (id: string) => "gallery-data:" + id;
 const partyMeta = (id: string) => "party-meta:" + id;

@@ -82,6 +82,31 @@ import {
   type WorkspaceMargins,
 } from "./board/workspace";
 import {
+  assignBox,
+  boxBounds,
+  boxHoldDuration,
+  boxLimit,
+  boxTranslation,
+  center,
+  clampBox,
+  contains,
+  drawnBox,
+  groupBounds,
+  resizeBox,
+  restoreBoxes,
+  unionBounds,
+  type BoxRect,
+  type SortingBox,
+} from "./board/boxes";
+import {
+  handlesFor,
+  paintBox,
+  paintHandle,
+  pickBoxHandle,
+  rectDamage,
+  screenBox,
+} from "./board/box-rendering";
+import {
   resizeCamera,
   imageFitScale,
   workspaceFitScale,
@@ -109,11 +134,15 @@ export function game(
     visiblePocketCount: number,
     workspaceMargins: WorkspaceMargins,
     pocketAnchor: number | undefined,
+    boxes: SortingBox[],
   ) => void,
   initialEdgesOnly = false,
   background = defaultBackground,
   geometry: GeometryVersion = 4,
   options: {
+    boxes?: SortingBox[];
+    onBoxModeChange?: (active: boolean) => void;
+    onBoxLimit?: (limit: number) => void;
     pocket?: HTMLCanvasElement;
     dragLayer?: HTMLCanvasElement;
     pocketArea?: HTMLElement;
@@ -244,6 +273,10 @@ export function game(
     else if (!saved) g.inPocket = true;
   }
   if (!saved && pocketEnabled) shuffleInPlace(groups);
+  const boxes = restoreBoxes(options.boxes, groups, workspace);
+  const groupCenter = (g: Group) => center(groupBounds(g, cols, w, h));
+  const puzzleComplete = () =>
+    groups.length === 1 && groups[0].ids.length === tiles.length;
   const neighbors = tiles.map((t) => t.neighbors);
   let palette = boardPalette(background);
   let frameComplete = workspace.frameComplete(groups);
@@ -409,6 +442,11 @@ export function game(
   function report(animatePocket = true) {
     frameComplete = workspace.frameComplete(groups);
     if (frameComplete) edgesOnly = false;
+    if (puzzleComplete()) {
+      boxes.length = 0;
+      setBoxMode(false);
+      deleteBoxId = undefined;
+    }
     refreshPocket(animatePocket);
     update(
       groups,
@@ -417,6 +455,7 @@ export function game(
       pocketItems.length,
       workspace.margins,
       getPocketAnchor(),
+      boxes,
     );
   }
   const owner: Group[] = [];
@@ -471,6 +510,30 @@ export function game(
       }
     | undefined;
   let topDamage: Damage | undefined;
+  let boxOverlayDamage: Damage[] = [];
+  let boxMode = false;
+  let deleteBoxId: string | undefined;
+  type BoxGesture =
+    | { kind: "create"; start: Point; rect?: BoxRect }
+    | {
+        kind: "move" | "resize" | "delete";
+        start: Point;
+        box: SortingBox;
+        original: BoxRect;
+        members: { group: Group; x: number; y: number }[];
+        occupied: ReturnType<typeof boxBounds>;
+        centers: Point[];
+        moved: boolean;
+        hold?: ReturnType<typeof setTimeout>;
+      };
+  let boxGesture: BoxGesture | undefined;
+  function activeBox() {
+    return boxGesture &&
+      (boxGesture.kind === "move" || boxGesture.kind === "resize") &&
+      boxGesture.moved
+      ? boxGesture
+      : undefined;
+  }
   let baseDirty = true;
   let snapDamage: Damage | undefined;
   let overviewForCamera = false;
@@ -719,6 +782,7 @@ export function game(
       tiles.length < overviewMinimumPieces ||
       drag ||
       settling ||
+      activeBox() ||
       effectFades.size
     )
       return;
@@ -726,7 +790,7 @@ export function game(
   }
   function buildOverview() {
     overviewBuildFrame = 0;
-    if (drag || settling || effectFades.size) return;
+    if (drag || settling || activeBox() || effectFades.size) return;
     if (overviewPlan === undefined) {
       const pieces: OverviewPiece[] = [];
       let left = Infinity,
@@ -931,6 +995,10 @@ export function game(
     if (isBase) {
       ctx.fillStyle = palette.field;
       ctx.fillRect(0, 0, width, height);
+      for (const box of boxes)
+        if (box !== activeBox()?.box)
+          paintBox(ctx, screenBox(box, camera()), ratio);
+      ctx.setTransform(scale, 0, 0, scale, ox, oy);
     }
     if (
       list.length === 1 &&
@@ -1018,9 +1086,11 @@ export function game(
     ctx.restore();
   }
   function baseGroups() {
-    return drag || settling
+    const moving = activeBox();
+    return drag || settling || moving?.kind === "move"
       ? groups.filter(
           (g) =>
+            !(moving?.kind === "move" && g.boxId === moving.box.id) &&
             g !== drag &&
             g !== settling?.group &&
             !settling?.batch?.others.includes(g),
@@ -1078,6 +1148,27 @@ export function game(
         topDamage.bottom - topDamage.top,
       );
     }
+    const overlay = top.getContext("2d")!;
+    if (boxOverlayDamage.length) {
+      overlay.resetTransform();
+      for (const d of boxOverlayDamage)
+        overlay.clearRect(d.left, d.top, d.right - d.left, d.bottom - d.top);
+      boxOverlayDamage = [];
+    }
+    const moving = activeBox();
+    const preview = boxGesture?.kind === "create" ? boxGesture.rect : undefined;
+    if (moving || preview) {
+      const r = screenBox(moving?.box ?? preview!, camera());
+      paintBox(overlay, r, ratio, !!preview);
+      const damage = rectDamage(r, 2 * ratio, viewSize());
+      if (damage) boxOverlayDamage.push(damage);
+      if (moving?.kind === "move") {
+        const members = moving.members.map(({ group }) => group);
+        render(top, members, now, undefined, false);
+        const damage = pieceDamage(members.flatMap((g) => g.ids));
+        if (damage) boxOverlayDamage.push(damage);
+      }
+    }
     const held = drag && !transfer ? drag : undefined;
     const heldDamage =
       held &&
@@ -1132,6 +1223,23 @@ export function game(
       ctx.resetTransform();
       if (flashes.size) request(false);
     }
+    for (const box of boxes)
+      for (const handle of handlesFor(
+        box,
+        camera(),
+        ratio,
+        box.id === deleteBoxId,
+        viewSize(),
+      )) {
+        const damage = rectDamage(
+          { x: handle.x, y: handle.y, width: 0, height: 0 },
+          14 * ratio,
+          viewSize(),
+        );
+        if (!damage) continue;
+        paintHandle(overlay, handle, ratio);
+        boxOverlayDamage.push(damage);
+      }
   }
   function request(redrawBase = true) {
     if (redrawBase) {
@@ -1845,6 +1953,7 @@ export function game(
     const inspected = !!transfer?.inspected;
     cancelDrag(false);
     droppedEffects.delete(g);
+    delete g.boxId;
     g.inPocket = true;
     const rect = pocketRect();
     const layout = currentPocketLayout(rect);
@@ -1969,7 +2078,207 @@ export function game(
     const at = localPoint(e);
     zoom(Math.exp(-Math.sign(e.deltaY) * 0.18), at.x, at.y);
   };
+  function setBoxMode(value: boolean) {
+    if (boxMode === value) return;
+    boxMode = value;
+    top.dataset.boxMode = String(value);
+    options.onBoxModeChange?.(value);
+  }
+  const toWorld = (point: Point) => ({
+    x: (point.x - ox) / scale,
+    y: (point.y - oy) / scale,
+  });
+  const minimumBox = () => (48 * ratio) / scale;
+  function cancelBoxGesture() {
+    const gesture = boxGesture;
+    boxGesture = undefined;
+    const wasArmed = deleteBoxId !== undefined;
+    deleteBoxId = undefined;
+    if (gesture && gesture.kind !== "create") {
+      clearTimeout(gesture.hold);
+      if (gesture.moved && gesture.kind !== "delete") {
+        Object.assign(gesture.box, gesture.original);
+        for (const { group, x, y } of gesture.members)
+          Object.assign(group, { x, y });
+        request();
+        return;
+      }
+    }
+    if (gesture || wasArmed) request(false);
+  }
+  function toggleBoxMode() {
+    cancelDrag();
+    clearPointers();
+    if (boxMode) setBoxMode(false);
+    else if (!puzzleComplete()) {
+      if (boxes.length >= boxLimit) options.onBoxLimit?.(boxLimit);
+      else setBoxMode(true);
+    }
+  }
+  function startBoxGesture(point: Point) {
+    if (boxMode) {
+      boxGesture = { kind: "create", start: point };
+      return true;
+    }
+    const handle = pickBoxHandle(
+      boxes,
+      point,
+      camera(),
+      ratio,
+      deleteBoxId,
+      viewSize(),
+    );
+    if (!handle || handle.kind !== "delete") {
+      if (deleteBoxId) request(false);
+      deleteBoxId = undefined;
+    }
+    if (!handle) return false;
+    const { box, kind } = handle;
+    const members = groups
+      .filter((g) => g.boxId === box.id && !g.locked && !g.inPocket)
+      .map((group) => ({ group, x: group.x, y: group.y }));
+    let occupied = boxBounds(box);
+    for (const { group } of members)
+      occupied = unionBounds(
+        occupied,
+        groupBounds(
+          group,
+          cols,
+          w,
+          h,
+          cols > 1 ? margin : 0,
+          rows > 1 ? margin : 0,
+        ),
+      );
+    const gesture: Extract<BoxGesture, { box: SortingBox }> = {
+      kind,
+      start: point,
+      box,
+      original: { x: box.x, y: box.y, width: box.width, height: box.height },
+      members,
+      occupied,
+      centers: members.map(({ group }) => groupCenter(group)),
+      moved: false,
+    };
+    boxGesture = gesture;
+    if (kind === "move")
+      gesture.hold = setTimeout(() => {
+        if (boxGesture === gesture && !gesture.moved) {
+          deleteBoxId = box.id;
+          request(false);
+        }
+      }, boxHoldDuration);
+    return true;
+  }
+  function moveBoxGesture(point: Point) {
+    const gesture = boxGesture;
+    if (!gesture) return;
+    const dx = point.x - gesture.start.x,
+      dy = point.y - gesture.start.y;
+    if (gesture.kind === "create") {
+      if (gesture.rect || Math.hypot(dx, dy) >= 6 * ratio) {
+        gesture.rect = drawnBox(
+          toWorld(gesture.start),
+          toWorld(point),
+          minimumBox(),
+          workspace,
+        );
+        request(false);
+      }
+      return;
+    }
+    if (!gesture.moved && Math.hypot(dx, dy) < 6 * ratio) return;
+    clearTimeout(gesture.hold);
+    deleteBoxId = undefined;
+    const first = !gesture.moved;
+    gesture.moved = true;
+    if (gesture.kind === "delete") {
+      request(false);
+      return;
+    }
+    const delta = { x: dx / scale, y: dy / scale };
+    if (gesture.kind === "move") {
+      const shift = boxTranslation(delta, gesture.occupied, workspace);
+      gesture.box.x = gesture.original.x + shift.x;
+      gesture.box.y = gesture.original.y + shift.y;
+      for (const { group, x, y } of gesture.members) {
+        group.x = x + shift.x;
+        group.y = y + shift.y;
+        if (first)
+          for (const id of group.ids) {
+            effectFades.delete(id);
+            paintedEffects?.delete(id);
+          }
+      }
+    } else
+      Object.assign(
+        gesture.box,
+        resizeBox(
+          gesture.original,
+          delta,
+          minimumBox(),
+          workspace,
+          gesture.centers,
+        ),
+      );
+    request(first);
+  }
+  function finishBoxGesture(point: Point) {
+    moveBoxGesture(point);
+    const gesture = boxGesture;
+    if (!gesture) return;
+    boxGesture = undefined;
+    if (gesture.kind === "create") {
+      const at = toWorld(point);
+      const v = viewSize();
+      const bw = Math.min(w * 5, (v.x / scale) * 0.55),
+        bh = Math.min(h * 4, (v.y / scale) * 0.55);
+      const rect =
+        gesture.rect ??
+        clampBox(
+          { x: at.x - bw / 2, y: at.y - bh / 2, width: bw, height: bh },
+          workspace,
+        );
+      const box = { id: crypto.randomUUID(), ...rect };
+      boxes.push(box);
+      if (gesture.rect)
+        for (const g of groups)
+          if (
+            onBoard(g) &&
+            !g.locked &&
+            !g.inPocket &&
+            !g.boxId &&
+            contains(box, groupCenter(g))
+          )
+            g.boxId = box.id;
+      setBoxMode(false);
+    } else {
+      clearTimeout(gesture.hold);
+      if (gesture.kind === "delete") {
+        if (gesture.moved || deleteBoxId !== gesture.box.id) return;
+        boxes.splice(boxes.indexOf(gesture.box), 1);
+        for (const g of groups) if (g.boxId === gesture.box.id) delete g.boxId;
+        deleteBoxId = undefined;
+      } else if (!gesture.moved) return;
+      else if (gesture.kind === "move") {
+        // Keep the lifted contents above stationary groups after release,
+        // preserving their relative stacking and the pocket's order.
+        const members = gesture.members.map(({ group }) => group);
+        const moved = new Set(members);
+        groups.splice(
+          0,
+          groups.length,
+          ...groups.filter((g) => !moved.has(g)),
+          ...members,
+        );
+        for (const group of members) droppedEffects.add(group);
+      }
+    }
+    report();
+    request();
+  }
   function cancelDrag(restorePocket = true) {
+    cancelBoxGesture();
     stopSettling();
     if (!drag) return;
     const fromPocket = dragOrigin === "pocket";
@@ -1990,6 +2299,7 @@ export function game(
     requestUnchangedScene();
   }
   function clearPointers() {
+    cancelBoxGesture();
     stopInspection();
     stopPocketFling();
     const ids = [...pointers.keys()];
@@ -2035,6 +2345,7 @@ export function game(
       return;
     }
     if (e.pointerType === "touch") clearPocketSelection();
+    if (e.button === 0 && startBoxGesture(point)) return;
     const x = (point.x - ox) / scale,
       y = (point.y - oy) / scale;
     const ctx = top.getContext("2d")!;
@@ -2092,6 +2403,10 @@ export function game(
         ),
       );
       clampCamera();
+    } else if (boxGesture) {
+      moveBoxGesture(current);
+      pointers.set(e.pointerId, current);
+      return;
     } else {
       const dx = current.x - previous.x,
         dy = current.y - previous.y;
@@ -2155,21 +2470,23 @@ export function game(
     }
     for (const group of placed) {
       delete group.inPocket;
+      if (boxes.length) assignBox(group, boxes, groupCenter(group));
       groups.splice(groups.indexOf(group), 1);
       droppedEffects.delete(group);
     }
-    const joined = batch
-      ? []
-      : connect(
-          a,
-          groups,
-          owner,
-          neighbors,
-          cols,
-          rows,
-          (u * snapTolerance) / 100,
-          onBoard,
-        );
+    const joined =
+      batch || a.boxId
+        ? []
+        : connect(
+            a,
+            groups,
+            owner,
+            neighbors,
+            cols,
+            rows,
+            (u * snapTolerance) / 100,
+            (g) => onBoard(g) && !g.boxId,
+          );
     if (joined.length && !reducedMotion) {
       const now = performance.now();
       for (const { id, depth } of connectionWave(joined, a, neighbors)) {
@@ -2233,6 +2550,10 @@ export function game(
     if (top.hasPointerCapture(e.pointerId))
       top.releasePointerCapture(e.pointerId);
     if (!pointers.size) {
+      if (boxGesture) {
+        finishBoxGesture(localPoint(e));
+        return;
+      }
       if (transfer) moveTransfer(e);
       if (drag && droppingInPocket(e)) {
         if (canPocket(drag)) returnToPocket(e);
@@ -2638,6 +2959,7 @@ export function game(
     ))
       clearPointers();
     topDamage = undefined;
+    boxOverlayDamage = [];
     for (const c of [base, top]) {
       c.width = next.width;
       c.height = next.height;
@@ -2730,6 +3052,7 @@ export function game(
       reportPocketPitch();
       requestPocket();
     },
+    toggleBoxMode,
     getPocketAnchor,
     getPocketZoom: () => pocketZoom,
     prepareForUpdate() {
@@ -2754,7 +3077,7 @@ export function game(
       cancelDrag();
       clearPointers();
       const collected = groups.filter(
-        (group) => canPocket(group) && !group.inPocket,
+        (group) => canPocket(group) && !group.inPocket && !group.boxId,
       );
       for (const group of collected) {
         group.inPocket = true;
@@ -2806,6 +3129,7 @@ export function game(
         pocket.width = pocket.height = 0;
         pocket.dataset.dropActive = "false";
       }
+      delete top.dataset.boxMode;
       top.oncontextmenu = null;
       top.onwheel =
         top.onpointerdown =

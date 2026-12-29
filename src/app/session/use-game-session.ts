@@ -9,6 +9,7 @@ import {
 import { useStore } from "jotai";
 import { game, type Group, type Picture } from "../../engine/game";
 import { validPocketZoom } from "../../engine/pocket/pocket";
+import type { SortingBox } from "../../engine/board/boxes";
 import type { RasterInfo } from "../../engine/rendering/raster";
 import { assemblyProgress, progressVersion } from "../../engine/board/progress";
 import {
@@ -23,6 +24,7 @@ export type Session = Party & {
   image: Picture;
   surprise?: boolean;
   groups?: Group[];
+  boxes?: SortingBox[];
   edgesOnly?: boolean;
 };
 
@@ -59,6 +61,7 @@ export function useGameSession({
   const [result, setResult] = useState<Party>();
   const [pocketCount, setPocketCount] = useState(0);
   const [freeCount, setFreeCount] = useState(0);
+  const [boxMode, setBoxMode] = useState(false);
   const [progress, count] = useState(0);
   const [edgesOnly, setEdgesOnly] = useState(false);
   const [frameComplete, setFrameComplete] = useState(false);
@@ -66,6 +69,7 @@ export function useGameSession({
 
   // A new engine is created only for a new/restarted session, not for settings changes.
   useEffect(() => {
+    setBoxMode(false);
     if (!session) {
       setZoomState(undefined);
       return;
@@ -132,6 +136,7 @@ export function useGameSession({
         visiblePocketCount,
         _workspace,
         pocketAnchor,
+        boxes,
       ) => {
         clearTimeout(pocketSaveTimer);
         pocketSaveTimer = undefined;
@@ -141,8 +146,9 @@ export function useGameSession({
         count(progress);
         setPocketCount(visiblePocketCount);
         setFreeCount(
-          groups.filter((g) => !g.locked && !g.inPocket && g.ids.length === 1)
-            .length,
+          groups.filter(
+            (g) => !g.locked && !g.inPocket && !g.boxId && g.ids.length === 1,
+          ).length,
         );
         const completedNow =
           groups.some((g) => g.ids.length === total) && !finished;
@@ -178,6 +184,7 @@ export function useGameSession({
         lastSave.current = saveParty(party, {
           groups,
           edgesOnly: filtered,
+          boxes,
         }).then(
           () => true,
           () => {
@@ -198,6 +205,10 @@ export function useGameSession({
       initial.background,
       session.geometry,
       {
+        boxes: session.boxes,
+        onBoxModeChange: setBoxMode,
+        onBoxLimit: (limit) =>
+          warn(`Можно создать не больше ${limit} коробок.`),
         pocket: pocket.current!,
         dragLayer: dragLayer.current!,
         pocketArea: pocketArea.current!,
@@ -278,6 +289,7 @@ export function useGameSession({
     setResult,
     pocketCount,
     freeCount,
+    boxMode,
     progress,
     edgesOnly,
     frameComplete,

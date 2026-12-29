@@ -30,6 +30,7 @@ class Canvas {
   cssWidth = 900;
   cssHeight = 600;
   captures = new Set();
+  dataset = {};
   ctx = {
     canvas: this,
     transform: null,
@@ -40,6 +41,7 @@ class Canvas {
     },
     fillRect() {},
     strokeRect() {},
+    stroke() {},
     drawImage() {},
     translate() {},
     scale() {},
@@ -1440,4 +1442,137 @@ console.log(
   assert.ok(allocations.every((c) => c.width === 0 && c.height === 0));
   globalThis.document = originalDocument;
   globalThis.devicePixelRatio = 1;
+}
+
+// Sorting boxes: same pointer pipeline for mouse and touch, no geometry
+// write until commit, and no loss of members when a box is removed.
+{
+  const base = new Canvas(),
+    top = new Canvas();
+  const pocket = new Canvas();
+  pocket.cssHeight = 100;
+  pocket.getBoundingClientRect = () => ({
+    width: 900,
+    height: 100,
+    left: 10,
+    top: 650,
+  });
+  const groups = [
+    {
+      ids: Array.from({ length: 16 }, (_, i) => i).filter(
+        (i) => ![5, 6, 10, 15].includes(i),
+      ),
+      x: 0,
+      y: 0,
+      locked: true,
+    },
+    { ids: [5], x: -20, y: -20, locked: false },
+    { ids: [6], x: -50, y: -20, locked: false },
+    { ids: [10], x: 140, y: 50, locked: false },
+    { ids: [15], x: 0, y: 0, locked: false },
+  ];
+  let snapshot,
+    reports = 0;
+  const board = game(
+    base,
+    top,
+    { width: 800, height: 800 },
+    4,
+    4,
+    123,
+    groups,
+    (groups, _f, _e, _p, _w, _a, boxes) => {
+      snapshot = structuredClone({ groups, boxes });
+      reports++;
+    },
+    false,
+    undefined,
+    4,
+    { pocket, pocketEnabled: true, overlapEffect: "off" },
+  );
+  flush();
+  const c = base.ctx.transform;
+  const world = (x, y) => ({
+    x: ((x * c.scale + c.x) * 900) / base.width,
+    y: ((y * c.scale + c.y) * 600) / base.height,
+  });
+  const pointer = (kind, x, y, type = "touch", id = 1) => {
+    const p = world(x, y);
+    top["onpointer" + kind](e(id, p.x, p.y, type));
+  };
+  const drag = (x, y, x2, y2, type = "touch") => {
+    pointer("down", x, y, type);
+    pointer("move", x2, y2, type);
+    flush();
+    pointer("up", x2, y2, type);
+    flush();
+  };
+  board.toggleBoxMode();
+  pointer("down", 215, 215);
+  pointer("move", 525, 355);
+  flush();
+  assert.equal(reports, 1, "drawing preview does not save");
+  pointer("up", 525, 355);
+  flush();
+  const box = snapshot.boxes[0];
+  const id = box.id;
+  assert.deepEqual(
+    snapshot.groups.filter((g) => g.boxId === id).flatMap((g) => g.ids),
+    [5, 6],
+  );
+  drag(box.x, box.y, box.x + 90, box.y + 80, "mouse");
+  equal(snapshot.boxes[0].x, box.x + 90);
+  equal(snapshot.groups.find((g) => g.ids[0] === 5).x, 70);
+  const moved = snapshot.boxes[0];
+  drag(
+    moved.x + moved.width,
+    moved.y + moved.height,
+    moved.x + moved.width + 40,
+    moved.y + moved.height + 40,
+  );
+  equal(snapshot.boxes[0].width, moved.width + 40);
+  const before = structuredClone(snapshot);
+  const r = snapshot.boxes[0];
+  pointer("down", r.x, r.y);
+  pointer("move", r.x + 40, r.y + 20);
+  pointer("cancel", r.x + 40, r.y + 20);
+  board.prepareForUpdate();
+  flush();
+  assert.deepEqual(snapshot, before, "cancel restores every member and box");
+  board.collectPocket();
+  assert.deepEqual(
+    snapshot.groups
+      .filter((g) => g.inPocket)
+      .flatMap((g) => g.ids)
+      .sort((a, b) => a - b),
+    [10, 15],
+  );
+  assert(snapshot.groups.filter((g) => g.boxId === id).length === 2);
+  drag(350, 360, 740, 420, "mouse");
+  assert.equal(snapshot.groups.find((g) => g.ids[0] === 5).boxId, undefined);
+  drag(740, 420, 350, 360);
+  assert.equal(snapshot.groups.find((g) => g.ids[0] === 5).boxId, id);
+
+  pointer("down", r.x, r.y);
+  await new Promise((resolve) => setTimeout(resolve, 750));
+  pointer("up", r.x, r.y);
+  flush();
+  assert.equal(snapshot.boxes.length, 1, "holding does not delete");
+  const handle = world(r.x, r.y);
+  top.onpointerdown(e(2, handle.x + 38, handle.y, "touch"));
+  top.onpointerup(e(2, handle.x + 38, handle.y, "touch"));
+  flush();
+  assert.equal(snapshot.boxes.length, 0);
+  assert(snapshot.groups.every((g) => !g.boxId));
+  assert.equal(snapshot.groups.flatMap((g) => g.ids).length, 16);
+  board.toggleBoxMode();
+  pointer("down", 650, 600);
+  pointer("up", 650, 600);
+  flush();
+  assert.equal(snapshot.boxes.length, 1);
+  assert(snapshot.groups.every((g) => !g.boxId));
+  board.destroy();
+  console.log(
+    "Sorting box touch/mouse gestures, cancellation, broom protection and hidden deletion passed",
+  );
 }

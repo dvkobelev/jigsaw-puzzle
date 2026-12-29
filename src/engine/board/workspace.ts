@@ -4,6 +4,7 @@ export type Group = {
   ids: number[];
   locked?: boolean;
   inPocket?: boolean;
+  boxId?: string;
 };
 
 export type WorkspaceMargins = { x: number; y: number };

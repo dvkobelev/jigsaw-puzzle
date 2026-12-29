@@ -17,6 +17,9 @@
     -webkit-touch-callout: none;
     cursor: grab;
   }
+  & > canvas[data-box-mode="true"] {
+    cursor: crosshair;
+  }
   & > canvas:active {
     cursor: grabbing;
   }

@@ -26,6 +26,8 @@ export function GameHeader({
   pocketEnabled,
   pocketCount,
   freeCount,
+  boxMode,
+  onBox,
   previewTrigger,
   onFit,
   onEdges,
@@ -52,6 +54,8 @@ export function GameHeader({
   pocketEnabled: boolean;
   pocketCount: number;
   freeCount: number;
+  boxMode: boolean;
+  onBox: () => void;
   previewTrigger: RefObject<HTMLButtonElement | null>;
   onFit: () => void;
   onEdges: () => void;
@@ -198,6 +202,21 @@ export function GameHeader({
               onClick={onEdges}
             >
               <GameIcon name="edges" />
+            </button>
+            <button
+              type="button"
+              className={headerStyles.toolbarButton}
+              aria-pressed={boxMode}
+              aria-label="Добавить коробку"
+              title={
+                boxMode
+                  ? "Коснитесь поля или выделите область"
+                  : "Добавить коробку для сортировки"
+              }
+              disabled={progress >= target}
+              onClick={onBox}
+            >
+              <GameIcon name="box" />
             </button>
             {pocketEnabled && (
               <button

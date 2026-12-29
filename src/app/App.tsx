@@ -89,6 +89,7 @@ export function App() {
     setResult,
     pocketCount,
     freeCount,
+    boxMode,
     progress,
     edgesOnly,
     frameComplete,
@@ -205,6 +206,7 @@ export function App() {
     play({
       ...session,
       groups: undefined,
+      boxes: undefined,
       edgesOnly: false,
       pocketAnchor: undefined,
       pocketZoom,
@@ -247,6 +249,8 @@ export function App() {
         pocketEnabled={pocketEnabled}
         pocketCount={pocketCount}
         freeCount={freeCount}
+        boxMode={boxMode}
+        onBox={() => board.current?.toggleBoxMode()}
         previewTrigger={previewTrigger}
         onFit={() => board.current?.fit()}
         onEdges={() => board.current?.setEdgesOnly(!edgesOnly)}
