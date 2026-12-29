@@ -1,3 +1,4 @@
+import { openCollection } from "../library/collection-test-helpers.mjs";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({
@@ -120,6 +121,7 @@ try {
     };
   });
   await page.goto(url);
+  await openCollection(page, "nature");
   await page
     .locator(
       "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",
@@ -344,6 +346,7 @@ try {
     deviceScaleFactor: 2,
   });
   await highDpr.goto(url);
+  await openCollection(highDpr, "kids");
   await highDpr
     .locator(
       "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",

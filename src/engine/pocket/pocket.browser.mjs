@@ -1,3 +1,4 @@
+import { openCollection } from "../../ui/library/collection-test-helpers.mjs";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({
@@ -20,6 +21,7 @@ try {
       if (manualBottom) localStorage.setItem("pocketMode", "bottom");
     }, manualBottom);
     await page.goto(url);
+    await openCollection(page, "nature");
     await page
       .locator(
         "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",
@@ -117,6 +119,7 @@ try {
   const thumbnailWidth = () => tray.evaluate((c) => c._thumbnailWidth);
   const near = (a, b) => assert.ok(Math.abs(a - b) < 0.1);
   async function start(target) {
+    await openCollection(page, "nature");
     await page
       .locator(
         "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",

@@ -1,3 +1,4 @@
+import { openCollection } from "./collection-test-helpers.mjs";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 
@@ -5,7 +6,7 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
 });
 const page = await browser.newPage({
-  viewport: { width: 390, height: 680 },
+  viewport: { width: 390, height: 590 },
   hasTouch: true,
   isMobile: true,
 });
@@ -45,9 +46,7 @@ async function settled(index) {
 }
 try {
   await page.goto(url);
-  await page
-    .getByRole("button", { name: "Добавить изображения", exact: true })
-    .waitFor();
+  await openCollection(page, "kids");
   await settled(0);
   assert.equal(await parties.getAttribute("inert"), "");
 
@@ -130,6 +129,22 @@ try {
   await tab("Галерея").tap();
   await settled(0);
   assert.equal(await gallery.evaluate((el) => el.scrollTop), galleryScroll);
+  const back = await gallery
+    .getByRole("button", { name: "Назад к коллекциям" })
+    .boundingBox();
+  assert.ok(back && back.y >= (await gallery.boundingBox()).y);
+  await touch("touchStart", back.x + back.width / 2, back.y + back.height / 2);
+  await touch("touchEnd");
+  await gallery.getByTestId("collection-grid").waitFor();
+  await touch("touchStart", 325, 280);
+  await move(325, 280, 65, 280);
+  await touch("touchEnd");
+  await settled(1);
+  await touch("touchStart", 65, 280);
+  await move(65, 280, 325, 280);
+  await touch("touchEnd");
+  await settled(0);
+  await gallery.getByTestId("collection-grid").waitFor();
   console.log(
     "Live touch progress, snap and rollback, vertical scroll, independent scroll positions and tab clicks passed",
   );

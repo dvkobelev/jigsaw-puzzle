@@ -1,3 +1,4 @@
+import { openCollection } from "../library/collection-test-helpers.mjs";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 
@@ -77,6 +78,7 @@ try {
   await page.reload();
   await menu.waitFor();
   await expectFrame(24);
+  await openCollection(page, "nature");
   await page
     .locator(
       "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",

@@ -1,6 +1,7 @@
 import iconsStyles from "./icons.module.css";
 import {
   ChevronLeft,
+  FolderOpen,
   Menu,
   SquarePlus,
   RotateCcw,
@@ -17,6 +18,7 @@ import {
 
 const icons = {
   back: ChevronLeft,
+  folder: FolderOpen,
   menu: Menu,
   new: SquarePlus,
   restart: RotateCcw,

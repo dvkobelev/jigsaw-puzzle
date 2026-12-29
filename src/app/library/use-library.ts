@@ -22,6 +22,7 @@ import {
   type GalleryImage,
 } from "../../library/storage/library";
 import { shuffled } from "../../shared/shuffle";
+import type { CollectionId } from "../../library/images/collections";
 import type { LibraryTab } from "../../ui/library/library-navigation";
 import type { DeleteTarget } from "../../ui/dialogs/game-dialogs";
 import { takeUpdateParty } from "../pwa/update";
@@ -42,6 +43,7 @@ export function useLibrary({
   const [images, setImages] = useState<GalleryImage[]>(builtins);
   const [parties, setParties] = useState<Party[]>([]);
   const [tab, setTab] = useState<LibraryTab>("gallery");
+  const [collection, setCollection] = useState<CollectionId>();
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [busy, wait] = useState(true);
   useEffect(() => {
@@ -54,6 +56,7 @@ export function useLibrary({
         const updateParty = takeUpdateParty();
         if (shared || url.searchParams.has("share-error")) {
           setTab("gallery");
+          setCollection("custom");
           try {
             if (!shared) throw new Error("Share failed");
             const imported = await importSharedImages(shared, surpriseImport);
@@ -101,6 +104,8 @@ export function useLibrary({
   }
   async function upload(files: File[]) {
     if (!files.length || busy) return;
+    setTab("gallery");
+    setCollection("custom");
     wait(true);
     warn("");
     let failed = 0;
@@ -202,6 +207,8 @@ export function useLibrary({
     picture,
     tab,
     setTab,
+    collection,
+    setCollection,
     busy,
     surpriseImport,
     setSurpriseImport,

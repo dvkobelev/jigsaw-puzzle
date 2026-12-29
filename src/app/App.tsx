@@ -60,6 +60,8 @@ export function App() {
     picture,
     tab,
     setTab,
+    collection,
+    setCollection,
     busy,
     surpriseImport,
     setSurpriseImport,
@@ -292,6 +294,8 @@ export function App() {
           activeByImage={activeByImage}
           tab={tab}
           setTab={setTab}
+          collection={collection}
+          setCollection={setCollection}
           busy={busy || updating}
           surprise={surpriseImport}
           onSurpriseChange={setSurpriseImport}

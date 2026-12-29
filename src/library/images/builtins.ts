@@ -18,6 +18,7 @@ const classic = {
   width: 4096,
   height: 3072,
   builtin: true as const,
+  category: "nature",
   order: labels.classic.order,
 };
 

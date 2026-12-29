@@ -6,7 +6,7 @@ import { GameIcon } from "../shared/icons";
 import galleryStyles from "./gallery.module.css";
 
 let classicThumbnail: string | undefined;
-function Thumb({ image }: { image: GalleryImage }) {
+export function Thumb({ image }: { image: GalleryImage }) {
   if (imageSurpriseMode(image) === "hidden")
     return (
       <div

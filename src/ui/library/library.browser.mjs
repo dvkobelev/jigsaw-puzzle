@@ -1,3 +1,4 @@
+import { openCollection } from "./collection-test-helpers.mjs";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({
@@ -26,6 +27,7 @@ const card = (name) =>
     )
     .filter({ hasText: name });
 const start = async (name, grid) => {
+  await openCollection(page, name.endsWith(".webp") ? "custom" : "nature");
   await card(name).first().tap();
   const startButton = page.getByRole("button", { name: "Начать игру" });
   const newParty = page.getByRole("button", {
@@ -150,6 +152,13 @@ try {
     db.close();
   });
   await page.goto(URL);
+  await page
+    .getByTestId("collection-nature")
+    .getByRole("progressbar", { name: "Собрано 1 из 4" })
+    .waitFor();
+  assert.equal(await page.getByTestId("collection-card").count(), 3);
+  assert.equal(await page.getByTestId("add-image").count(), 0);
+  await openCollection(page, "nature");
   await card("Горное озеро").waitFor();
   assert.equal(await tab("Галерея").getAttribute("aria-pressed"), "true");
   await tab("Мои партии").tap();
@@ -162,6 +171,7 @@ try {
   assert.equal(await oldProgress.getAttribute("aria-valuenow"), "4");
   assert.equal(await oldProgress.getAttribute("aria-valuemax"), "5");
   await page.reload();
+  await openCollection(page, "nature");
   await card("Японский сад").waitFor();
   assert.equal(await tab("Галерея").getAttribute("aria-pressed"), "true");
   await tab("Мои партии").tap();
@@ -307,7 +317,7 @@ try {
         "[data-testid=library-panel][data-active=true] [data-testid=library-card]",
       )
       .count(),
-    10,
+    4,
   );
   assert.equal(
     await page
@@ -317,6 +327,9 @@ try {
       .count(),
     0,
   );
+  await openCollection(page, "kids");
+  assert.equal(await page.getByTestId("library-card").count(), 6);
+  assert.equal(await page.getByTestId("add-image").count(), 0);
   for (const name of [
     "Лесные друзья",
     "Весёлый паровозик",
@@ -330,32 +343,19 @@ try {
     await thumb.evaluate((image) => image.decode());
     assert.match(await card(name).innerText(), /1448 × 1086/);
   }
+  await page.getByRole("button", { name: "Назад к коллекциям" }).tap();
+  await page.getByTestId("collection-grid").waitFor();
   await page
-    .locator("[data-testid=library-panel][data-active=true]")
-    .evaluate((screen) => {
-      screen.scrollTop = 0;
-    });
-  const addBox = await page
-      .locator(
-        "[data-testid=library-panel][data-active=true] [data-testid=add-image]",
-      )
-      .boundingBox(),
-    firstBox = await page
-      .locator(
-        "[data-testid=library-panel][data-active=true] [data-testid=library-card]",
-      )
-      .first()
-      .boundingBox();
-  assert.ok(
-    addBox.x + addBox.width <= firstBox.x,
-    "add card must not overlap the first image",
-  );
+    .getByTestId("collection-nature")
+    .getByRole("progressbar", { name: "Собрано 0 из 4" })
+    .waitFor();
   await start("Доломиты", 1);
   await openTab("Галерея");
   await start("Доломиты", 2);
   await openTab("Мои партии");
   assert.equal(await card("Доломиты").count(), 2);
   await page.reload();
+  await openCollection(page, "nature");
   await card("Доломиты").waitFor();
   assert.equal(await tab("Галерея").getAttribute("aria-pressed"), "true");
   await tab("Мои партии").tap();
@@ -363,14 +363,21 @@ try {
   assert.equal(await card("Доломиты").count(), 2);
   console.log("Two independent parties survive reload");
   await tab("Галерея").tap();
+  await openCollection(page, "custom");
   await page
     .locator("[data-testid=image-file-input]")
     .setInputFiles([
-      "public/images/japan-thumb.webp",
-      "public/images/mediterranean-thumb.webp",
+      "public/images/nature/japan-thumb.webp",
+      "public/images/nature/mediterranean-thumb.webp",
     ]);
   await card("japan-thumb.webp").waitFor();
   await card("mediterranean-thumb.webp").waitFor();
+  const addBox = await page.getByTestId("add-image").boundingBox();
+  const firstBox = await card("japan-thumb.webp").boundingBox();
+  assert.ok(
+    addBox.x + addBox.width <= firstBox.x ||
+      addBox.y + addBox.height <= firstBox.y,
+  );
   await start("japan-thumb.webp", 1);
   await openTab("Галерея");
   await page
@@ -402,6 +409,7 @@ try {
   await card("japan-thumb.webp").waitFor({ state: "hidden" });
   await page.reload();
   await tab("Галерея").tap();
+  await openCollection(page, "custom");
   await card("mediterranean-thumb.webp").waitFor();
   assert.equal(await card("japan-thumb.webp").count(), 0);
   // Import two hidden puzzles and complete one of them, including a second
@@ -413,8 +421,8 @@ try {
   await page
     .locator("[data-testid=image-file-input]")
     .setInputFiles([
-      "public/images/japan-thumb.webp",
-      "public/images/mediterranean-thumb.webp",
+      "public/images/nature/japan-thumb.webp",
+      "public/images/nature/mediterranean-thumb.webp",
     ]);
   await card("Сюрприз №2").waitFor();
   await page.evaluate(async () => {
@@ -470,6 +478,7 @@ try {
   });
   await page.reload();
   await tab("Галерея").tap();
+  await openCollection(page, "custom");
   const hidden = card("Сюрприз №2");
   const hiddenCard = hidden.locator("..");
   await hiddenCard.getByTestId("library-progress-badge").waitFor();
@@ -493,7 +502,7 @@ try {
     await hidden.locator("[data-testid=surprise-placeholder]").count(),
     1,
   );
-  assert.notEqual(
+  assert.equal(
     await page
       .locator(
         "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",
@@ -529,7 +538,7 @@ try {
       )
       .first()
       .innerText(),
-    /Доломиты/,
+    /Сюрприз №2/,
   );
   await hiddenCard.getByRole("img", { name: "Уже собрано" }).waitFor();
   const cdp = await page.context().newCDPSession(page);
@@ -562,6 +571,7 @@ try {
   await cdp.detach();
   await page.reload();
   await tab("Галерея").tap();
+  await openCollection(page, "custom");
   await hidden.waitFor();
   // Completed-only images use the same confirmation, with cancellation safe.
   await page
@@ -589,6 +599,7 @@ try {
   assert.equal(await card("Сюрприз №2").count(), 0);
   await page.reload();
   await tab("Галерея").tap();
+  await openCollection(page, "custom");
   await card("Сюрприз №1").waitFor();
   assert.equal(await hidden.count(), 0);
   await tab("Мои партии").tap();

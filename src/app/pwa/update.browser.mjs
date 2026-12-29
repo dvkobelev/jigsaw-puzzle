@@ -1,3 +1,4 @@
+import { openCollection } from "../../ui/library/collection-test-helpers.mjs";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -83,6 +84,7 @@ try {
         new URL("update-protocol-marker", location.href).href,
       )),
   );
+  await openCollection(page, "nature");
   await page
     .locator(
       "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",
@@ -185,12 +187,7 @@ try {
   const second = await page.context().newPage();
   await second.goto(url);
   await second.waitForFunction(() => !!navigator.serviceWorker.controller);
-  await second
-    .locator(
-      "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",
-    )
-    .first()
-    .waitFor();
+  await second.getByTestId("collection-grid").waitFor();
   await second.waitForTimeout(1000);
   const loadsBeforeExternalUpdate = await page.evaluate(() =>
     sessionStorage.getItem("loads"),
@@ -238,6 +235,7 @@ try {
   failUpdates = true;
   await page.context().setOffline(true);
   await page.reload();
+  await openCollection(page, "nature");
   await page
     .locator(
       "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",

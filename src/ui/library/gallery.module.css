@@ -240,3 +240,42 @@
     }
   }
 }
+
+.collectionGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
+  gap: 18px 14px;
+  align-items: start;
+}
+.collectionHeader {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #e9edeb;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 14px;
+  & h2 {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 700;
+  }
+}
+.collectionBack {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #d5ded8;
+  background: #fff;
+  color: #326657;
+}
+@media (max-width: 650px) {
+  .collectionGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 10px;
+  }
+}

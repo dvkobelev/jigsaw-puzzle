@@ -1,3 +1,4 @@
+import { openCollection } from "../../ui/library/collection-test-helpers.mjs";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({
@@ -70,6 +71,7 @@ try {
       );
     };
     const start = async (name) => {
+      await openCollection(page, "nature");
       await card(name).click();
       const radio = page
         .getByRole("radiogroup", { name: "Количество деталей" })

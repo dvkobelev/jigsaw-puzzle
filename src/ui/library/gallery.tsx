@@ -1,7 +1,14 @@
 import { LibraryCard } from "./library-card";
 import buttonsStyles from "../shared/buttons.module.css";
 import galleryStyles from "./gallery.module.css";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { CollectionCard } from "./collection-card";
+import {
+  collectionSummaries,
+  imageCollection,
+  collections,
+  type CollectionId,
+} from "../../library/images/collections";
 import { partyDisplayPercent } from "../../library/storage/party-summary";
 import type { GalleryImage, Party } from "../../library/storage/library";
 import { GameIcon } from "../shared/icons";
@@ -26,6 +33,8 @@ export function LibraryScreen({
   activeByImage,
   tab,
   setTab,
+  collection,
+  setCollection,
   busy,
   surprise,
   onSurpriseChange,
@@ -40,6 +49,8 @@ export function LibraryScreen({
   activeByImage: ReadonlyMap<string, Party>;
   tab: LibraryTab;
   setTab: (tab: LibraryTab) => void;
+  collection?: CollectionId;
+  setCollection: (collection: CollectionId | undefined) => void;
   busy: boolean;
   surprise: SurpriseMode;
   onSurpriseChange: (value: SurpriseMode) => void;
@@ -73,6 +84,10 @@ export function LibraryScreen({
     return () => document.removeEventListener("paste", paste);
   }, [busy, onImport, setTab]);
   const { viewportRef, tabsRef } = useLibraryNavigation(tab, setTab, busy);
+  const galleryPanel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (galleryPanel.current) galleryPanel.current.scrollTop = 0;
+  }, [collection]);
   const activeParties = parties.filter((party) => !isPartyFinished(party));
   const completedParties = parties.filter(isPartyFinished);
   const completedImages = new Set(completedParties.map((p) => p.imageId));
@@ -85,6 +100,10 @@ export function LibraryScreen({
       .filter((image) => image.surpriseNumber !== undefined)
       .sort((a, b) => a.surpriseNumber! - b.surpriseNumber!),
   ].sort((a, b) => imagePriority(a) - imagePriority(b));
+  const selectedCollection = collections.find((item) => item.id === collection);
+  const collectionImages = orderedImages.filter(
+    (image) => imageCollection(image) === collection,
+  );
   function renderParty(party: Party) {
     const image = images.find((i) => i.id === party.imageId);
     const total = party.cols * party.rows,
@@ -162,6 +181,7 @@ export function LibraryScreen({
       >
         <div className={galleryStyles.librarySlides}>
           <div
+            ref={galleryPanel}
             className={galleryStyles.libraryPanel}
             data-testid="library-panel"
             data-active={tab === "gallery"}
@@ -169,47 +189,80 @@ export function LibraryScreen({
             aria-label="Изображения"
           >
             <div className={galleryStyles.libraryContent}>
-              <div
-                className={galleryStyles.libraryGrid}
-                data-testid="library-grid"
-              >
-                <AddImages
-                  busy={busy}
-                  surprise={surprise}
-                  onSurpriseChange={onSurpriseChange}
-                  onImport={onImport}
-                />
-                {orderedImages.map((image) => {
-                  const active = activeByImage.get(image.id);
-                  return (
-                    <LibraryCard
-                      key={image.id}
-                      image={image}
-                      disabled={busy}
-                      onOpen={() => onImage(image)}
-                      completed={completedImages.has(image.id)}
-                      progress={
-                        active ? partyDisplayPercent(active) : undefined
-                      }
-                      remove={
-                        image.builtin
-                          ? undefined
-                          : {
-                              title: "Удалить изображение",
-                              label: `Удалить ${image.name}`,
-                              onClick: () => onDeleteImage(image),
-                            }
-                      }
+              {selectedCollection ? (
+                <>
+                  <div className={galleryStyles.collectionHeader}>
+                    <button
+                      type="button"
+                      className={galleryStyles.collectionBack}
+                      aria-label="Назад к коллекциям"
+                      onClick={() => setCollection(undefined)}
                     >
-                      <small>
-                        {imageSurpriseMode(image) === "hidden"
-                          ? formatMegapixels(image.width, image.height)
-                          : `${image.width} × ${image.height}`}
-                      </small>
-                    </LibraryCard>
-                  );
-                })}
-              </div>
+                      <GameIcon name="back" />
+                    </button>
+                    <h2>{selectedCollection.name}</h2>
+                  </div>
+                  <div
+                    className={galleryStyles.libraryGrid}
+                    data-testid="library-grid"
+                  >
+                    {collection === "custom" && (
+                      <AddImages
+                        busy={busy}
+                        surprise={surprise}
+                        onSurpriseChange={onSurpriseChange}
+                        onImport={onImport}
+                      />
+                    )}
+                    {collectionImages.map((image) => {
+                      const active = activeByImage.get(image.id);
+                      return (
+                        <LibraryCard
+                          key={image.id}
+                          image={image}
+                          disabled={busy}
+                          onOpen={() => onImage(image)}
+                          completed={completedImages.has(image.id)}
+                          progress={
+                            active ? partyDisplayPercent(active) : undefined
+                          }
+                          remove={
+                            image.builtin
+                              ? undefined
+                              : {
+                                  title: "Удалить изображение",
+                                  label: `Удалить ${image.name}`,
+                                  onClick: () => onDeleteImage(image),
+                                }
+                          }
+                        >
+                          <small>
+                            {imageSurpriseMode(image) === "hidden"
+                              ? formatMegapixels(image.width, image.height)
+                              : `${image.width} × ${image.height}`}
+                          </small>
+                        </LibraryCard>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : (
+                <div
+                  className={galleryStyles.collectionGrid}
+                  data-testid="collection-grid"
+                >
+                  {collectionSummaries(images, completedImages).map(
+                    (summary) => (
+                      <CollectionCard
+                        key={summary.id}
+                        summary={summary}
+                        disabled={busy}
+                        onOpen={() => setCollection(summary.id)}
+                      />
+                    ),
+                  )}
+                </div>
+              )}
             </div>
           </div>
           <div

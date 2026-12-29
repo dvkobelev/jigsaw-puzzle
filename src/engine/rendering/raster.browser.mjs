@@ -1,3 +1,4 @@
+import { openCollection } from "../../ui/library/collection-test-helpers.mjs";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({
@@ -73,6 +74,7 @@ try {
       await settings.getByLabel("Качество отрисовки").selectOption("0");
       await settings.getByRole("button", { name: "Закрыть" }).click();
     }
+    await openCollection(page, "nature");
     await page
       .locator(
         "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]",

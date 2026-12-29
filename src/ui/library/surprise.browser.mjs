@@ -1,3 +1,4 @@
+import { openCollection } from "./collection-test-helpers.mjs";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({
@@ -11,10 +12,12 @@ const card = (name) =>
       "[data-testid=library-panel][data-active=true] [data-testid=library-card-main]:not(:disabled)",
     )
     .filter({ hasText: name });
-const openImport = () =>
-  page
+const openImport = async () => {
+  await openCollection(page, "custom");
+  await page
     .getByRole("button", { name: "Добавить изображения", exact: true })
     .click();
+};
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 try {
@@ -32,8 +35,8 @@ try {
   await page
     .locator("[data-testid=image-file-input]")
     .setInputFiles([
-      "public/images/japan.webp",
-      "public/images/dolomites.webp",
+      "public/images/nature/japan.webp",
+      "public/images/nature/dolomites.webp",
     ]);
   await card("Сюрприз №2").waitFor();
   assert.equal(await card("Сюрприз №1").count(), 1);
@@ -50,6 +53,19 @@ try {
         (i) => i.complete && Math.max(i.naturalWidth, i.naturalHeight) === 8,
       ),
   );
+  await page.getByRole("button", { name: "Назад к коллекциям" }).click();
+  const cover = page.getByTestId("collection-custom");
+  await cover.getByRole("progressbar", { name: "Собрано 0 из 2" }).waitFor();
+  const mosaic = cover.getByTestId("surprise-mosaic");
+  await mosaic.waitFor();
+  await mosaic.evaluate((img) => img.decode());
+  assert.equal(
+    await mosaic.evaluate((img) =>
+      Math.max(img.naturalWidth, img.naturalHeight),
+    ),
+    8,
+  );
+  await openCollection(page, "custom");
   const sources = await page.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
       const r = indexedDB.open("keyval-store", 1);
@@ -112,6 +128,7 @@ try {
     return id;
   });
   await page.reload();
+  await openCollection(page, "custom");
   const oldCard = card("Сюрприз №1");
   await oldCard.waitFor();
   await oldCard.scrollIntoViewIfNeeded();
@@ -210,7 +227,7 @@ try {
   await openImport();
   await page
     .locator("[data-testid=image-file-input]")
-    .setInputFiles("public/images/mediterranean.webp");
+    .setInputFiles("public/images/nature/mediterranean.webp");
   await card("Сюрприз №3").waitFor();
   await page
     .getByRole("button", { name: "Удалить Сюрприз №3", exact: true })
@@ -223,19 +240,20 @@ try {
   await openImport();
   await page
     .locator("[data-testid=image-file-input]")
-    .setInputFiles("public/images/mediterranean.webp");
+    .setInputFiles("public/images/nature/mediterranean.webp");
   await card("Сюрприз №4").waitFor();
   await openImport();
   await page.getByLabel("Режим импорта").selectOption("hidden");
   await page
     .locator("[data-testid=image-file-input]")
     .setInputFiles([
-      "public/images/japan.webp",
-      "public/images/dolomites.webp",
+      "public/images/nature/japan.webp",
+      "public/images/nature/dolomites.webp",
     ]);
   await card("Сюрприз №6").waitFor();
   await page.reload();
   // Saved games do not change the default gallery tab.
+  await openCollection(page, "custom");
   await card("Сюрприз №5").waitFor();
   assert.equal(
     await page
@@ -283,6 +301,24 @@ try {
   await page.getByRole("button", { name: "Начать игру" }).click();
   await eye.waitFor();
   assert.ok(await eye.isDisabled());
+  const hiddenOnly = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+  });
+  await hiddenOnly.goto(url);
+  await openCollection(hiddenOnly, "custom");
+  await hiddenOnly
+    .getByRole("button", { name: "Добавить изображения", exact: true })
+    .click();
+  await hiddenOnly.getByLabel("Режим импорта").selectOption("hidden");
+  await hiddenOnly
+    .getByTestId("image-file-input")
+    .setInputFiles("public/images/nature/japan.webp");
+  await hiddenOnly.getByText("Сюрприз №1", { exact: true }).waitFor();
+  await hiddenOnly.getByRole("button", { name: "Назад к коллекциям" }).click();
+  const hiddenCover = hiddenOnly.getByTestId("collection-custom");
+  await hiddenCover.getByTestId("surprise-placeholder").waitFor();
+  assert.equal(await hiddenCover.locator("img").count(), 0);
+  await hiddenOnly.close();
   assert.deepEqual(errors, []);
   console.log(
     "Surprise import, numbering, hidden previews, persistent mode and final reveal passed",

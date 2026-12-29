@@ -1,3 +1,4 @@
+import { openCollection } from "../library/collection-test-helpers.mjs";
 import { builtinFiles } from "../../library/images/builtins.generated.ts";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
@@ -28,6 +29,7 @@ const card = (name) =>
     .filter({ hasText: name });
 try {
   await page.goto(url);
+  await openCollection(page, "nature");
   const thumb = card("Доломиты").locator("img");
   await thumb.waitFor();
   await thumb.evaluate((image) => image.decode());
@@ -76,7 +78,9 @@ try {
     "true",
   );
   await page.evaluate(async () => {
-    const blob = await (await fetch("./images/dolomites-thumb.webp")).blob();
+    const blob = await (
+      await fetch("./images/nature/dolomites-thumb.webp")
+    ).blob();
     const data = new DataTransfer();
     data.items.add(
       new File([blob], "external-drop.webp", { type: "image/webp" }),
@@ -90,13 +94,14 @@ try {
     );
   });
   await card("external-drop.webp").waitFor();
-  assert.equal(await cards.count(), initialCardCount + 1);
+  assert.equal(await cards.count(), 1);
+  await page.getByRole("heading", { name: "Пользовательские" }).waitFor();
   console.log("Internal thumbnail drag blocked; external file drop preserved");
 
   await add();
   await dialog
     .getByLabel("Прямая ссылка на изображение")
-    .fill(url + "images/japan-thumb.webp");
+    .fill(url + "images/nature/japan-thumb.webp");
   await dialog.getByRole("button", { name: "Добавить по ссылке" }).click();
   await card("japan-thumb.webp").waitFor();
   await add();
@@ -107,7 +112,7 @@ try {
   await dialog.getByRole("alert").waitFor();
   await dialog.getByRole("button", { name: "Закрыть" }).click();
   await copyFile(
-    "public/images/dolomites-thumb.webp",
+    "public/images/nature/dolomites-thumb.webp",
     join(folder, "folder.webp"),
   );
   await writeFile(join(folder, "ignore.txt"), "not an image");
@@ -116,7 +121,7 @@ try {
   await card("folder.webp").waitFor();
   await page.evaluate(async () => {
     const blob = await (
-      await fetch("./images/mediterranean-thumb.webp")
+      await fetch("./images/nature/mediterranean-thumb.webp")
     ).blob();
     const data = new DataTransfer();
     data.items.add(new File([blob], "pasted.webp", { type: "image/webp" }));
@@ -161,7 +166,7 @@ try {
   assert.equal(manifest.share_target.method, "POST");
   assert.equal(manifest.share_target.params.files[0].name, "images");
   await page.evaluate(async () => {
-    const blob = await (await fetch("./images/japan-thumb.webp")).blob();
+    const blob = await (await fetch("./images/nature/japan-thumb.webp")).blob();
     const form = document.createElement("form");
     form.method = "post";
     form.enctype = "multipart/form-data";
@@ -214,6 +219,7 @@ try {
   await card("shared-first.webp").waitFor();
   await card("shared-second.webp").waitFor();
   await page.reload();
+  await openCollection(page, "custom");
   await card("shared-first.webp").waitFor();
   assert.equal(await card("shared-first.webp").count(), 1);
   assert.deepEqual(errors, []);

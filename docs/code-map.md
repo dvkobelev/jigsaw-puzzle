@@ -2,6 +2,8 @@
 
 Навигация по механикам, не описание реализации. Якоря — имена символов, компонентов и обработчиков; номера строк намеренно не используются.
 
+Причины решений и сценарии регрессий: [производительность и память](performance.md), [игровой UX и архитектура](design-decisions.md).
+
 ## Архитектура
 
 - `src/app/App.tsx` — координатор React: навигация, запуск партии и связывание хуков; `src/main.tsx` — точка входа.
@@ -44,6 +46,7 @@
 | Задача | Файл и якоря | Тесты |
 |---|---|---|
 | Галерея, список партий, завершённые партии | `ui/library/gallery.tsx`: `LibraryScreen`, `renderParty`, `completedImages`, `imagePriority`, `orderedImages`; `library/storage/party-summary.ts`: `latestActiveParties`, `partyDisplayPercent`; `ui/library/library-card.tsx`: `LibraryCard`, `Thumb`, `ImageThumb`; `ui/library/library-navigation.ts`: `useLibraryNavigation`; `ui/library/gallery.module.css`: `.libraryGrid`, `.completedParties`, `.libraryCompletedMark`, `.libraryProgressMark` | `library/storage/party-summary.test.mjs`, `ui/library/library-navigation.test.mjs`, `ui/library/library-navigation.browser.mjs`, `ui/library/library.browser.mjs` |
+| Коллекции галереи, обложки, счётчик собранных, навигация | `library/images/collections.ts`: `collections`, `imageCollection`, `collectionSummaries`; `ui/library/collection-card.tsx`: `CollectionCard`; `ui/library/gallery.tsx`: `LibraryScreen`; `app/library/use-library.ts`: `collection`, `setCollection`, `upload` | `library/images/collections.test.mjs`, `ui/library/library.browser.mjs`, `ui/import/import.browser.mjs` |
 | Встроенные изображения | `library/images/builtin-catalog.mjs`: `prepareBuiltinCatalog`, `writeBuiltinCatalog`; `library/images/builtin-labels.json`; `library/images/builtins.ts`: `builtins`; `library/storage/library.ts`: `openImage`; `public/images/` — оригиналы, вложенные категории и генерируемые миниатюры; `scripts/prepare-images.mjs`; `vite.config.ts`: `workbox.globPatterns` | `library/images/builtin-catalog.test.mjs`, `ui/library/library.browser.mjs`, `ui/import/import.browser.mjs` |
 | Импорт файлов, папок, URL, буфера, drag-and-drop | `ui/import/add-images.tsx`: `AddImages`, `accept`, `paste`, `fromUrl`; `library/import/image-import.ts`: `clipboardImages`, `imageFromUrl`, `isImageFile`; `app/library/use-library.ts`: `upload`; `ui/library/gallery.tsx`: `LibraryScreen` | `ui/import/import.browser.mjs`, `ui/library/library.browser.mjs` |
 | Сюрприз, перемешивание и скрытие оригинала | `shared/shuffle.ts`: `shuffled`, `shuffleInPlace`; `library/images/surprise.ts`: `SurpriseMode`, `paintPreview`, `mosaicCanvas`, `formatMegapixels`, `imageSurpriseMode`; `library/storage/library.ts`: `describeImage`, `nextSurpriseNumber`, `upgradeMosaicThumbnails`; `ui/library/library-card.tsx`: `Thumb`; `app/library/use-library.ts`: `surpriseImport`; `app/session/use-game-session.ts`: `Session.surprise` | `shared/shuffle.test.mjs`, `library/images/surprise.test.mjs`, `ui/library/surprise.browser.mjs` |
