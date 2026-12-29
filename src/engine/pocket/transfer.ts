@@ -1,5 +1,5 @@
 export const transferDistance = 64;
-export const touchPocketLift = 32;
+export const touchPocketLift = 48;
 export const transferSettleDuration = 120;
 
 // Align the compositor layer's viewport position, not the stored piece position.

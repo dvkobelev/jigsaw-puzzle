@@ -98,6 +98,20 @@ export function paintHandle(
 ) {
   ctx.save();
   ctx.setTransform(ratio, 0, 0, ratio, handle.x, handle.y);
+  if (handle.kind === "resize") {
+    // A thickened corner of the frame, without a separate button.
+    ctx.strokeStyle = "#405e53ba";
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    const corner = new Path2D();
+    corner.moveTo(-11, 0);
+    corner.lineTo(0, 0);
+    corner.lineTo(0, -11);
+    ctx.stroke(corner);
+    ctx.restore();
+    return;
+  }
   ctx.fillStyle = handle.kind === "delete" ? "#8d4c43" : "#405e53";
   const background = new Path2D();
   background.arc(0, 0, 12, 0, Math.PI * 2);
@@ -119,12 +133,6 @@ export function paintHandle(
       line(0, s * 8, -3, s * 4.5);
       line(0, s * 8, 3, s * 4.5);
     }
-  } else if (handle.kind === "resize") {
-    line(-6, -6, 6, 6);
-    line(-6, -6, -6, 0);
-    line(-6, -6, 0, -6);
-    line(6, 6, 6, 0);
-    line(6, 6, 0, 6);
   } else {
     line(-6, -6, 6, -6);
     line(-3, -8, 3, -8);

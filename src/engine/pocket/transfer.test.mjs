@@ -23,8 +23,8 @@ assert.equal(transferScale(2, 0.5, transferDistance / 2), 1.25);
 assert.equal(transferScale(0.5, 2, 12, 12), 2);
 assert.equal(transferScale(0, touchPocketLift, -10), 0);
 assert.equal(transferScale(0, touchPocketLift, 0), 0);
-assert.equal(transferScale(0, touchPocketLift, 32), 16);
-assert.equal(transferScale(0, touchPocketLift, 64), 32);
+assert.equal(transferScale(0, touchPocketLift, 32), 24);
+assert.equal(transferScale(0, touchPocketLift, 64), 48);
 console.log(
   "Transfer scale remains constant inside the pocket and smoothly changes in both directions",
 );
