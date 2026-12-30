@@ -67,6 +67,7 @@ export function pocketMetrics(
   pieceCount = 300,
   zoom = defaultPocketZoom,
   width = Infinity,
+  rotationDiameter = 0,
 ) {
   const scale = effectivePocketScale(size, pieceCount, zoom);
   // A fixed-width side pocket must always fit at least one full piece.
@@ -84,7 +85,7 @@ export function pocketMetrics(
       vertical ? Infinity : (height - 4 * factor) / maxShapeHeight,
     ),
   );
-  return {
+  const regular = {
     thumbnailScale,
     pitchX: Math.min(
       vertical ? Math.max(1, Math.floor(width)) : Infinity,
@@ -94,6 +95,29 @@ export function pocketMetrics(
     ),
     pitchY: Math.ceil(
       Math.max(66 * factor, maxShapeHeight * thumbnailScale + 6 * factor),
+    ),
+  };
+  if (!rotationDiameter) return regular;
+
+  // Keep the familiar item count. On the side, a square cell of equivalent
+  // area preserves density even if the original piece is rectangular.
+  // Reserve only the measured rotation disk, not the transparent diagonal.
+  const pitch = vertical
+    ? Math.min(
+        Math.max(1, Math.floor(width)),
+        Math.round(Math.sqrt(regular.pitchX * regular.pitchY)),
+      )
+    : regular.pitchX;
+  return {
+    pitchX: pitch,
+    pitchY: pitch,
+    thumbnailScale: Math.max(
+      0,
+      Math.min(
+        thumbnailScale,
+        (pitch - 6 * factor) / rotationDiameter,
+        vertical ? Infinity : (height - 4 * factor) / rotationDiameter,
+      ),
     ),
   };
 }

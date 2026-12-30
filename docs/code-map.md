@@ -17,7 +17,7 @@
 
 | Задача | Файл и якоря | Тесты |
 |---|---|---|
-| Форма деталей, сопряжённые кривые, вариации выступов | `engine/geometry/cut.ts`: `cut`, `seam`, `geometryPadding`; `engine/geometry/profiles.ts`: `profiles`; `engine/geometry/profiles-v4.svg`, `scripts/normalize-profiles.mjs` | `engine/geometry/cut.test.mjs` |
+| Форма деталей, сопряжённые кривые, вариации выступов | `engine/geometry/cut.ts`: `cut` (включая радиус контура), `seam`, `geometryPadding`; `engine/geometry/profiles.ts`: `profiles`; `engine/geometry/profiles-v4.svg`, `scripts/normalize-profiles.mjs` | `engine/geometry/cut.test.mjs` |
 | Объём и внешний вид деталей | `engine/rendering/bevel.ts`: `bevel`; `engine/rendering/rotation-light.ts`: `rotationLightOpacity`; `engine/game.ts`: `paintSprite`, `drawRotation`, `repaintRotation`; `engine/rendering/colors.ts`: `boardPalette` | `engine/geometry/cut.test.mjs`, `engine/rendering/bevel.test.mjs`, `engine/rendering/rotation-light.test.mjs`, `engine/game.test.mjs` |
 | Эффект наложения после опускания без сцепления | `engine/rendering/piece-shadow.ts`: `overlappingPieces`, `createPieceEffect`, `effectRaster`, `effectLayerBudget`, `OverlapEffect`; `engine/game.ts`: `finish`, `effectSprite`, `updateEffectTextureBudget`, `setOverlapEffect` | `engine/rendering/piece-shadow.test.mjs`, `engine/rendering/piece-shadow.browser.mjs`, `engine/game.test.mjs` |
 | Размер рабочего пространства и размещение | `engine/board/workspace.ts`: `Group`, `imageMargins`, `createWorkspace`, `scatter`, `clamp` | `engine/board/workspace.test.mjs` |

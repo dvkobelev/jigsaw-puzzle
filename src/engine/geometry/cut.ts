@@ -196,6 +196,9 @@ export function cut(
       right: -Infinity,
       bottom: -Infinity,
     };
+    // A disk is convex too: the farthest control point safely bounds
+    // the contour through every rotation, without inventing rectangle corners.
+    let radiusSquared = 0;
     function relative([px, py]: Point): Point {
       return [px - x, py - y];
     }
@@ -206,6 +209,9 @@ export function cut(
         bounds.right = Math.max(bounds.right, px - x);
         bounds.top = Math.min(bounds.top, py - y);
         bounds.bottom = Math.max(bounds.bottom, py - y);
+        const dx = px - x - w / 2,
+          dy = py - y - h / 2;
+        radiusSquared = Math.max(radiusSquared, dx * dx + dy * dy);
       }
       if (points.length === 2) path.lineTo(...relative(points[1]));
       for (let j = 1; j + 2 < points.length; j += 3)
@@ -220,6 +226,6 @@ export function cut(
     append(horizontal[r + 1][c].slice().reverse());
     append(vertical[r][c].slice().reverse());
     path.closePath();
-    return { path, x, y, bounds };
+    return { path, x, y, bounds, radius: Math.sqrt(radiusSquared) };
   });
 }

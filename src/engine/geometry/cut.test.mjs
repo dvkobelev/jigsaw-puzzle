@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { readFileSync } from "node:fs";
 import { normalize } from "../../../scripts/normalize-profiles.mjs";
+import { pocketMetrics } from "../pocket/pocket.ts";
 
 const canonical = readFileSync(
   fileURLToPath(new URL("profiles-v4.svg", import.meta.url)),
@@ -97,7 +98,7 @@ for (const [w, h] of [
       const tiles = cut(4, 4, w, h, seed * 913 + 1, version),
         pad = geometryPadding(version) * Math.min(w, h);
       let total = 0;
-      for (const { path, bounds } of tiles) {
+      for (const { path, bounds, radius } of tiles) {
         const ps = path.points;
         let area = 0;
         for (let i = 1; i < ps.length; i++) {
@@ -117,6 +118,10 @@ for (const [w, h] of [
               b[1] <= bounds.bottom + 1e-8,
             "Pocket bounds contain silhouette",
           );
+          assert(
+            Math.hypot(b[0] - w / 2, b[1] - h / 2) <= radius + 1e-8,
+            "Rotation disk contains the entire silhouette",
+          );
           area += a[0] * b[1] - a[1] * b[0];
           for (let j = i + 2; j < ps.length; j++)
             assert(
@@ -135,4 +140,86 @@ for (const [w, h] of [
 }
 console.log(
   "New geometry: no sampled self-intersections, all bounds and areas valid",
+);
+
+// A rotation disk is much tighter than the fictional corners of the
+// bounding rectangle, and stable cells retain the original layout density.
+for (const [w, h] of [
+  [100, 100],
+  [120, 90],
+  [90, 120],
+]) {
+  const tiles = cut(20, 15, w, h, 733, 4);
+  const pad = Math.ceil(geometryPadding(4) * Math.min(w, h)) + 2;
+  const sw = Math.ceil(w + 2 * pad),
+    sh = Math.ceil(h + 2 * pad);
+  const maxW = Math.max(...tiles.map(({ bounds: b }) => b.right - b.left));
+  const maxH = Math.max(...tiles.map(({ bounds: b }) => b.bottom - b.top));
+  const radius = Math.max(...tiles.map((t) => t.radius));
+  const diameter =
+    2 * (radius + Math.hypot(sw / 2 - pad - w / 2, sh / 2 - pad - h / 2));
+  const oldDiameter =
+    2 *
+    Math.max(
+      ...tiles.map(({ bounds: b }) =>
+        Math.hypot(
+          Math.max(
+            Math.abs(b.left + pad - sw / 2),
+            Math.abs(b.right + pad - sw / 2),
+          ),
+          Math.max(
+            Math.abs(b.top + pad - sh / 2),
+            Math.abs(b.bottom + pad - sh / 2),
+          ),
+        ),
+      ),
+    );
+  for (const vertical of [false, true]) {
+    const normal = pocketMetrics(vertical, 120, 100, sw, sh, maxW, maxH);
+    const old = pocketMetrics(
+      vertical,
+      120,
+      100,
+      Math.hypot(sw, sh),
+      Math.hypot(sw, sh),
+      oldDiameter,
+      oldDiameter,
+    );
+    const rotated = pocketMetrics(
+      vertical,
+      120,
+      100,
+      sw,
+      sh,
+      maxW,
+      maxH,
+      300,
+      1,
+      Infinity,
+      diameter,
+    );
+    assert.ok(
+      rotated.thumbnailScale >= old.thumbnailScale * 1.15,
+      "rotation thumbnails are visibly larger",
+    );
+    if (vertical)
+      assert.ok(
+        Math.abs(
+          (rotated.pitchX * rotated.pitchY) / (normal.pitchX * normal.pitchY) -
+            1,
+        ) <= 0.03,
+        "side density stays close to normal",
+      );
+    else
+      assert.equal(
+        rotated.pitchX,
+        normal.pitchX,
+        "bottom retains the normal pitch",
+      );
+    assert.ok(rotated.pitchX >= diameter * rotated.thumbnailScale - 1e-8);
+    assert.ok(rotated.pitchY >= diameter * rotated.thumbnailScale - 1e-8);
+  }
+}
+console.log(
+  "Compact rotation pocket preserves cell density and fits every angle",
 );

@@ -270,13 +270,14 @@ export function game(
   }
   // Raster changes do not alter the geometry or the world-space tile size.
   const tiles = cut(cols, rows, w, h, seed, geometry).map(
-    ({ x, y, path, bounds }, i) => {
+    ({ x, y, path, bounds, radius }, i) => {
       const sprite = document.createElement("canvas");
       return {
         x,
         y,
         path,
         bounds,
+        radius,
         sprite,
         neighbors: [
           i % cols ? i - 1 : -1,
@@ -392,22 +393,15 @@ export function game(
   const maxShapeHeight = Math.max(
     ...tiles.map(({ bounds }) => bounds.bottom - bounds.top),
   );
+  // The actual contour's control polygon fits inside this disk. Account for
+  // the subpixel difference between the cell centre and padded sprite centre.
   const rotationDiameter = options.rotation
     ? 2 *
-      Math.max(
-        ...tiles.map(({ bounds: b }) =>
-          Math.hypot(
-            Math.max(
-              Math.abs(b.left + pad - spriteWidth / 2),
-              Math.abs(b.right + pad - spriteWidth / 2),
-            ),
-            Math.max(
-              Math.abs(b.top + pad - spriteHeight / 2),
-              Math.abs(b.bottom + pad - spriteHeight / 2),
-            ),
-          ),
-        ),
-      )
+      (Math.max(...tiles.map(({ radius }) => radius)) +
+        Math.hypot(
+          spriteWidth / 2 - pad - w / 2,
+          spriteHeight / 2 - pad - h / 2,
+        ))
     : 0;
   const pocketSelectionLimit = 24;
   const pocketHoldSlop = 8;
@@ -1662,13 +1656,14 @@ export function game(
       vertical,
       height,
       pocketSize,
-      options.rotation ? Math.hypot(spriteWidth, spriteHeight) : spriteWidth,
-      options.rotation ? Math.hypot(spriteWidth, spriteHeight) : spriteHeight,
-      options.rotation ? rotationDiameter : maxShapeWidth,
-      options.rotation ? rotationDiameter : maxShapeHeight,
+      spriteWidth,
+      spriteHeight,
+      maxShapeWidth,
+      maxShapeHeight,
       tiles.length,
       zoom,
       width,
+      rotationDiameter,
     );
   }
   function reportPocketPitch() {

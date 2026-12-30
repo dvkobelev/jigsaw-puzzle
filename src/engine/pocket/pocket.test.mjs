@@ -128,6 +128,54 @@ assert.ok(narrow.thumbnailScale > regular.thumbnailScale);
 const short = pocketMetrics(false, 140, 150, 170, 170, 148, 148, 24, 2.5);
 assert.ok(short.thumbnailScale * 148 <= 140);
 
+// The rotating card uses the same slot pitch when zoomed and when the
+// narrow side pocket is constrained to one column.
+for (const zoom of [0.6, 1, 2.5]) {
+  const bottomNormal = pocketMetrics(
+    false,
+    120,
+    100,
+    170,
+    170,
+    148,
+    148,
+    300,
+    zoom,
+  );
+  const bottomRotated = pocketMetrics(
+    false,
+    120,
+    100,
+    170,
+    170,
+    148,
+    148,
+    300,
+    zoom,
+    Infinity,
+    160,
+  );
+  assert.equal(bottomRotated.pitchX, bottomNormal.pitchX);
+  assert.ok(
+    bottomRotated.thumbnailScale * 160 <= Math.min(bottomRotated.pitchX, 120),
+  );
+  const sideRotated = pocketMetrics(
+    true,
+    Infinity,
+    100,
+    170,
+    170,
+    148,
+    148,
+    300,
+    zoom,
+    90,
+    160,
+  );
+  assert.ok(sideRotated.pitchX <= 90);
+  assert.ok(sideRotated.thumbnailScale * 160 <= sideRotated.pitchX);
+}
+
 // Removing the first piece slides its neighbours from the old visual cells.
 const removal = reflowPocketMotion(
   ["a", "b", "c"],
