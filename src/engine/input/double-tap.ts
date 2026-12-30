@@ -1,0 +1,40 @@
+import type { Group } from "../board/workspace";
+import type { Point } from "../camera/camera";
+
+export function doubleTap() {
+  let previous:
+    | {
+        group: Group;
+        point: Point;
+        time: number;
+        pointerType: string;
+        surface: string;
+      }
+    | undefined;
+  return {
+    clear() {
+      previous = undefined;
+    },
+    tap(
+      group: Group,
+      point: Point,
+      time: number,
+      pointerType: string,
+      surface: string,
+    ) {
+      const match =
+        previous &&
+        previous.group === group &&
+        previous.pointerType === pointerType &&
+        previous.surface === surface &&
+        time >= previous.time &&
+        time - previous.time <= 340 &&
+        Math.hypot(point.x - previous.point.x, point.y - previous.point.y) <=
+          24;
+      previous = match
+        ? undefined
+        : { group, point, time, pointerType, surface };
+      return !!match;
+    },
+  };
+}

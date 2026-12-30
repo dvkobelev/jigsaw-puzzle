@@ -11,7 +11,11 @@ import { game, type Group, type Picture } from "../../engine/game";
 import { validPocketZoom } from "../../engine/pocket/pocket";
 import type { SortingBox } from "../../engine/board/boxes";
 import type { RasterInfo } from "../../engine/rendering/raster";
-import { assemblyProgress, progressVersion } from "../../engine/board/progress";
+import {
+  assemblyProgress,
+  progressVersion,
+  puzzleSolved,
+} from "../../engine/board/progress";
 import {
   saveParty,
   savePartyMetadata,
@@ -82,8 +86,11 @@ export function useGameSession({
     let completionTimer: ReturnType<typeof setTimeout> | undefined;
     let pocketSaveTimer: ReturnType<typeof setTimeout> | undefined;
     const total = session.cols * session.rows;
-    const previouslyFinished =
-      session.groups?.some((group) => group.ids.length === total) ?? false;
+    const previouslyFinished = puzzleSolved(
+      session.groups ?? [],
+      total,
+      session.rotation,
+    );
     // A legacy complete game has no timing data. For an unfinished one,
     // start measuring now and label the result as partial.
     const timePartial = session.timePartial ?? session.elapsedMs === undefined;
@@ -142,7 +149,7 @@ export function useGameSession({
         pocketSaveTimer = undefined;
         setFrameComplete(complete);
         setEdgesOnly(filtered);
-        const progress = assemblyProgress(groups, total);
+        const progress = assemblyProgress(groups, total, session.rotation);
         count(progress);
         setPocketCount(visiblePocketCount);
         setFreeCount(
@@ -151,7 +158,7 @@ export function useGameSession({
           ).length,
         );
         const completedNow =
-          groups.some((g) => g.ids.length === total) && !finished;
+          puzzleSolved(groups, total, session.rotation) && !finished;
         if (completedNow) {
           clock.pause();
           finished = true;
@@ -168,6 +175,7 @@ export function useGameSession({
           rows,
           seed,
           geometry,
+          rotation: session.rotation,
           progress,
           progressVersion,
           elapsedMs,
@@ -206,6 +214,7 @@ export function useGameSession({
       session.geometry,
       {
         boxes: session.boxes,
+        rotation: session.rotation,
         onBoxModeChange: setBoxMode,
         onBoxLimit: (limit) =>
           warn(`Можно создать не больше ${limit} коробок.`),

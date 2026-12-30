@@ -1,3 +1,4 @@
+import { angleOf, rotatePoint, worldPoint, worldRect } from "../board/pose.ts";
 import type { Group } from "../board/workspace";
 import type { GeometryVersion } from "../geometry/cut";
 import { bevel } from "./bevel";
@@ -12,7 +13,13 @@ export function validOverlapEffect(value: unknown): OverlapEffect {
 }
 
 type Bounds = { left: number; top: number; right: number; bottom: number };
-type Silhouette = { x: number; y: number; bounds: Bounds; path: Path2D };
+type Silhouette = {
+  x: number;
+  y: number;
+  bounds: Bounds;
+  path: Path2D;
+  angle?: number;
+};
 type CoverageTest = (piece: Silhouette, below: Set<Silhouette>) => boolean;
 
 export function createCoverageTest() {
@@ -34,6 +41,10 @@ export function createCoverageTest() {
     const underlay = new Path2D();
     const offset = new DOMMatrix();
     for (const lower of below) {
+      const angle = lower.angle ?? 0;
+      offset.a = offset.d = Math.cos(angle);
+      offset.b = Math.sin(angle);
+      offset.c = -offset.b;
       offset.e = lower.x - piece.x;
       offset.f = lower.y - piece.y;
       underlay.addPath(lower.path, offset);
@@ -49,7 +60,13 @@ export function createCoverageTest() {
       ctx.fill(path);
       ctx.restore();
     }
-    paintMask(piece.path, 0);
+    if (piece.angle) {
+      const own = new Path2D();
+      const c = Math.cos(piece.angle),
+        s = Math.sin(piece.angle);
+      own.addPath(piece.path, new DOMMatrix([c, s, -s, c, 0, 0]));
+      paintMask(own, 0);
+    } else paintMask(piece.path, 0);
     paintMask(underlay, size);
     const { data } = ctx.getImageData(0, 0, size * 2, size);
     // Ignore subpixel antialiasing at the edges of the sampled silhouettes.
@@ -95,17 +112,51 @@ export function overlappingPieces(
   }
   for (let i = 0; i <= last; i++) {
     const group = groups[i];
-    const positions = group.ids.map((id) => ({
-      id,
-      path: tiles[id].path,
-      bounds: tiles[id].bounds,
-      x: tiles[id].x + group.x,
-      y: tiles[id].y + group.y,
-    }));
+    const positions = group.ids.map((id) => {
+      const tile = tiles[id];
+      const angle = angleOf(group);
+      if (!angle) {
+        const x = tile.x + group.x,
+          y = tile.y + group.y;
+        return {
+          id,
+          path: tile.path,
+          bounds: tile.bounds,
+          x,
+          y,
+          centerX: x + width / 2,
+          centerY: y + height / 2,
+          angle,
+        };
+      }
+      const origin = worldPoint(group, tile.x, tile.y);
+      const middle = worldPoint(group, tile.x + width / 2, tile.y + height / 2);
+      const b = tile.bounds;
+      const r = worldRect(
+        group,
+        tile.x + b.left,
+        tile.y + b.top,
+        b.right - b.left,
+        b.bottom - b.top,
+      );
+      return {
+        id,
+        path: tile.path,
+        ...origin,
+        centerX: middle.x,
+        centerY: middle.y,
+        angle,
+        bounds: {
+          left: r.x - origin.x,
+          top: r.y - origin.y,
+          right: r.x + r.width - origin.x,
+          bottom: r.y + r.height - origin.y,
+        },
+      };
+    });
     if (!group.locked && dropped.has(group))
       for (const piece of positions) {
-        const centerX = piece.x + width / 2,
-          centerY = piece.y + height / 2;
+        const { centerX, centerY } = piece;
         const centerCell = cells.get(
           Math.floor(centerX / width) + ":" + Math.floor(centerY / height),
         );
@@ -185,6 +236,7 @@ export function createPieceEffect(
   mode: OverlapLayer,
   geometry: GeometryVersion,
   raster?: { width: number; height: number },
+  angle = 0,
 ) {
   const canvas = document.createElement("canvas");
   canvas.width = raster?.width ?? Math.ceil(width * scale);
@@ -204,6 +256,7 @@ export function createPieceEffect(
       height,
       "source-over",
       1.65,
+      angle,
     );
     return canvas;
   }
@@ -211,8 +264,13 @@ export function createPieceEffect(
   // Canvas blur and offsets are in backing pixels, independent of the transform.
   ctx.shadowColor = "rgba(0,0,0,0.86)";
   ctx.shadowBlur = Math.max(1, cellSize * scale * 0.085);
-  ctx.shadowOffsetX = cellSize * scale * 0.04;
-  ctx.shadowOffsetY = cellSize * scale * 0.07;
+  const shadow = rotatePoint(
+    cellSize * scale * 0.04,
+    cellSize * scale * 0.07,
+    -angle,
+  );
+  ctx.shadowOffsetX = shadow.x;
+  ctx.shadowOffsetY = shadow.y;
   ctx.fill(path);
   ctx.shadowColor = "transparent";
   ctx.shadowBlur = ctx.shadowOffsetX = ctx.shadowOffsetY = 0;

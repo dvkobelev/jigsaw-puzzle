@@ -8,10 +8,26 @@ export function progressTarget(total: number) {
   return Math.max(1, total - 1);
 }
 
-export function assemblyProgress(groups: readonly Group[], total: number) {
-  if (total === 1) return groups.some((g) => g.ids.length === 1) ? 1 : 0;
+export function puzzleSolved(
+  groups: readonly Group[],
+  total: number,
+  rotation = false,
+) {
+  return groups.some(
+    (g) => g.ids.length === total && (!rotation || (!!g.locked && !g.angle)),
+  );
+}
+export function assemblyProgress(
+  groups: readonly Group[],
+  total: number,
+  rotation = false,
+) {
+  if (rotation && puzzleSolved(groups, total, true))
+    return progressTarget(total);
+  const target = progressTarget(total) - (rotation ? 1 : 0);
+  if (total === 1) return puzzleSolved(groups, total, rotation) ? 1 : 0;
   return Math.min(
-    progressTarget(total),
+    target,
     groups.reduce((sum, group) => sum + Math.max(0, group.ids.length - 1), 0),
   );
 }

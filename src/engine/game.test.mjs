@@ -34,6 +34,7 @@ class Canvas {
   dataset = {};
   ctx = {
     canvas: this,
+    globalAlpha: 1,
     transform: null,
     resetTransform() {},
     clearRect() {},
@@ -45,6 +46,7 @@ class Canvas {
     stroke() {},
     drawImage() {},
     translate() {},
+    rotate() {},
     scale() {},
     clip() {},
     fill() {},
@@ -1577,3 +1579,174 @@ console.log(
     "Sorting box touch/mouse gestures, cancellation, broom protection and hidden deletion passed",
   );
 }
+
+// Rotation is opt-in. The same double-tap gesture works on the board,
+// on a member of a sorting box, and in the pocket; a drag is not a tap.
+{
+  const base = new Canvas(),
+    top = new Canvas(),
+    pocket = new Canvas();
+  pocket.cssHeight = 100;
+  pocket.getBoundingClientRect = () => ({
+    width: 900,
+    height: 100,
+    left: 10,
+    top: 650,
+  });
+  const a = {
+    ids: [0],
+    x: 200,
+    y: 120,
+    angle: Math.PI / 6,
+    locked: false,
+    boxId: "sort",
+  };
+  const b = {
+    ids: [1],
+    x: 0,
+    y: 0,
+    angle: Math.PI / 5,
+    locked: false,
+    inPocket: true,
+  };
+  const other = { ids: [2, 3], x: -450, y: -450, locked: false };
+  let snapshot;
+  const created = [];
+  const createElement = document.createElement;
+  document.createElement = () => {
+    const canvas = new Canvas();
+    canvas.lighting = [];
+    canvas.ctx.translate = (x, y) => canvas.lighting.push([x, y]);
+    created.push(canvas);
+    return canvas;
+  };
+  const picture = { width: 600, height: 400 };
+  const board = game(
+    base,
+    top,
+    picture,
+    2,
+    2,
+    123,
+    [a, b, other],
+    (groups, _f, _e, _p, _w, _a, boxes) => {
+      snapshot = structuredClone({ groups, boxes });
+    },
+    false,
+    undefined,
+    4,
+    {
+      rotation: true,
+      pocket,
+      pocketEnabled: true,
+      boxes: [{ id: "sort", x: 100, y: 100, width: 450, height: 350 }],
+    },
+  );
+  flush();
+  const sprites = created.slice(0, 4);
+  const initialLighting = sprites[0].lighting.slice();
+  assert.ok(
+    initialLighting[1][0] > initialLighting[1][1],
+    "initial angle compensates the bevel",
+  );
+  const c = base.ctx.transform;
+  const p = {
+    x: a.x + 150 * Math.cos(a.angle) - 100 * Math.sin(a.angle),
+    y: a.y + 150 * Math.sin(a.angle) + 100 * Math.cos(a.angle),
+  };
+  const q = screen(c, p.x, p.y);
+  const event = (id, x, y, time, type = "mouse") => ({
+    ...e(id, x, y, type),
+    timeStamp: time,
+  });
+  const boardClick = (time) => {
+    top.onpointerdown(event(1, q.x, q.y, time));
+    top.onpointerup(event(1, q.x, q.y, time + 20));
+  };
+  boardClick(100);
+  assert.equal(a.angle, Math.PI / 6);
+  boardClick(220);
+  assert.equal(a.angle, Math.PI / 2);
+  assert.equal(a.boxId, "sort");
+  equal(a.x - 100, p.x);
+  equal(a.y + 150, p.y);
+  const flatDraws = [];
+  top.ctx.drawImage = (source, ...args) =>
+    flatDraws.push({ source, args, opacity: top.ctx.globalAlpha });
+  const start = performance.now();
+  flush(start + 20);
+  assert.ok(
+    flatDraws.some(({ source }) => source === picture),
+    "motion draws the unlit source",
+  );
+  assert.ok(
+    flatDraws.some(
+      ({ source, opacity }) =>
+        source === sprites[0] && opacity > 0 && opacity < 1,
+    ),
+    "old relief fades",
+  );
+  assert.equal(
+    sprites[0].lighting.length,
+    initialLighting.length,
+    "do not repaint until old relief is transparent",
+  );
+  flatDraws.length = 0;
+  flush(start + 80);
+  assert.ok(
+    flatDraws.some(({ source }) => source === picture),
+    "flat phase remains",
+  );
+  assert.ok(
+    !flatDraws.some(({ source }) => source === sprites[0]),
+    "hide relief during repaint",
+  );
+  flatDraws.length = 0;
+  flush(start + 140);
+  assert.ok(
+    flatDraws.some(
+      ({ source, opacity }) =>
+        source === sprites[0] && opacity > 0 && opacity < 1,
+    ),
+    "new relief fades in",
+  );
+  flush(start + 250);
+  assert.equal(
+    sprites[0].lighting.length,
+    initialLighting.length * 2,
+    "repaints the same bitmap once",
+  );
+  const after = sprites[0].lighting[initialLighting.length + 1];
+  equal(after[0], -after[1]);
+  assert.ok(after[0] > 0);
+  assert.equal(
+    sprites[2].lighting.length,
+    initialLighting.length,
+    "unturned pieces are unchanged",
+  );
+  const pocketClick = (time) => {
+    pocket.onpointerdown(event(2, 30, 650, time, "touch"));
+    pocket.onpointerup(event(2, 30, 650, time + 20, "touch"));
+  };
+  pocketClick(400);
+  pocketClick(550);
+  assert.equal(b.angle, Math.PI / 2);
+  assert.ok(b.inPocket);
+  flush();
+  pocket.onpointerdown(event(2, 30, 650, 800, "touch"));
+  pocket.onpointermove(event(2, 30, 450, 820, "touch"));
+  pocket.onpointerup(event(2, 30, 450, 840, "touch"));
+  flush();
+  assert.equal(b.angle, Math.PI / 2);
+  assert.ok(!b.inPocket);
+  board.prepareForUpdate();
+  assert.equal(
+    snapshot.groups.find((g) => g.ids.includes(1)).angle,
+    Math.PI / 2,
+  );
+  board.destroy();
+  document.createElement = createElement;
+}
+console.log(
+  "Optional rotation: box member, touch pocket, pivot and persistence passed",
+);

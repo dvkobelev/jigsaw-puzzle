@@ -1,7 +1,10 @@
+import { groupBounds } from "./pose.ts";
+
 export type Group = {
   x: number;
   y: number;
   ids: number[];
+  angle?: number;
   locked?: boolean;
   inPocket?: boolean;
   boxId?: string;
@@ -23,10 +26,15 @@ export function createWorkspace(
   cols: number,
   rows: number,
   pad: number,
+  rotation = false,
 ) {
   const w = width / cols,
     h = height / rows;
   const margins = imageMargins(width, height);
+  if (rotation) {
+    margins.x = Math.max(margins.x, (height - width) / 2 + pad);
+    margins.y = Math.max(margins.y, (width - height) / 2 + pad);
+  }
   const isEdge = (id: number) =>
     id % cols === 0 ||
     id % cols === cols - 1 ||
@@ -87,26 +95,16 @@ export function createWorkspace(
     });
   }
   function clamp(group: Group) {
-    let minX = Infinity,
-      minY = Infinity,
-      maxX = -Infinity,
-      maxY = -Infinity;
-    for (const id of group.ids) {
-      const x = (id % cols) * w,
-        y = Math.floor(id / cols) * h;
-      minX = Math.min(minX, x);
-      minY = Math.min(minY, y);
-      maxX = Math.max(maxX, x + w);
-      maxY = Math.max(maxY, y + h);
-    }
-    const margin = pad;
+    const bounds = groupBounds({ ...group, x: 0, y: 0 }, cols, w, h);
+    const px = cols > 1 ? pad : 0,
+      py = rows > 1 ? pad : 0;
     group.x = Math.max(
-      -margins.x - minX + (cols > 1 ? margin : 0),
-      Math.min(width + margins.x - maxX - (cols > 1 ? margin : 0), group.x),
+      -margins.x - bounds.left + px,
+      Math.min(width + margins.x - bounds.right - px, group.x),
     );
     group.y = Math.max(
-      -margins.y - minY + (rows > 1 ? margin : 0),
-      Math.min(height + margins.y - maxY - (rows > 1 ? margin : 0), group.y),
+      -margins.y - bounds.top + py,
+      Math.min(height + margins.y - bounds.bottom - py, group.y),
     );
   }
   return {

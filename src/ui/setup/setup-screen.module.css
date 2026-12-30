@@ -70,7 +70,7 @@
   --preview-max-height: min(
     56dvh,
     560px,
-    max(140px, calc(var(--app-height) - var(--header-total) - 380px))
+    max(140px, calc(var(--app-height) - var(--header-total) - 430px))
   );
   & canvas {
     width: auto;
@@ -118,7 +118,7 @@
   .setupPreview {
     --preview-max-height: min(
       45dvh,
-      max(120px, calc(var(--app-height) - var(--header-total) - 300px))
+      max(120px, calc(var(--app-height) - var(--header-total) - 350px))
     );
   }
 }
@@ -163,5 +163,24 @@
     min-height: 48px;
     padding-inline: 8px;
     font-size: 15px;
+  }
+}
+
+.rotationOption {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-bottom: 6px;
+  & small {
+    display: block;
+    color: #64746e;
+    font-size: 11px;
+  }
+  & input {
+    accent-color: #326657;
+    width: 18px;
+    height: 18px;
   }
 }

@@ -1,3 +1,4 @@
+import { angleOf } from "./pose.ts";
 import type { Group } from "./workspace";
 
 export const defaultSnapTolerance = 30;
@@ -40,9 +41,15 @@ export function initializeAnchors(groups: Group[], cols: number, rows: number) {
     // qualify as anchored. Other old placements remain movable.
     if (g.locked === undefined) {
       g.locked =
-        g.x === 0 && g.y === 0 && g.ids.some((id) => isCorner(id, cols, rows));
+        angleOf(g) === 0 &&
+        g.x === 0 &&
+        g.y === 0 &&
+        g.ids.some((id) => isCorner(id, cols, rows));
     }
-    if (g.locked) g.x = g.y = 0;
+    if (g.locked) {
+      g.x = g.y = 0;
+      delete g.angle;
+    }
   }
 }
 
@@ -57,8 +64,9 @@ export function connect(
   visible: (group: Group) => boolean,
 ): number[] {
   const flash = new Set<number>();
-  const nearOrigin = () => Math.hypot(a.x, a.y) <= tolerance;
-  const near = (b: Group) => Math.hypot(a.x - b.x, a.y - b.y) <= tolerance;
+  const nearOrigin = () => !angleOf(a) && Math.hypot(a.x, a.y) <= tolerance;
+  const near = (b: Group) =>
+    angleOf(a) === angleOf(b) && Math.hypot(a.x - b.x, a.y - b.y) <= tolerance;
   const lock = () => {
     a.locked = true;
     a.x = a.y = 0;

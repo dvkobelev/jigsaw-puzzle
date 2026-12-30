@@ -50,6 +50,7 @@ export type Party = {
   rows: number;
   seed: number;
   geometry: GeometryVersion;
+  rotation?: boolean;
   progress: number;
   progressVersion: typeof progressVersion;
   elapsedMs?: number;
@@ -350,7 +351,7 @@ export async function loadLibrary() {
       const updated: Party = {
         ...party,
         progress: groups?.length
-          ? assemblyProgress(groups, total)
+          ? assemblyProgress(groups, total, party.rotation)
           : legacyProgress(party.progress, total),
         progressVersion,
       };

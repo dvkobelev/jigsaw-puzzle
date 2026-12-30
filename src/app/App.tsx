@@ -321,7 +321,7 @@ export function App() {
           grids={grids}
           closePicture={closePicture}
           select={select}
-          onStart={() => {
+          onStart={(rotation) => {
             if (!chosen) return;
             select(chosen.value);
             play({
@@ -333,6 +333,7 @@ export function App() {
               rows,
               seed: Math.floor(Math.random() * 2 ** 32),
               geometry: 4,
+              rotation,
               progress: 0,
               progressVersion,
               elapsedMs: 0,

@@ -18,7 +18,7 @@
 | Задача | Файл и якоря | Тесты |
 |---|---|---|
 | Форма деталей, сопряжённые кривые, вариации выступов | `engine/geometry/cut.ts`: `cut`, `seam`, `geometryPadding`; `engine/geometry/profiles.ts`: `profiles`; `engine/geometry/profiles-v4.svg`, `scripts/normalize-profiles.mjs` | `engine/geometry/cut.test.mjs` |
-| Объём и внешний вид деталей | `engine/rendering/bevel.ts`: `bevel`; `engine/game.ts`: `paintSprite`; `engine/rendering/colors.ts`: `boardPalette` | `engine/geometry/cut.test.mjs`, `engine/game.test.mjs` |
+| Объём и внешний вид деталей | `engine/rendering/bevel.ts`: `bevel`; `engine/rendering/rotation-light.ts`: `rotationLightOpacity`; `engine/game.ts`: `paintSprite`, `drawRotation`, `repaintRotation`; `engine/rendering/colors.ts`: `boardPalette` | `engine/geometry/cut.test.mjs`, `engine/rendering/bevel.test.mjs`, `engine/rendering/rotation-light.test.mjs`, `engine/game.test.mjs` |
 | Эффект наложения после опускания без сцепления | `engine/rendering/piece-shadow.ts`: `overlappingPieces`, `createPieceEffect`, `effectRaster`, `effectLayerBudget`, `OverlapEffect`; `engine/game.ts`: `finish`, `effectSprite`, `updateEffectTextureBudget`, `setOverlapEffect` | `engine/rendering/piece-shadow.test.mjs`, `engine/rendering/piece-shadow.browser.mjs`, `engine/game.test.mjs` |
 | Размер рабочего пространства и размещение | `engine/board/workspace.ts`: `Group`, `imageMargins`, `createWorkspace`, `scatter`, `clamp` | `engine/board/workspace.test.mjs` |
 | Сортировочные коробки | `engine/board/boxes.ts`: `SortingBox`, `drawnBox`, `boxTranslation`, `resizeBox`, `restoreBoxes`, `assignBox`; `engine/board/box-rendering.ts`: `handlesFor`, `pickBoxHandle`, `paintBox`, `paintHandle`; `engine/game.ts`: `toggleBoxMode`, `startBoxGesture`, `moveBoxGesture`, `finishBoxGesture`, `cancelBoxGesture`; `PartyState.boxes`, `Group.boxId` | `engine/board/boxes.test.mjs`, `engine/board/boxes.browser.mjs`, `engine/game.test.mjs` |
@@ -63,10 +63,16 @@
 
 В таблицах пути модулей и тестов указаны относительно `src/`, если не указан иной путь.
 
+## Вращение деталей
+
+- `engine/board/pose.ts`: `worldPoint`, `imagePoint`, `rotateAround`, `worldRect`, `groupBounds`, `drawSprite`, `nextAngle`.
+- `engine/input/double-tap.ts`: `doubleTap`; `engine/game.ts`: `rotatePiece`, `visualRotation`, `spriteCenter`, `placeSpriteCenter`; `engine/board/assembly.ts`: `connect`; `engine/board/progress.ts`: `puzzleSolved`.
+- `ui/setup/setup-screen.tsx`: настройка партии; `library/storage/library.ts`: `Party.rotation`, `PartyState.groups`; тесты `engine/board/pose.test.mjs`, `engine/input/double-tap.test.mjs`, `engine/game.test.mjs`.
+
 ## Инварианты и точки сопряжения
 
 - `game()` владеет изменяемыми группами и Canvas-кэшами. `report()` сообщает React состояние; `saveParty()` копирует данные перед записью. Не превращать каждый кадр анимации в React-render или запись IndexedDB.
-- `Group.ids` — номера деталей; `x/y` — смещение группы; `locked` — фиксация; `inPocket` — хранение одиночной детали в кармане; `boxId` — принадлежность незакреплённой группы сортировочной коробке. Коробки и принадлежность сохраняются в данных партии. Порядок групп определяет порядок в кармане. `pocketAnchor` — ID первой видимой детали, не пиксельное смещение.
+- `Group.ids` — номера деталей; `x/y` — смещение после вращения в мировых координатах; необязательный `angle` — угол в радианах (старые сохранения: 0); `locked` — фиксация; `inPocket` — хранение одиночной детали в кармане; `boxId` — принадлежность незакреплённой группы сортировочной коробке. Коробки и принадлежность сохраняются в данных партии. Порядок групп определяет порядок в кармане. `pocketAnchor` — ID первой видимой детали, не пиксельное смещение.
 - `Party.seed` и `Party.geometry` определяют воспроизводимую нарезку. Новый профиль требует новой версии геометрии; старые версии должны остаться доступными.
 - Прогресс хранится в числе выполненных соединений, не размере крупнейшей группы. Завершение — достижение `progressTarget`.
 - Настройки приложения — Jotai (синхронный localStorage, прежние ключи). Изображения и партии — IndexedDB (`gallery-meta:`, `gallery-data:`, `party-meta:`, `party-data:`). Миграции загрузки находятся в `loadLibrary`.

@@ -1,3 +1,4 @@
+import { imagePoint } from "../board/pose.ts";
 import type { Group } from "../board/workspace";
 
 export const defaultTouchTolerance = 8;
@@ -56,10 +57,11 @@ export function pickGroup(
   for (let i = groups.length - 1; i >= 0; i--) {
     const group = groups[i];
     if (group.locked || !visible(group)) continue;
+    const point = imagePoint(group, x, y);
     for (let j = group.ids.length - 1; j >= 0; j--) {
       const t = tiles[group.ids[j]];
-      const a = x - group.x - t.x,
-        b = y - group.y - t.y;
+      const a = point.x - t.x,
+        b = point.y - t.y;
       if (
         a < -pad - tolerance ||
         a > w + pad + tolerance ||

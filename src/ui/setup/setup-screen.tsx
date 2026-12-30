@@ -34,8 +34,9 @@ export function SetupScreen({
   grids: GridOption[];
   closePicture: () => void;
   select: (value: string) => void;
-  onStart: () => void;
+  onStart: (rotation: boolean) => void;
 }) {
+  const [rotation, setRotation] = useState(false);
   const [startNew, setStartNew] = useState(false);
   const suggested = startNew ? undefined : resumeParty;
   const previewGrid = suggested
@@ -131,10 +132,20 @@ export function SetupScreen({
               value={chosen?.value ?? ""}
               onChange={select}
             />
+            <label className={setupStyles.rotationOption}>
+              <input
+                type="checkbox"
+                checked={rotation}
+                onChange={(e) => setRotation(e.target.checked)}
+              />
+              <span>
+                Вращение деталей <small>Двойное нажатие</small>
+              </span>
+            </label>
             <button
               disabled={busy || !chosen}
               className={[buttonsStyles.primary, buttonsStyles.start].join(" ")}
-              onClick={onStart}
+              onClick={() => onStart(rotation)}
             >
               Начать игру
             </button>

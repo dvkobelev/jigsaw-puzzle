@@ -1,3 +1,22 @@
+import {
+  rotationDuration,
+  rotationFadeOut,
+  rotationFadeIn,
+  rotationLightOpacity,
+} from "./rendering/rotation-light";
+import { doubleTap } from "./input/double-tap";
+import {
+  angleOf,
+  nextAngle,
+  rotateAround,
+  rotatePoint,
+  worldPoint,
+  worldRect,
+  drawSprite,
+  drawCentered,
+  normalizeAngle,
+} from "./board/pose";
+import { puzzleSolved } from "./board/progress";
 import { shuffleInPlace } from "../shared/shuffle";
 import { overviewRaster, overviewMinimumPieces } from "./rendering/overview";
 import {
@@ -140,6 +159,7 @@ export function game(
   background = defaultBackground,
   geometry: GeometryVersion = 4,
   options: {
+    rotation?: boolean;
     boxes?: SortingBox[];
     onBoxModeChange?: (active: boolean) => void;
     onBoxLimit?: (limit: number) => void;
@@ -207,11 +227,17 @@ export function game(
       sprite: HTMLCanvasElement;
     },
     resolution: { width: number; height: number } = raster,
+    angle = 0,
   ) {
-    // Assigning the dimensions resets the old clipped context and its bitmap.
-    sprite.width = resolution.width;
-    sprite.height = resolution.height;
+    // Reuse the backing bitmap when only the direction of light changes.
+    if (sprite.width !== resolution.width) sprite.width = resolution.width;
+    if (sprite.height !== resolution.height) sprite.height = resolution.height;
     const ctx = sprite.getContext("2d")!;
+    ctx.resetTransform();
+    ctx.clearRect(0, 0, sprite.width, sprite.height);
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
     ctx.scale(sprite.width / spriteWidth, sprite.height / spriteHeight);
     ctx.translate(pad, pad);
     ctx.clip(path);
@@ -228,13 +254,24 @@ export function game(
       spriteWidth,
       spriteHeight,
     );
-    bevel(ctx, path, u, pad, geometry, spriteWidth, spriteHeight);
+    bevel(
+      ctx,
+      path,
+      u,
+      pad,
+      geometry,
+      spriteWidth,
+      spriteHeight,
+      "source-atop",
+      1,
+      angle,
+    );
+    ctx.restore();
   }
   // Raster changes do not alter the geometry or the world-space tile size.
   const tiles = cut(cols, rows, w, h, seed, geometry).map(
     ({ x, y, path, bounds }, i) => {
       const sprite = document.createElement("canvas");
-      paintSprite({ x, y, path, sprite });
       return {
         x,
         y,
@@ -252,7 +289,14 @@ export function game(
   );
   const width = image.width,
     height = image.height;
-  const workspace = createWorkspace(width, height, cols, rows, margin);
+  const workspace = createWorkspace(
+    width,
+    height,
+    cols,
+    rows,
+    margin,
+    options.rotation,
+  );
   const groups = saved ?? workspace.scatter();
   const pocket = options.pocket;
   const dragLayer = options.dragLayer;
@@ -263,6 +307,16 @@ export function game(
   let mouseTolerance = validMouseTolerance(options.mouseTolerance);
   let snapTolerance = validSnapTolerance(options.snapTolerance);
   let overlapEffect = validOverlapEffect(options.overlapEffect);
+  if (!saved && options.rotation)
+    for (const group of groups) {
+      const tile = tiles[group.ids[0]];
+      rotateAround(
+        group,
+        { x: tile.x + w / 2, y: tile.y + h / 2 },
+        Math.random() * Math.PI * 2,
+      );
+      group.locked = false;
+    }
   initializeAnchors(groups, cols, rows);
   const canPocket = (g: Group) => !g.locked && g.ids.length === 1;
   // Old saves may have much larger viewport-derived bounds. Keep each
@@ -276,7 +330,7 @@ export function game(
   const boxes = restoreBoxes(options.boxes, groups, workspace);
   const groupCenter = (g: Group) => center(groupBounds(g, cols, w, h));
   const puzzleComplete = () =>
-    groups.length === 1 && groups[0].ids.length === tiles.length;
+    puzzleSolved(groups, tiles.length, options.rotation);
   const neighbors = tiles.map((t) => t.neighbors);
   let palette = boardPalette(background);
   let frameComplete = workspace.frameComplete(groups);
@@ -338,6 +392,23 @@ export function game(
   const maxShapeHeight = Math.max(
     ...tiles.map(({ bounds }) => bounds.bottom - bounds.top),
   );
+  const rotationDiameter = options.rotation
+    ? 2 *
+      Math.max(
+        ...tiles.map(({ bounds: b }) =>
+          Math.hypot(
+            Math.max(
+              Math.abs(b.left + pad - spriteWidth / 2),
+              Math.abs(b.right + pad - spriteWidth / 2),
+            ),
+            Math.max(
+              Math.abs(b.top + pad - spriteHeight / 2),
+              Math.abs(b.bottom + pad - spriteHeight / 2),
+            ),
+          ),
+        ),
+      )
+    : 0;
   const pocketSelectionLimit = 24;
   const pocketHoldSlop = 8;
   const pocketSelection = new Set<Group>();
@@ -347,6 +418,7 @@ export function game(
   let pocketGesture:
     | {
         id: number;
+        time: number;
         start: Point;
         last: Point;
         mode: "pending" | "scroll" | "drag" | "select" | "inspect";
@@ -460,6 +532,9 @@ export function game(
   }
   const owner: Group[] = [];
   groups.forEach((g) => g.ids.forEach((id) => (owner[id] = g)));
+  // Angles are known only after initial scatter / save restoration.
+  for (let id = 0; id < tiles.length; id++)
+    paintSprite(tiles[id], raster, owner[id]?.angle ?? 0);
   let scale = 1,
     ox = 0,
     oy = 0,
@@ -506,9 +581,164 @@ export function game(
         scale: number;
         ratio: number;
         raster: RasterInfo;
+        angle: number;
         fading: boolean;
       }
     | undefined;
+  const taps = doubleTap();
+  let boardTap:
+    { group: Group; point: Point; time: number; moved: boolean } | undefined;
+  let rotationMotion:
+    | {
+        group: Group;
+        from: Group;
+        pivot: Point;
+        delta: number;
+        start: number;
+        shape: ReturnType<typeof rotationShape>;
+        pending: number[];
+        readyAt?: number;
+        lastFrame: number;
+      }
+    | undefined;
+  function visualRotation(now: number): Group | undefined {
+    if (!rotationMotion) return;
+    const { group, from, pivot, delta, start } = rotationMotion;
+    const t = Math.max(0, Math.min(1, (now - start) / rotationDuration));
+    if (t >= 1)
+      return rotationLightOpacity(now - start, rotationMotion.readyAt) === 1
+        ? group
+        : { ...group };
+    const eased = 1 - (1 - t) ** 3;
+    const visual = { ...from };
+    rotateAround(visual, pivot, angleOf(from) + delta * eased);
+    const end = { ...from };
+    rotateAround(end, pivot, angleOf(group));
+    visual.x += (group.x - end.x) * eased;
+    visual.y += (group.y - end.y) * eased;
+    return visual;
+  }
+  function rotationShape(group: Group) {
+    const path = new Path2D();
+    for (const id of group.ids) {
+      const tile = tiles[id];
+      path.addPath(tile.path, new DOMMatrix([1, 0, 0, 1, tile.x, tile.y]));
+    }
+    const bounds = groupBounds(
+      { ...group, x: 0, y: 0, angle: 0 },
+      cols,
+      w,
+      h,
+      pad,
+    );
+    const x = Math.max(0, bounds.left),
+      y = Math.max(0, bounds.top);
+    return {
+      path,
+      x,
+      y,
+      width: Math.min(width, bounds.right) - x,
+      height: Math.min(height, bounds.bottom) - y,
+    };
+  }
+  function drawRotation(
+    ctx: CanvasRenderingContext2D,
+    visual: Group,
+    now: number,
+    board = false,
+  ) {
+    if (!rotationMotion) return;
+    const { shape, start, readyAt } = rotationMotion;
+    const opacity = rotationLightOpacity(now - start, readyAt);
+    const alpha = ctx.globalAlpha;
+    if (opacity < 1) {
+      // Clip once to the complete silhouette, then sample the original photo.
+      const { path, x, y, width, height } = shape;
+      ctx.clip(path);
+      if (width > 0 && height > 0)
+        ctx.drawImage(image, x, y, width, height, x, y, width, height);
+    }
+    if (opacity > 0) {
+      ctx.globalAlpha = alpha * opacity;
+      for (const id of visual.ids) {
+        const tile = tiles[id];
+        const x = tile.x - pad,
+          y = tile.y - pad;
+        if (board) {
+          const rect = worldRect(visual, x, y, spriteWidth, spriteHeight);
+          if (!visibleSprite(rect.x, rect.y, top, rect.width, rect.height))
+            continue;
+        }
+        ctx.drawImage(tile.sprite, x, y, spriteWidth, spriteHeight);
+      }
+      ctx.globalAlpha = alpha;
+    }
+  }
+  function repaintRotation(ids: number[], angle: number, incremental = false) {
+    const deadline = performance.now() + 2;
+    let count = 0;
+    while (ids.length) {
+      paintSprite(tiles[ids.pop()!], raster, angle);
+      if (incremental && (++count >= 32 || performance.now() >= deadline))
+        break;
+    }
+  }
+  function stopRotation() {
+    if (!rotationMotion) return;
+    const { group, pending } = rotationMotion;
+    // Interruptions (including resize and a new gesture) must expose the final,
+    // correctly lit sprites immediately.
+    repaintRotation(pending, angleOf(group));
+    rotationMotion = undefined;
+    if (group.inPocket) requestPocket();
+    else request();
+  }
+  function rotatePiece(group: Group) {
+    if (!options.rotation || group.locked) return;
+    stopRotation();
+    const from = { ...group, ids: group.ids.slice() };
+    const pivot = center(
+      groupBounds({ ...group, x: 0, y: 0, angle: 0 }, cols, w, h),
+    );
+    const angle = nextAngle(angleOf(group));
+    const delta = normalizeAngle(angle - angleOf(group));
+    rotateAround(group, pivot, angle);
+    // The overlap cache contains directional relief and cast shadow too.
+    for (const id of from.ids) {
+      releaseEffect(id * 2);
+      releaseEffect(id * 2 + 1);
+    }
+    if (!group.inPocket) {
+      workspace.clamp(group);
+      // Reuse the normal drop path, including anchoring, merging and waves.
+      drag = group;
+      finish();
+    } else {
+      report();
+      requestPocket();
+    }
+    if (
+      !reducedMotion &&
+      !group.locked &&
+      group.ids.length === from.ids.length
+    ) {
+      rotationMotion = {
+        group,
+        from,
+        pivot,
+        delta,
+        start: performance.now(),
+        lastFrame: performance.now(),
+        shape: rotationShape(from),
+        pending: [...from.ids],
+      };
+      if (group.inPocket) requestPocket();
+      else request();
+    } else if (!puzzleComplete()) {
+      // A joined neighbour is already lit for this orientation.
+      repaintRotation([...from.ids], angle);
+    }
+  }
   let topDamage: Damage | undefined;
   let boxOverlayDamage: Damage[] = [];
   let boxMode = false;
@@ -641,6 +871,7 @@ export function game(
       mode,
       geometry,
       sample,
+      angleOf(owner[id]),
     );
     effectSprites.set(key, canvas);
     effectPixels += pixels;
@@ -656,6 +887,11 @@ export function game(
     y: number;
     width: number;
     height: number;
+    group: Group;
+    localX: number;
+    localY: number;
+    spriteW: number;
+    spriteH: number;
   } & ({ sprite: HTMLCanvasElement } | { effect: number; mode: OverlapLayer });
   type OverviewPlan = {
     pieces: OverviewPiece[];
@@ -714,12 +950,15 @@ export function game(
       (y + sh) * scale + oy < (damage?.top ?? 0)
     );
   }
-  function effectBounds(id: number) {
+  function effectBounds(id: number, group = owner[id]) {
     const tile = tiles[id];
-    const group = owner[id];
-    const x = tile.x + group.x - pad - shadowInset,
-      y = tile.y + group.y - pad - shadowInset;
-    return { x, y, width: shadowWidth, height: shadowHeight };
+    return worldRect(
+      group,
+      tile.x - pad - shadowInset,
+      tile.y - pad - shadowInset,
+      shadowWidth,
+      shadowHeight,
+    );
   }
   function visibleEffect({
     x,
@@ -743,10 +982,14 @@ export function game(
       count * (overlapEffect === "both" ? 2 : 1),
     );
   }
-  function pieceDamage(ids: Iterable<number>, extent = 0): Damage | undefined {
+  function pieceDamage(
+    ids: Iterable<number>,
+    extent = 0,
+    pose?: Group,
+  ): Damage | undefined {
     const damage = { left: base.width, top: base.height, right: 0, bottom: 0 };
     for (const id of ids) {
-      const { x, y, width, height } = effectBounds(id);
+      const { x, y, width, height } = effectBounds(id, pose);
       damage.left = Math.min(damage.left, Math.floor(x * scale + ox) - 1);
       damage.top = Math.min(damage.top, Math.floor(y * scale + oy) - 1);
       damage.right = Math.max(
@@ -783,6 +1026,7 @@ export function game(
       drag ||
       settling ||
       activeBox() ||
+      (rotationMotion && !rotationMotion.group.inPocket) ||
       effectFades.size
     )
       return;
@@ -790,7 +1034,14 @@ export function game(
   }
   function buildOverview() {
     overviewBuildFrame = 0;
-    if (drag || settling || activeBox() || effectFades.size) return;
+    if (
+      drag ||
+      settling ||
+      activeBox() ||
+      (rotationMotion && !rotationMotion.group.inPocket) ||
+      effectFades.size
+    )
+      return;
     if (overviewPlan === undefined) {
       const pieces: OverviewPiece[] = [];
       let left = Infinity,
@@ -808,21 +1059,36 @@ export function game(
       let detailCount = 0;
       function addEffect(id: number, mode: OverlapLayer) {
         if (effectPieces?.has(id))
-          addPiece({ effect: id, mode, ...effectBounds(id) });
+          addPiece({
+            effect: id,
+            mode,
+            ...effectBounds(id),
+            group: owner[id],
+            localX: tiles[id].x - pad - shadowInset,
+            localY: tiles[id].y - pad - shadowInset,
+            spriteW: shadowWidth,
+            spriteH: shadowHeight,
+          });
       }
       for (const group of ordered) {
         if (hasEffectLayer("shadow") && effectPieces?.size)
           for (const id of group.ids) addEffect(id, "shadow");
         for (const id of group.ids) {
           const tile = tiles[id];
-          const x = tile.x + group.x - pad,
-            y = tile.y + group.y - pad;
           addPiece({
             sprite: tile.sprite,
-            x,
-            y,
-            width: spriteWidth,
-            height: spriteHeight,
+            group,
+            localX: tile.x - pad,
+            localY: tile.y - pad,
+            spriteW: spriteWidth,
+            spriteH: spriteHeight,
+            ...worldRect(
+              group,
+              tile.x - pad,
+              tile.y - pad,
+              spriteWidth,
+              spriteHeight,
+            ),
           });
           if (hasEffectLayer("relief")) addEffect(id, "relief");
           detailCount++;
@@ -878,7 +1144,8 @@ export function game(
       const limit = Math.min(overviewBuilt + 32, plan.pieces.length);
       do {
         const piece = plan.pieces[overviewBuilt++];
-        cache.drawImage(
+        drawSprite(
+          cache,
           "sprite" in piece
             ? piece.sprite
             : effectSprite(
@@ -887,10 +1154,11 @@ export function game(
                 piece.mode,
                 effectLayerBudget(effectBudget, 0),
               ),
-          piece.x,
-          piece.y,
-          piece.width,
-          piece.height,
+          piece.group,
+          piece.localX,
+          piece.localY,
+          piece.spriteW,
+          piece.spriteH,
         );
       } while (overviewBuilt < limit && performance.now() < deadline);
       cache.resetTransform();
@@ -915,7 +1183,7 @@ export function game(
       for (const piece of plan.pieces) {
         if (
           "sprite" in piece &&
-          visibleSprite(piece.x, piece.y, base) &&
+          visibleSprite(piece.x, piece.y, base, piece.width, piece.height) &&
           ++count >= overviewMinimumPieces
         )
           break;
@@ -1005,7 +1273,7 @@ export function game(
       !list[0].inPocket &&
       list[0].ids.length === tiles.length
     ) {
-      ctx.drawImage(image, list[0].x, list[0].y);
+      drawSprite(ctx, image, list[0], 0, 0, width, height);
       ctx.resetTransform();
       return;
     }
@@ -1018,13 +1286,14 @@ export function game(
       ? orderedGroups(list).filter(onBoard)
       : list.filter((group) => pocketEnabled || visible(group));
     const hasEffects = effects?.size || effectFades.size;
-    function drawEffect(id: number, mode: OverlapLayer) {
+    function drawEffect(id: number, mode: OverlapLayer, group: Group) {
       const fade = effectFades.get(id);
       const alpha = fade ? fadeOpacity(fade, now) : effects?.has(id) ? 1 : 0;
       if (!alpha) return;
-      const { x, y, width, height } = effectBounds(id);
+      const { x, y, width, height } = effectBounds(id, group);
       if (!visibleSprite(x, y, canvas, width, height, damage)) return;
       ctx.globalAlpha = alpha;
+      const rotated = !!angleOf(group);
       ctx.drawImage(
         effectSprite(
           id,
@@ -1033,23 +1302,25 @@ export function game(
           effectTextureBudget,
           isBase && overviewForCamera,
         ),
-        x,
-        y,
-        width,
-        height,
+        tiles[id].x - pad - shadowInset + (rotated ? 0 : group.x),
+        tiles[id].y - pad - shadowInset + (rotated ? 0 : group.y),
+        shadowWidth,
+        shadowHeight,
       );
       ctx.globalAlpha = 1;
     }
     for (const group of ordered) {
       if (!isBase && group === drag && pocketBatch) {
-        const tile = tiles[group.ids[0]];
         for (let i = pocketBatch.others.length - 1; i >= 0; i--) {
           const offset = (i + 1) * pocketBatch.step;
-          const x = tile.x + group.x - pad + offset;
-          const y = tile.y + group.y - pad + offset;
+          const center = spriteCenter(group);
+          const x = center.x - spriteWidth / 2 + offset;
+          const y = center.y - spriteHeight / 2 + offset;
           if (visibleSprite(x, y, canvas))
-            ctx.drawImage(
+            drawCentered(
+              ctx,
               tiles[pocketBatch.others[i].ids[0]].sprite,
+              angleOf(pocketBatch.others[i]),
               x,
               y,
               spriteWidth,
@@ -1057,17 +1328,54 @@ export function game(
             );
         }
       }
-      if (hasEffects && hasEffectLayer("shadow"))
-        for (const id of group.ids) drawEffect(id, "shadow");
-      for (const id of group.ids) {
-        const t = tiles[id],
-          x = t.x + group.x - pad,
-          y = t.y + group.y - pad;
-        if (!visibleSprite(x, y, canvas, spriteWidth, spriteHeight, damage))
-          continue;
-        ctx.drawImage(t.sprite, x, y, spriteWidth, spriteHeight);
-        if (hasEffects && hasEffectLayer("relief")) drawEffect(id, "relief");
+      const angle = angleOf(group);
+      // One transform per connected group, even when it contains hundreds of pieces.
+      if (angle) {
+        ctx.save();
+        ctx.translate(group.x, group.y);
+        ctx.rotate(angle);
       }
+      if (hasEffects && hasEffectLayer("shadow"))
+        for (const id of group.ids) drawEffect(id, "shadow", group);
+      for (const id of group.ids) {
+        const t = tiles[id];
+        if (!angle) {
+          const x = t.x + group.x - pad,
+            y = t.y + group.y - pad;
+          if (!visibleSprite(x, y, canvas, spriteWidth, spriteHeight, damage))
+            continue;
+          ctx.drawImage(t.sprite, x, y, spriteWidth, spriteHeight);
+        } else {
+          const rect = worldRect(
+            group,
+            t.x - pad,
+            t.y - pad,
+            spriteWidth,
+            spriteHeight,
+          );
+          if (
+            !visibleSprite(
+              rect.x,
+              rect.y,
+              canvas,
+              rect.width,
+              rect.height,
+              damage,
+            )
+          )
+            continue;
+          ctx.drawImage(
+            t.sprite,
+            t.x - pad,
+            t.y - pad,
+            spriteWidth,
+            spriteHeight,
+          );
+        }
+        if (hasEffects && hasEffectLayer("relief"))
+          drawEffect(id, "relief", group);
+      }
+      if (angle) ctx.restore();
     }
     ctx.resetTransform();
   }
@@ -1087,11 +1395,15 @@ export function game(
   }
   function baseGroups() {
     const moving = activeBox();
-    return drag || settling || moving?.kind === "move"
+    return drag ||
+      settling ||
+      (rotationMotion && !rotationMotion.group.inPocket) ||
+      moving?.kind === "move"
       ? groups.filter(
           (g) =>
             !(moving?.kind === "move" && g.boxId === moving.box.id) &&
             g !== drag &&
+            g !== rotationMotion?.group &&
             g !== settling?.group &&
             !settling?.batch?.others.includes(g),
         )
@@ -1099,6 +1411,38 @@ export function game(
   }
   function paint(now: number) {
     frame = 0;
+    if (rotationMotion) {
+      const motion = rotationMotion;
+      const elapsed = now - motion.start;
+      if (elapsed >= rotationFadeOut && motion.readyAt === undefined) {
+        repaintRotation(motion.pending, angleOf(motion.group), true);
+        if (!motion.pending.length) {
+          // A backgrounded tab can jump several hundred milliseconds.
+          // Avoid replaying an animation whose entire duration elapsed.
+          motion.readyAt =
+            now - motion.lastFrame > 250
+              ? elapsed - rotationFadeIn
+              : Math.max(rotationDuration - rotationFadeIn, elapsed);
+        }
+      }
+      motion.lastFrame = now;
+    }
+    let rotated = visualRotation(now);
+    if (rotationMotion && rotated === rotationMotion.group) {
+      const inPocket = rotationMotion.group.inPocket;
+      rotationMotion = undefined;
+      rotated = undefined;
+      if (inPocket) pocketDirty = true;
+      else {
+        baseDirty = true;
+        overviewForCamera = false;
+        invalidateOverview();
+      }
+    }
+    if (rotationMotion) {
+      if (rotationMotion.group.inPocket) pocketDirty = true;
+      request(false);
+    }
     if (settling && now >= settling.start + transferSettleDuration) {
       settling = undefined;
       baseDirty = true;
@@ -1169,12 +1513,18 @@ export function game(
         if (damage) boxOverlayDamage.push(damage);
       }
     }
-    const held = drag && !transfer ? drag : undefined;
+    const held =
+      drag && !transfer
+        ? drag
+        : rotated && !rotated.inPocket
+          ? rotated
+          : undefined;
     const heldDamage =
       held &&
       pieceDamage(
         held.ids,
         pocketBatch ? pocketBatch.step * pocketBatch.others.length : 0,
+        held,
       );
     const flashDamage = pieceDamage(flashes.keys());
     topDamage =
@@ -1186,7 +1536,15 @@ export function game(
             bottom: Math.max(heldDamage.bottom, flashDamage.bottom),
           }
         : heldDamage || flashDamage;
-    if (held) render(top, [held], now, undefined, false);
+    if (held && rotationMotion && held === rotated) {
+      overlay.setTransform(scale, 0, 0, scale, ox, oy);
+      overlay.save();
+      overlay.translate(held.x, held.y);
+      overlay.rotate(angleOf(held));
+      drawRotation(overlay, held, now, true);
+      overlay.restore();
+      overlay.resetTransform();
+    } else if (held) render(top, [held], now, undefined, false);
     paintTransfer(now);
     if (effectFades.size) {
       for (const [id, fade] of effectFades)
@@ -1215,7 +1573,9 @@ export function game(
         ctx.globalAlpha =
           0.32 * flash.intensity * Math.pow(1 - elapsed / flashDuration, 1.5);
         ctx.save();
-        ctx.translate(t.x + g.x, t.y + g.y);
+        const origin = worldPoint(g, t.x, t.y);
+        ctx.translate(origin.x, origin.y);
+        if (angleOf(g)) ctx.rotate(angleOf(g));
         ctx.fill(t.path);
         ctx.restore();
       }
@@ -1302,10 +1662,10 @@ export function game(
       vertical,
       height,
       pocketSize,
-      spriteWidth,
-      spriteHeight,
-      maxShapeWidth,
-      maxShapeHeight,
+      options.rotation ? Math.hypot(spriteWidth, spriteHeight) : spriteWidth,
+      options.rotation ? Math.hypot(spriteWidth, spriteHeight) : spriteHeight,
+      options.rotation ? rotationDiameter : maxShapeWidth,
+      options.rotation ? rotationDiameter : maxShapeHeight,
       tiles.length,
       zoom,
       width,
@@ -1384,6 +1744,11 @@ export function game(
     thumbnailScale: number,
   ) {
     const { bounds } = tiles[group.ids[0]];
+    if (options.rotation)
+      return {
+        x: cell.x + layout.cellWidth / 2 - (spriteWidth * thumbnailScale) / 2,
+        y: cell.y + layout.cellHeight / 2 - (spriteHeight * thumbnailScale) / 2,
+      };
     return {
       x:
         cell.x +
@@ -1459,18 +1824,25 @@ export function game(
         }
       }
       const pos = pocketThumbnailPosition(group, cell, layout, thumbnailScale);
+      const local = rotatePoint(
+        (x - pos.x) / thumbnailScale - spriteWidth / 2,
+        (y - pos.y) / thumbnailScale - spriteHeight / 2,
+        -angleOf(group),
+      );
+      const px = local.x + spriteWidth / 2,
+        py = local.y + spriteHeight / 2;
       if (
-        x < pos.x - mouseTolerance ||
-        y < pos.y - mouseTolerance ||
-        x > pos.x + spriteWidth * thumbnailScale + mouseTolerance ||
-        y > pos.y + spriteHeight * thumbnailScale + mouseTolerance
+        px < -mouseTolerance / thumbnailScale ||
+        py < -mouseTolerance / thumbnailScale ||
+        px > spriteWidth + mouseTolerance / thumbnailScale ||
+        py > spriteHeight + mouseTolerance / thumbnailScale
       )
         continue;
       candidates.push({
         group,
         path: tiles[group.ids[0]].path,
-        x: (x - pos.x) / thumbnailScale - pad,
-        y: (y - pos.y) / thumbnailScale - pad,
+        x: px - pad,
+        y: py - pad,
       });
     }
     const ctx = pocket.getContext("2d")!;
@@ -1532,13 +1904,32 @@ export function game(
       const tile = tiles[group.ids[0]];
       const pos = pocketThumbnailPosition(group, cell, layout, thumbnailScale);
       ctx.globalAlpha = cell.alpha * (group === drag ? 0.25 : 1);
-      ctx.drawImage(
-        tile.sprite,
-        pos.x,
-        pos.y,
-        spriteWidth * thumbnailScale,
-        spriteHeight * thumbnailScale,
-      );
+      if (rotationMotion?.group === group) {
+        const visual = visualRotation(now) ?? group;
+        ctx.save();
+        ctx.translate(
+          pos.x + (spriteWidth * thumbnailScale) / 2,
+          pos.y + (spriteHeight * thumbnailScale) / 2,
+        );
+        ctx.rotate(angleOf(visual));
+        ctx.scale(thumbnailScale, thumbnailScale);
+        ctx.translate(
+          -tile.x + pad - spriteWidth / 2,
+          -tile.y + pad - spriteHeight / 2,
+        );
+        drawRotation(ctx, visual, now);
+        ctx.restore();
+      } else {
+        drawCentered(
+          ctx,
+          tile.sprite,
+          angleOf(group),
+          pos.x,
+          pos.y,
+          spriteWidth * thumbnailScale,
+          spriteHeight * thumbnailScale,
+        );
+      }
       if (pocketSelection.has(group)) {
         ctx.strokeStyle = "#408e75";
         ctx.lineWidth = 2;
@@ -1562,13 +1953,31 @@ export function game(
       ? rect.left - point.x
       : rect.top - point.y;
   }
+  function spriteCenter(group: Group) {
+    const tile = tiles[group.ids[0]];
+    return worldPoint(
+      group,
+      tile.x - pad + spriteWidth / 2,
+      tile.y - pad + spriteHeight / 2,
+    );
+  }
+  function placeSpriteCenter(group: Group, x: number, y: number) {
+    const tile = tiles[group.ids[0]];
+    const p = rotatePoint(
+      tile.x - pad + spriteWidth / 2,
+      tile.y - pad + spriteHeight / 2,
+      angleOf(group),
+    );
+    group.x = x - p.x;
+    group.y = y - p.y;
+  }
   function boardPose(group: Group): TransferPose {
     const rect = top.getBoundingClientRect();
-    const tile = tiles[group.ids[0]];
     const css = rect.width / Math.max(1, base.width);
+    const center = spriteCenter(group);
     return {
-      x: rect.left + ((tile.x + group.x - pad) * scale + ox) * css,
-      y: rect.top + ((tile.y + group.y - pad) * scale + oy) * css,
+      x: rect.left + ((center.x - spriteWidth / 2) * scale + ox) * css,
+      y: rect.top + ((center.y - spriteHeight / 2) * scale + oy) * css,
       scale: scale * css,
     };
   }
@@ -1651,7 +2060,22 @@ export function game(
     const from = pocketPose(group);
     const rect = dragLayer?.parentElement?.getBoundingClientRect();
     if (!from || !rect?.width || !rect.height) return false;
-    const to = inspectionTarget(from, spriteWidth, spriteHeight, rect);
+    const diameter = Math.hypot(spriteWidth, spriteHeight);
+    const to = options.rotation
+      ? (() => {
+          const square = {
+            x: from.x + ((spriteWidth - diameter) * from.scale) / 2,
+            y: from.y + ((spriteHeight - diameter) * from.scale) / 2,
+            scale: from.scale,
+          };
+          const target = inspectionTarget(square, diameter, diameter, rect);
+          return {
+            x: target.x + ((diameter - spriteWidth) * target.scale) / 2,
+            y: target.y + ((diameter - spriteHeight) * target.scale) / 2,
+            scale: target.scale,
+          };
+        })()
+      : inspectionTarget(from, spriteWidth, spriteHeight, rect);
     inspection = {
       group,
       from,
@@ -1744,6 +2168,7 @@ export function game(
           width: Math.max(1, Math.ceil(spriteWidth * targetScale * density)),
           height: Math.max(1, Math.ceil(spriteHeight * targetScale * density)),
         },
+        angleOf(inspection.group),
       );
       dragLayer.style.width = `${spriteWidth * targetScale}px`;
       dragLayer.style.height = `${spriteHeight * targetScale}px`;
@@ -1759,7 +2184,11 @@ export function game(
       handoff && pixelAlignDrag
         ? alignToPhysicalPixel(pose.y, deviceRatio())
         : pose.y;
-    dragLayer.style.transform = `translate3d(${x - rect.left}px, ${y - rect.top}px, 0) scale(${enlargement})`;
+    const angle = angleOf(inspection.group);
+    const turn = angle
+      ? ` translate(${(spriteWidth * targetScale) / 2}px, ${(spriteHeight * targetScale) / 2}px) rotate(${angle}rad) translate(${(-spriteWidth * targetScale) / 2}px, ${(-spriteHeight * targetScale) / 2}px)`
+      : "";
+    dragLayer.style.transform = `translate3d(${x - rect.left}px, ${y - rect.top}px, 0) scale(${enlargement})${turn}`;
     const shadow = handoff
       ? 0.28 *
         Math.min(
@@ -1818,7 +2247,17 @@ export function game(
     if (!rect?.width || !rect.height) return;
     const id = group.ids[0];
     const fading = transfer && effectFades.get(id);
-    const inset = (fading ? shadowInset * pose.scale : 0) + 1;
+    const rotated =
+      options.rotation && (angleOf(group) || batch?.others.some(angleOf));
+    const extra = rotated
+      ? (Math.max(
+          Math.hypot(spriteWidth, spriteHeight) - spriteWidth,
+          Math.hypot(spriteWidth, spriteHeight) - spriteHeight,
+        ) /
+          2) *
+        pose.scale
+      : 0;
+    const inset = (fading ? shadowInset * pose.scale : 0) + 1 + extra;
     const extent = (batch ? batch.step * batch.others.length : 0) * pose.scale;
     const width = Math.max(
       1,
@@ -1845,6 +2284,7 @@ export function game(
       transferPaint.scale === pose.scale &&
       transferPaint.ratio === ratio &&
       transferPaint.raster === raster &&
+      transferPaint.angle === angleOf(group) &&
       !transferPaint.fading &&
       !fading
     )
@@ -1860,8 +2300,10 @@ export function game(
     if (batch)
       for (let i = batch.others.length - 1; i >= 0; i--) {
         const offset = (i + 1) * batch.step * pose.scale;
-        ctx.drawImage(
+        drawCentered(
+          ctx,
           tiles[batch.others[i].ids[0]].sprite,
+          angleOf(batch.others[i]),
           inset + offset,
           inset + offset,
           spriteWidth * pose.scale,
@@ -1878,8 +2320,10 @@ export function game(
         );
       if (!alpha) return;
       ctx.globalAlpha = alpha;
-      ctx.drawImage(
+      drawCentered(
+        ctx,
         effectSprite(id, pose.scale * ratio, mode),
+        angleOf(group!),
         inset - shadowInset * pose.scale,
         inset - shadowInset * pose.scale,
         shadowWidth * pose.scale,
@@ -1888,8 +2332,10 @@ export function game(
       ctx.globalAlpha = 1;
     }
     if (hasEffectLayer("shadow")) drawLiftEffect("shadow");
-    ctx.drawImage(
+    drawCentered(
+      ctx,
       tiles[id].sprite,
+      angleOf(group),
       inset,
       inset,
       spriteWidth * pose.scale,
@@ -1903,6 +2349,7 @@ export function game(
       scale: pose.scale,
       ratio,
       raster,
+      angle: angleOf(group),
       fading: !!fading,
     };
   }
@@ -1926,10 +2373,12 @@ export function game(
     if (!drag || !transfer) return;
     transfer.pointer = { x: e.clientX, y: e.clientY };
     const pointer = transferPointer();
-    const at = localPoint({ clientX: pointer.x, clientY: pointer.y }),
-      tile = tiles[drag.ids[0]];
-    drag.x = (at.x - ox) / scale - tile.x - transfer.anchor.x;
-    drag.y = (at.y - oy) / scale - tile.y - transfer.anchor.y;
+    const at = localPoint({ clientX: pointer.x, clientY: pointer.y });
+    placeSpriteCenter(
+      drag,
+      (at.x - ox) / scale - transfer.anchor.x - pad + spriteWidth / 2,
+      (at.y - oy) / scale - transfer.anchor.y - pad + spriteHeight / 2,
+    );
     clampPocketBatch(drag);
   }
   function clampPocketBatch(group: Group) {
@@ -1937,6 +2386,16 @@ export function game(
     if (!pocketBatch) return;
     const tile = tiles[group.ids[0]];
     const extent = pocketBatch.step * pocketBatch.others.length;
+    if (options.rotation) {
+      const center = spriteCenter(group);
+      const radius = Math.hypot(spriteWidth, spriteHeight) / 2;
+      placeSpriteCenter(
+        group,
+        Math.min(center.x, workspace.right - radius - extent),
+        Math.min(center.y, workspace.bottom - radius - extent),
+      );
+      return;
+    }
     group.x = Math.min(
       group.x,
       workspace.right - (cols > 1 ? margin : 0) - w - tile.x - extent,
@@ -2074,6 +2533,7 @@ export function game(
   }
   top.oncontextmenu = (e) => e.preventDefault();
   top.onwheel = (e) => {
+    taps.clear();
     e.preventDefault();
     const at = localPoint(e);
     zoom(Math.exp(-Math.sign(e.deltaY) * 0.18), at.x, at.y);
@@ -2299,6 +2759,9 @@ export function game(
     requestUnchangedScene();
   }
   function clearPointers() {
+    taps.clear();
+    boardTap = undefined;
+    stopRotation();
     cancelBoxGesture();
     stopInspection();
     stopPocketFling();
@@ -2336,16 +2799,22 @@ export function game(
       return;
     stopPocketFling();
     stopSettling();
+    stopRotation();
     const point = localPoint(e);
     pointers.set(e.pointerId, { ...point, type: e.pointerType });
     top.setPointerCapture(e.pointerId);
     if (pointers.size === 2) {
       // A second finger means navigation, never an accidental piece drop.
+      taps.clear();
+      boardTap = undefined;
       cancelDrag();
       return;
     }
     if (e.pointerType === "touch") clearPocketSelection();
-    if (e.button === 0 && startBoxGesture(point)) return;
+    if (e.button === 0 && startBoxGesture(point)) {
+      taps.clear();
+      return;
+    }
     const x = (point.x - ox) / scale,
       y = (point.y - oy) / scale;
     const ctx = top.getContext("2d")!;
@@ -2364,15 +2833,27 @@ export function game(
           ratio) /
           scale,
       );
+    if (options.rotation) {
+      if (drag)
+        boardTap = {
+          group: drag,
+          point: { x: e.clientX, y: e.clientY },
+          time: e.timeStamp,
+          moved: false,
+        };
+      else taps.clear();
+    }
     if (drag) {
       dragStart = { x: drag.x, y: drag.y };
       dragOrigin = "board";
       if (dragLayer && pocketEnabled && canPocket(drag)) {
-        const tile = tiles[drag.ids[0]];
         const pointer = { x: e.clientX, y: e.clientY };
         transfer = {
           pointer,
-          anchor: { x: x - tile.x - drag.x, y: y - tile.y - drag.y },
+          anchor: {
+            x: x - spriteCenter(drag).x + spriteWidth / 2 - pad,
+            y: y - spriteCenter(drag).y + spriteHeight / 2 - pad,
+          },
           distance: Math.max(
             1,
             Math.min(transferDistance, fieldDistance(pointer)),
@@ -2386,6 +2867,13 @@ export function game(
     const previous = pointers.get(e.pointerId);
     if (!previous) return;
     const current = { ...localPoint(e), type: previous.type };
+    if (
+      boardTap &&
+      Math.hypot(e.clientX - boardTap.point.x, e.clientY - boardTap.point.y) > 8
+    ) {
+      boardTap.moved = true;
+      taps.clear();
+    }
     if (pointers.size === 2) {
       const other = [...pointers.entries()].find(
         ([id]) => id !== e.pointerId,
@@ -2460,12 +2948,10 @@ export function game(
     if (pocket) pocket.dataset.dropActive = "false";
     const placed = batch ? [...batch.others].reverse().concat(a) : [a];
     if (batch) {
-      const tile = tiles[a.ids[0]];
       batch.others.forEach((group, index) => {
-        const other = tiles[group.ids[0]];
         const offset = (index + 1) * batch.step;
-        group.x = a.x + tile.x - other.x + offset;
-        group.y = a.y + tile.y - other.y + offset;
+        const center = spriteCenter(a);
+        placeSpriteCenter(group, center.x + offset, center.y + offset);
       });
     }
     for (const group of placed) {
@@ -2554,6 +3040,31 @@ export function game(
         finishBoxGesture(localPoint(e));
         return;
       }
+      const tap = boardTap;
+      boardTap = undefined;
+      if (
+        options.rotation &&
+        tap &&
+        drag === tap.group &&
+        !tap.moved &&
+        e.timeStamp - tap.time <= 300 &&
+        Math.hypot(e.clientX - tap.point.x, e.clientY - tap.point.y) <= 8
+      ) {
+        const group = drag;
+        cancelDrag();
+        if (
+          taps.tap(
+            group,
+            { x: e.clientX, y: e.clientY },
+            e.timeStamp,
+            e.pointerType,
+            "board",
+          )
+        )
+          rotatePiece(group);
+        return;
+      }
+      taps.clear();
       if (transfer) moveTransfer(e);
       if (drag && droppingInPocket(e)) {
         if (canPocket(drag)) returnToPocket(e);
@@ -2574,10 +3085,12 @@ export function game(
       request(false);
       return;
     }
-    const at = localPoint(e),
-      tile = tiles[drag.ids[0]];
-    drag.x = (at.x - ox) / scale - tile.x - w / 2;
-    drag.y = (at.y - oy) / scale - tile.y - h / 2;
+    const at = localPoint(e);
+    placeSpriteCenter(
+      drag,
+      (at.x - ox) / scale - w / 2 - pad + spriteWidth / 2,
+      (at.y - oy) / scale - h / 2 - pad + spriteHeight / 2,
+    );
     clampPocketBatch(drag);
     request(false);
   }
@@ -2613,6 +3126,7 @@ export function game(
       scrollPocket(delta);
     };
     pocket.onwheel = (e) => {
+      taps.clear();
       e.preventDefault();
       if (pocketEnabled && !pocketGesture && !pocketPinch && !pointers.size) {
         if (e.ctrlKey) {
@@ -2644,6 +3158,7 @@ export function game(
       if (!pocketEnabled || pocketPinch || pointers.size || e.button !== 0)
         return;
       wheelZoom = undefined;
+      stopRotation();
       if (pocketGesture) {
         const first = pocketGesture;
         if (
@@ -2653,6 +3168,7 @@ export function game(
         )
           return;
         clearTimeout(first.hold);
+        taps.clear();
         cancelDrag();
         stopInspection();
         stopPocketFling();
@@ -2706,6 +3222,7 @@ export function game(
       }
       pocketGesture = {
         id: e.pointerId,
+        time: e.timeStamp,
         start: point,
         last: point,
         mode: mouse && e.ctrlKey ? "select" : "pending",
@@ -2728,6 +3245,7 @@ export function game(
           )
             return;
           if (startInspection(group)) {
+            taps.clear();
             gesture.mode = "inspect";
             gesture.inspectPoint = gesture.last;
           }
@@ -2766,6 +3284,7 @@ export function game(
       if (distance > (g.touch ? pocketHoldSlop : 6)) {
         clearTimeout(g.hold);
         g.moved = true;
+        taps.clear();
       }
       const rect = pocketRect();
       const layout = currentPocketLayout(rect);
@@ -2885,6 +3404,27 @@ export function game(
       pocketGesture = undefined;
       if (pocket.hasPointerCapture(e.pointerId))
         pocket.releasePointerCapture(e.pointerId);
+      if (
+        options.rotation &&
+        g.mode === "pending" &&
+        g.group &&
+        !g.moved &&
+        e.timeStamp - g.time <= 300 &&
+        Math.hypot(e.clientX - g.start.x, e.clientY - g.start.y) <= 8
+      ) {
+        if (
+          taps.tap(
+            g.group,
+            { x: e.clientX, y: e.clientY },
+            e.timeStamp,
+            e.pointerType,
+            "pocket",
+          )
+        )
+          rotatePiece(g.group);
+        return;
+      }
+      taps.clear();
       if (g.mode === "inspect") {
         endInspection();
       } else if (g.mode === "select") {
@@ -2994,12 +3534,14 @@ export function game(
       options.onRasterInfo?.(raster);
       return;
     }
+    rotationMotion = undefined;
     cancelDrag();
     clearPointers();
     releaseOverview();
     raster = next;
     // Reuse cached canvases, rather than holding two complete sprite sets.
-    for (const tile of tiles) paintSprite(tile);
+    for (let id = 0; id < tiles.length; id++)
+      paintSprite(tiles[id], raster, owner[id]?.angle ?? 0);
     options.onRasterInfo?.(raster);
     requestPocket();
     request();
@@ -3106,6 +3648,9 @@ export function game(
     zoom,
     fit,
     destroy() {
+      // The final orientation is already saved; no need to finish lighting
+      // work on canvases that are about to be released.
+      rotationMotion = undefined;
       observer.disconnect();
       window.removeEventListener("resize", resize);
       unwatchDpr();

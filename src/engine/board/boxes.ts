@@ -20,30 +20,7 @@ export const contains = (rect: BoxRect, point: Point) =>
   point.y >= rect.y &&
   point.y <= rect.y + rect.height;
 
-export function groupBounds(
-  group: Group,
-  cols: number,
-  w: number,
-  h: number,
-  marginX = 0,
-  marginY = marginX,
-): Bounds {
-  const result = {
-    left: Infinity,
-    top: Infinity,
-    right: -Infinity,
-    bottom: -Infinity,
-  };
-  for (const id of group.ids) {
-    const x = group.x + (id % cols) * w,
-      y = group.y + Math.floor(id / cols) * h;
-    result.left = Math.min(result.left, x - marginX);
-    result.top = Math.min(result.top, y - marginY);
-    result.right = Math.max(result.right, x + w + marginX);
-    result.bottom = Math.max(result.bottom, y + h + marginY);
-  }
-  return result;
-}
+export { groupBounds } from "./pose.ts";
 export function center(bounds: Bounds): Point {
   return {
     x: (bounds.left + bounds.right) / 2,
