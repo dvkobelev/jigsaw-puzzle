@@ -1,4 +1,4 @@
-import { angleOf } from "./pose.ts";
+import { angleOf, worldPoint } from "./pose.ts";
 import type { Group } from "./workspace";
 
 export const defaultSnapTolerance = 30;
@@ -7,6 +7,21 @@ export function validSnapTolerance(value: unknown): number {
     ? Math.max(0, Math.min(50, Math.round(value)))
     : defaultSnapTolerance;
 }
+
+export const defaultAngleTolerance = 7;
+export const maxAngleTolerance = 15;
+export function validAngleTolerance(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(0, Math.min(maxAngleTolerance, Math.round(value)))
+    : defaultAngleTolerance;
+}
+
+type RotationSnap = {
+  width: number;
+  height: number;
+  tolerance: number; // radians
+  onAngleChange?: (group: Group) => void;
+};
 
 // Multi-source BFS: expand only across joined pieces, at most two edges.
 export function connectionWave(
@@ -62,33 +77,74 @@ export function connect(
   rows: number,
   tolerance: number,
   visible: (group: Group) => boolean,
+  rotation?: RotationSnap,
 ): number[] {
   const flash = new Set<number>();
-  const nearOrigin = () => !angleOf(a) && Math.hypot(a.x, a.y) <= tolerance;
-  const near = (b: Group) =>
-    angleOf(a) === angleOf(b) && Math.hypot(a.x - b.x, a.y - b.y) <= tolerance;
+  const compatible = (angle: number, target: number) => {
+    if (angle === target) return true;
+    if (!rotation?.tolerance) return false;
+    const delta = angle - target;
+    return (
+      Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) <=
+      rotation.tolerance + 1e-10
+    );
+  };
+  // Translations belong to the image origin, not to the piece. For differing
+  // angles compare the same local contact point in both world-space poses.
+  const near = (b: Group, id: number, neighbor = id) => {
+    const angle = angleOf(a),
+      target = angleOf(b);
+    if (!compatible(angle, target)) return false;
+    if (angle === target) return Math.hypot(a.x - b.x, a.y - b.y) <= tolerance;
+    if (!rotation) return false;
+    const x = (((id % cols) + (neighbor % cols) + 1) / 2) * rotation.width;
+    const y =
+      ((Math.floor(id / cols) + Math.floor(neighbor / cols) + 1) / 2) *
+      rotation.height;
+    const p = worldPoint(a, x, y),
+      q = worldPoint(b, x, y);
+    return Math.hypot(p.x - q.x, p.y - q.y) <= tolerance;
+  };
+  const setAngle = (angle: number) => {
+    if (angleOf(a) === angle) return;
+    rotation?.onAngleChange?.(a);
+    if (angle) a.angle = angle;
+    else delete a.angle;
+  };
   const lock = () => {
+    setAngle(0);
     a.locked = true;
     a.x = a.y = 0;
   };
+  const origin: Group = { x: 0, y: 0, ids: [] };
   const maybeAnchor = () => {
-    if (!nearOrigin() || !a.ids.some((id) => isCorner(id, cols, rows)))
+    if (!compatible(angleOf(a), 0)) return false;
+    if (!angleOf(a) && Math.hypot(a.x, a.y) > tolerance) return false;
+    if (!a.ids.some((id) => isCorner(id, cols, rows) && near(origin, id)))
       return false;
     lock();
     for (const id of a.ids) if (isCorner(id, cols, rows)) flash.add(id);
     return true;
   };
+  let aligned = maybeAnchor();
   function candidates() {
     const matches: { id: number; neighbor: number; group: Group }[] = [];
     for (const id of a.ids)
       for (const neighbor of neighbors[id]) {
         const group = owner[neighbor];
-        if (group && group !== a && visible(group) && near(group))
+        if (
+          group &&
+          group !== a &&
+          visible(group) &&
+          // After the first join, preserve its reference orientation. A
+          // stationary free group with a different angle can be moved later.
+          (!aligned || group.locked || angleOf(a) === angleOf(group)) &&
+          near(group, id, neighbor)
+        )
           matches.push({ id, neighbor, group });
       }
     return matches;
   }
-  let aligned = maybeAnchor();
   while (true) {
     const matches = candidates();
     if (!matches.length) break;
@@ -99,6 +155,7 @@ export function connect(
       lock();
       aligned = true;
     } else if (!aligned) {
+      setAngle(angleOf(b));
       a.x = b.x;
       a.y = b.y;
       aligned = true;

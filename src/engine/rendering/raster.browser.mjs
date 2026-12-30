@@ -16,9 +16,14 @@ async function openAdvanced(dialog) {
     "advanced settings are collapsed by default",
   );
   assert.equal(await dialog.getByLabel("Допуск касания").isVisible(), false);
+  assert.equal(
+    await dialog.getByLabel("Допуск угла сцепления").isVisible(),
+    false,
+  );
   await summary.press("Enter");
   assert.ok(await rendering.isVisible());
   assert.ok(await dialog.getByLabel("Допуск касания").isVisible());
+  assert.ok(await dialog.getByLabel("Допуск угла сцепления").isVisible());
   return summary;
 }
 try {
@@ -45,6 +50,15 @@ try {
         await settings.getByText(/^Сейчас: \d+%$/).textContent(),
         "Сейчас: 200%",
       );
+      const angular = settings.getByLabel("Допуск угла сцепления");
+      assert.equal(await angular.inputValue(), "7");
+      await angular.press("Home");
+      assert.equal(await angular.inputValue(), "0");
+      assert.equal(await angular.getAttribute("aria-valuetext"), "Выкл.");
+      assert.equal(
+        await page.evaluate(() => localStorage.getItem("angleTolerance")),
+        "0",
+      );
       await settings.getByLabel("Качество отрисовки").selectOption("100");
       await summary.click();
       assert.equal(
@@ -63,6 +77,10 @@ try {
       await page.reload();
       settings = await openSettings();
       await openAdvanced(settings);
+      assert.equal(
+        await settings.getByLabel("Допуск угла сцепления").inputValue(),
+        "0",
+      );
       assert.equal(
         await settings.getByLabel("Качество отрисовки").inputValue(),
         "100",

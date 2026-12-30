@@ -21,6 +21,7 @@ const values = new Map(
     touchTolerance: "0",
     mouseTolerance: "12",
     snapTolerance: "40",
+    angleTolerance: "9",
     pocketEnabled: "false",
     pocketMode: "right",
     pocketWidth: "315",
@@ -57,6 +58,7 @@ const expected = {
   touchTolerance: 0,
   mouseTolerance: 12,
   snapTolerance: 40,
+  angleTolerance: 9,
   pocketEnabled: false,
   pocketMode: "right",
   legacyPocketWidth: 315,
@@ -86,6 +88,7 @@ store.set(settings.background, "#123456");
 store.set(settings.pocketEnabled, true);
 store.set(settings.pocketColumns, 4);
 store.set(settings.touchTolerance, 8);
+store.set(settings.angleTolerance, 0);
 store.set(settings.overlapEffect, "both");
 store.set(settings.renderQuality, 100);
 store.set(settings.pixelAlignDrag, true);
@@ -96,13 +99,14 @@ assert.equal(values.get("background"), "#123456");
 assert.equal(values.get("pocketEnabled"), "true");
 assert.equal(values.get("pocketColumns"), "4");
 assert.equal(values.get("touchTolerance"), "8");
+assert.equal(values.get("angleTolerance"), "0");
 assert.equal(values.get("overlapEffect"), "both");
 assert.equal(store.get(settings.pocketColumns), 4);
 assert.equal(values.get("renderQuality"), "100");
 assert.equal(values.get("edgeGuard"), "24");
 assert.equal(values.get("rasterTarget"), "256");
 assert.equal(values.get("pixelAlignDrag"), "true");
-assert.equal(writes, 10);
+assert.equal(writes, 11);
 assert.equal(store.get(settingsWriteErrors), 0);
 
 writeBlocked = true;

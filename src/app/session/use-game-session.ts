@@ -253,6 +253,7 @@ export function useGameSession({
         touchTolerance: initial.touchTolerance,
         mouseTolerance: initial.mouseTolerance,
         snapTolerance: initial.snapTolerance,
+        angleTolerance: initial.angleTolerance,
         overlapEffect: initial.overlapEffect,
       },
     );

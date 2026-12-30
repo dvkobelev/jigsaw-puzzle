@@ -8,7 +8,10 @@ import {
   validTouchTolerance,
   validMouseTolerance,
 } from "../../engine/input/hit";
-import { validSnapTolerance } from "../../engine/board/assembly";
+import {
+  validSnapTolerance,
+  validAngleTolerance,
+} from "../../engine/board/assembly";
 import {
   validPocketMode,
   validPocketWidth,
@@ -90,6 +93,7 @@ export const settings = {
   touchTolerance: numberSettingAtom("touchTolerance", validTouchTolerance),
   mouseTolerance: numberSettingAtom("mouseTolerance", validMouseTolerance),
   snapTolerance: numberSettingAtom("snapTolerance", validSnapTolerance),
+  angleTolerance: numberSettingAtom("angleTolerance", validAngleTolerance),
   overlapEffect: settingAtom(
     "overlapEffect",
     validOverlapEffect,

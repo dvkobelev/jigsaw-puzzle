@@ -62,6 +62,7 @@ import {
   initializeAnchors,
   connectionWave,
   validSnapTolerance,
+  validAngleTolerance,
 } from "./board/assembly";
 import {
   pickGroup,
@@ -183,6 +184,7 @@ export function game(
     touchTolerance?: number;
     mouseTolerance?: number;
     snapTolerance?: number;
+    angleTolerance?: number;
     overlapEffect?: OverlapEffect;
   } = {},
 ) {
@@ -307,6 +309,7 @@ export function game(
   let touchTolerance = validTouchTolerance(options.touchTolerance);
   let mouseTolerance = validMouseTolerance(options.mouseTolerance);
   let snapTolerance = validSnapTolerance(options.snapTolerance);
+  let angleTolerance = validAngleTolerance(options.angleTolerance);
   let overlapEffect = validOverlapEffect(options.overlapEffect);
   if (!saved && options.rotation)
     for (const group of groups) {
@@ -702,16 +705,18 @@ export function game(
       releaseEffect(id * 2);
       releaseEffect(id * 2 + 1);
     }
+    let joined = false;
     if (!group.inPocket) {
       workspace.clamp(group);
       // Reuse the normal drop path, including anchoring, merging and waves.
       drag = group;
-      finish();
+      joined = finish(from);
     } else {
       report();
       requestPocket();
     }
     if (
+      !joined &&
       !reducedMotion &&
       !group.locked &&
       group.ids.length === from.ids.length
@@ -728,9 +733,8 @@ export function game(
       };
       if (group.inPocket) requestPocket();
       else request();
-    } else if (!puzzleComplete()) {
-      // A joined neighbour is already lit for this orientation.
-      repaintRotation([...from.ids], angle);
+    } else if (!joined && !puzzleComplete()) {
+      repaintRotation([...from.ids], angleOf(group));
     }
   }
   let topDamage: Damage | undefined;
@@ -2914,8 +2918,8 @@ export function game(
     if (drag) request(false);
     else requestCamera();
   };
-  function finish() {
-    if (!drag) return;
+  function finish(rotationFrom?: Group): boolean {
+    if (!drag) return false;
     const a = drag;
     const batch = pocketBatch;
     const from = transferPose();
@@ -2955,6 +2959,14 @@ export function game(
       groups.splice(groups.indexOf(group), 1);
       droppedEffects.delete(group);
     }
+    // Track original sprite angles only for groups whose orientation changes.
+    // The animation handles a manual rotation that does not result in a join.
+    const originalAngles = options.rotation
+      ? new Map<number, number>()
+      : undefined;
+    if (rotationFrom)
+      for (const id of rotationFrom.ids)
+        originalAngles?.set(id, angleOf(rotationFrom));
     const joined =
       batch || a.boxId
         ? []
@@ -2967,7 +2979,28 @@ export function game(
             rows,
             (u * snapTolerance) / 100,
             (g) => onBoard(g) && !g.boxId,
+            originalAngles && {
+              width: w,
+              height: h,
+              tolerance: (angleTolerance * Math.PI) / 180,
+              onAngleChange: (group) => {
+                for (const id of group.ids)
+                  if (!originalAngles.has(id))
+                    originalAngles.set(id, angleOf(group));
+              },
+            },
           );
+    if (joined.length && originalAngles?.size) {
+      const changed = [...originalAngles]
+        .filter(([, angle]) => angle !== angleOf(a))
+        .map(([id]) => id);
+      for (const id of changed) {
+        releaseEffect(id * 2);
+        releaseEffect(id * 2 + 1);
+      }
+      if (!a.locked || a.ids.length !== tiles.length)
+        repaintRotation(changed, angleOf(a));
+    }
     if (joined.length && !reducedMotion) {
       const now = performance.now();
       for (const { id, depth } of connectionWave(joined, a, neighbors)) {
@@ -3009,7 +3042,7 @@ export function game(
       snapDamage = pieceDamage(addedIds);
     if (!joined.length && !a.locked && onBoard(a)) {
       for (const group of placed) droppedEffects.add(group);
-      if (overlapEffect === "off") return;
+      if (overlapEffect === "off") return false;
       const overlaps = overlappingPieces(
         orderedGroups(groups).filter(onBoard),
         tiles,
@@ -3025,6 +3058,7 @@ export function game(
       }
       effectPieces = overlaps;
     }
+    return joined.length > 0;
   }
   top.onpointerup = (e) => {
     if (!pointers.delete(e.pointerId)) return;
@@ -3558,6 +3592,9 @@ export function game(
     },
     setSnapTolerance(value: number) {
       snapTolerance = validSnapTolerance(value);
+    },
+    setAngleTolerance(value: number) {
+      angleTolerance = validAngleTolerance(value);
     },
     setPixelAlignDrag(value: boolean) {
       if (pixelAlignDrag === value) return;

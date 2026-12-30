@@ -15,7 +15,11 @@ import {
   defaultTouchTolerance,
   defaultMouseTolerance,
 } from "../../engine/input/hit";
-import { defaultSnapTolerance } from "../../engine/board/assembly";
+import {
+  defaultSnapTolerance,
+  defaultAngleTolerance,
+  maxAngleTolerance,
+} from "../../engine/board/assembly";
 import { validPocketMode, defaultPocketSize } from "../../engine/pocket/pocket";
 import {
   defaultRasterQuality,
@@ -74,6 +78,9 @@ export function SettingsDialog({
     settings.mouseTolerance,
   );
   const [snapTolerance, changeSnapTolerance] = useAtom(settings.snapTolerance);
+  const [angleTolerance, changeAngleTolerance] = useAtom(
+    settings.angleTolerance,
+  );
   const [overlapEffect, changeOverlapEffect] = useAtom(settings.overlapEffect);
   const [pocketEnabled, changePocket] = useAtom(settings.pocketEnabled);
   const [pocketMode, setPocketMode] = useAtom(settings.pocketMode);
@@ -347,6 +354,15 @@ export function SettingsDialog({
           unit="%"
           onChange={changeSnapTolerance}
           hint={`От меньшей стороны детали. По умолчанию: ${defaultSnapTolerance}% (ранее 24%).`}
+        />
+        <RangeSetting
+          id="angle-tolerance"
+          label="Допуск угла сцепления"
+          value={angleTolerance}
+          max={maxAngleTolerance}
+          unit="°"
+          onChange={changeAngleTolerance}
+          hint={`Только для партий с вращением. По умолчанию: ${defaultAngleTolerance}°. При сцеплении деталь выравнивается автоматически.`}
         />
         <div className={settingsStyles.touchSetting}>
           <label htmlFor="overlap-effect">Эффект наложения деталей</label>

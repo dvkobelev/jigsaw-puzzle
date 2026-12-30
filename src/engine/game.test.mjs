@@ -1750,3 +1750,76 @@ console.log(
 console.log(
   "Optional rotation: box member, touch pocket, pivot and persistence passed",
 );
+
+// An angular snap on release updates only the moved piece's existing raster.
+// The stationary neighbour keeps both pose and world-space lighting.
+{
+  const base = new Canvas(),
+    top = new Canvas();
+  const angle = (5 * Math.PI) / 180;
+  const c0 = Math.cos(angle),
+    s0 = Math.sin(angle);
+  const a = {
+    ids: [0],
+    angle,
+    x: 300 - (200 * c0 - 100 * s0),
+    y: 320 - (200 * s0 + 100 * c0),
+    locked: false,
+  };
+  const b = { ids: [1], x: 100, y: 120, locked: false };
+  const other = { ids: [2, 3, 4, 5], x: -350, y: -300, locked: false };
+  const created = [];
+  const createElement = document.createElement;
+  document.createElement = () => {
+    const canvas = new Canvas();
+    canvas.lighting = [];
+    canvas.ctx.translate = (x, y) => canvas.lighting.push([x, y]);
+    created.push(canvas);
+    return canvas;
+  };
+  const board = game(
+    base,
+    top,
+    { width: 600, height: 400 },
+    3,
+    2,
+    123,
+    [other, b, a],
+    () => {},
+    false,
+    undefined,
+    4,
+    { rotation: true, pocketEnabled: false },
+  );
+  flush();
+  const sprites = created.slice(0, 6);
+  const counts = sprites.map((sprite) => sprite.lighting.length);
+  const c = base.ctx.transform;
+  const point = () =>
+    screen(c, a.x + 100 * c0 - 100 * s0, a.y + 100 * s0 + 100 * c0);
+  const drag = (dy) => {
+    const p = point();
+    top.onpointerdown(e(1, p.x, p.y, "mouse"));
+    top.onpointermove(e(1, p.x, p.y + dy * c.scale, "mouse"));
+    top.onpointerup(e(1, p.x, p.y + dy * c.scale, "mouse"));
+    flush();
+  };
+  board.setAngleTolerance(0);
+  drag(-100);
+  assert.deepEqual(a.ids, [0], "zero tolerance preserves exact angle matching");
+  assert.equal(a.angle, angle);
+  assert.equal(sprites[0].lighting.length, counts[0]);
+  board.setAngleTolerance(7);
+  drag(12);
+  assert.deepEqual(a.ids, [0, 1]);
+  assert.equal(a.angle ?? 0, 0);
+  assert.equal(a.x, b.x);
+  assert.equal(a.y, b.y);
+  assert.equal(sprites[0].lighting.length, counts[0] * 2);
+  assert.equal(sprites[1].lighting.length, counts[1]);
+  board.destroy();
+  document.createElement = createElement;
+}
+console.log(
+  "Live angular tolerance, snapped pose and selective relief repaint passed",
+);

@@ -46,6 +46,7 @@ assert.equal(initial.renderQuality, 125);
 assert.equal(initial.pixelAlignDrag, false);
 assert.equal(initial.pocketSize, 120);
 assert.equal(initial.overlapEffect, "off");
+assert.equal(initial.angleTolerance, 7);
 const methods = [
   ["background", "setBackground", "#123456"],
   ["pocketEnabled", "setPocketEnabled", false],
@@ -58,6 +59,7 @@ const methods = [
   ["touchTolerance", "setTouchTolerance", 12],
   ["mouseTolerance", "setMouseTolerance", 7],
   ["snapTolerance", "setSnapTolerance", 40],
+  ["angleTolerance", "setAngleTolerance", 0],
   ["overlapEffect", "setOverlapEffect", "shadow"],
 ];
 const calls = [];
