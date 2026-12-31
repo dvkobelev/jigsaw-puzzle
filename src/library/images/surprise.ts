@@ -15,13 +15,33 @@ export function imageSurpriseMode(image: {
     : (image.surpriseMode ?? "mosaic");
 }
 
-export function formatMegapixels(width: number, height: number) {
-  const megapixels = (width * height) / 1_000_000;
-  return megapixels < 0.1
-    ? "Менее 0,1 Мп"
-    : new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 }).format(
-        megapixels,
-      ) + " Мп";
+export function formatApproximateSide(width: number, height: number) {
+  const side = Math.round(Math.sqrt(width * height) / 500) * 500;
+  return side === 0 ? "< 500 px" : `≈ ${side} px`;
+}
+
+// Keep this pool stable: the icon is derived from the image ID, not its pixels.
+const surpriseAnimals = [
+  "bird",
+  "cat",
+  "dog",
+  "fish",
+  "rabbit",
+  "rat",
+  "snail",
+  "squirrel",
+  "turtle",
+  "worm",
+  "bug",
+  "shrimp",
+] as const;
+
+export function surpriseAnimal(id: string) {
+  let hash = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
+  }
+  return surpriseAnimals[(hash >>> 0) % surpriseAnimals.length];
 }
 
 export const surpriseMosaicSide = 8;

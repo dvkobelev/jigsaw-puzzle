@@ -25,7 +25,7 @@ import {
 import { useLibraryNavigation, type LibraryTab } from "./library-navigation";
 import {
   imageSurpriseMode,
-  formatMegapixels,
+  formatApproximateSide,
   type SurpriseMode,
 } from "../../library/images/surprise";
 
@@ -247,7 +247,7 @@ export function LibraryScreen({
                         >
                           <small>
                             {imageSurpriseMode(image) === "hidden"
-                              ? formatMegapixels(image.width, image.height)
+                              ? formatApproximateSide(image.width, image.height)
                               : `${image.width} × ${image.height}`}
                           </small>
                         </LibraryCard>

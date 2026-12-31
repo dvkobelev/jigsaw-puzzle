@@ -1,0 +1,14 @@
+/* The canvas sets the exact picture bounds. Keep the icon out of layout. */
+.hiddenPreview {
+  position: relative;
+  background: inherit;
+  & .animal {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: min(96px, 45%);
+    height: min(96px, 45%);
+    color: #788880;
+    pointer-events: none;
+  }
+}

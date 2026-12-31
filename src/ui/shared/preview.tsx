@@ -3,16 +3,20 @@ import type { Picture } from "../../engine/game";
 import { paintGrid, type Grid } from "../setup/grid";
 import { deviceRatio, watchDeviceRatio } from "../../engine/rendering/display";
 import { paintPreview, type SurpriseMode } from "../../library/images/surprise";
+import { SurpriseAnimal } from "./surprise-animal";
+import styles from "./preview.module.css";
 
 export function Preview({
   image,
   grid,
   surprise = "none",
+  hiddenImageId,
   label = "Образец изображения",
 }: {
   image: Picture;
   grid?: Grid;
   surprise?: SurpriseMode;
+  hiddenImageId?: string;
   label?: string;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -54,17 +58,22 @@ export function Preview({
       unwatchRatio();
     };
   }, [image, cols, rows, surprise, nativeWidth, nativeHeight]);
-  return (
+  const overlay = surprise === "hidden" && hiddenImageId !== undefined;
+  const gridStyle =
+    grid || overlay
+      ? {
+          // Keep CSS dimensions independent of the DPR-sized backing buffer.
+          width: `min(100%, ${nativeWidth}px, calc(var(--preview-max-height) * ${image.width / image.height}))`,
+          aspectRatio: `${image.width} / ${image.height}`,
+        }
+      : undefined;
+  const canvas = (
     <canvas
       ref={ref}
       style={
-        grid
-          ? {
-              // Keep CSS dimensions independent of the DPR-sized backing buffer.
-              width: `min(100%, ${nativeWidth}px, calc(var(--preview-max-height) * ${image.width / image.height}))`,
-              aspectRatio: `${image.width} / ${image.height}`,
-            }
-          : undefined
+        overlay
+          ? { width: "100%", aspectRatio: `${image.width} / ${image.height}` }
+          : gridStyle
       }
       aria-label={
         grid
@@ -72,5 +81,13 @@ export function Preview({
           : label
       }
     />
+  );
+  return overlay ? (
+    <div className={styles.hiddenPreview} style={gridStyle}>
+      {canvas}
+      <SurpriseAnimal imageId={hiddenImageId} className={styles.animal} />
+    </div>
+  ) : (
+    canvas
   );
 }

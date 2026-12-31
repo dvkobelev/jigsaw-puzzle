@@ -251,6 +251,11 @@ try {
       "public/images/nature/dolomites.webp",
     ]);
   await card("Сюрприз №6").waitFor();
+  const animalOf = (n) =>
+    card("Сюрприз №" + n).locator("[data-surprise-animal]");
+  const hiddenAnimals = await Promise.all(
+    [5, 6].map((n) => animalOf(n).getAttribute("data-surprise-animal")),
+  );
   await page.reload();
   // Saved games do not change the default gallery tab.
   await openCollection(page, "custom");
@@ -274,11 +279,24 @@ try {
         .evaluate((el) => getComputedStyle(el).backgroundColor),
       "rgb(207, 216, 210)",
     );
-    assert.match(await hidden.innerText(), /Мп/);
+    assert.ok(hiddenAnimals[n - 5]);
+    assert.equal(
+      await animalOf(n).getAttribute("data-surprise-animal"),
+      hiddenAnimals[n - 5],
+    );
+    assert.match(await hidden.innerText(), /≈ 1500 px/);
     assert.doesNotMatch(await hidden.innerText(), /×|webp/);
   }
   await card("Сюрприз №5").click();
   await preview.waitFor();
+  const setupAnimal = page
+    .getByTestId("setup-preview")
+    .locator("[data-surprise-animal]");
+  assert.equal(
+    await setupAnimal.getAttribute("data-surprise-animal"),
+    hiddenAnimals[0],
+  );
+  assert.ok(await setupAnimal.isVisible());
   await page.waitForFunction(() => {
     const c = document.querySelector("[data-testid=setup-preview] canvas");
     return c?.getContext("2d").getImageData(0, 0, 1, 1).data[3] === 255;
@@ -292,7 +310,7 @@ try {
   );
   assert.match(
     await page.locator("[data-testid=setup-info]").innerText(),
-    /Мп/,
+    /≈ 1500 px/,
   );
   assert.doesNotMatch(
     await page.locator("[data-testid=setup-info]").innerText(),

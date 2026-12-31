@@ -6,7 +6,8 @@ import {
   paintMosaic,
   validSurpriseMode,
   imageSurpriseMode,
-  formatMegapixels,
+  formatApproximateSide,
+  surpriseAnimal,
   paintPreview,
 } from "./surprise.ts";
 
@@ -67,9 +68,20 @@ assert.equal(
   "hidden",
 );
 assert.equal(imageSurpriseMode({}), "none");
-assert.equal(formatMegapixels(3480, 2330), "8,1 Мп");
-assert.equal(formatMegapixels(1448, 1086), "1,6 Мп");
-assert.equal(formatMegapixels(1, 1), "Менее 0,1 Мп");
+assert.equal(formatApproximateSide(3480, 2330), "≈ 3000 px");
+assert.equal(formatApproximateSide(1448, 1086), "≈ 1500 px");
+assert.equal(formatApproximateSide(2816, 2112), "≈ 2500 px");
+assert.equal(formatApproximateSide(6000, 4000), "≈ 5000 px");
+assert.equal(formatApproximateSide(4000, 6000), "≈ 5000 px");
+assert.equal(formatApproximateSide(1, 1), "< 500 px");
+assert.equal(surpriseAnimal("example-id"), "rat");
+assert.equal(surpriseAnimal("image-0"), "shrimp");
+assert.equal(surpriseAnimal("image-1"), "bird");
+assert.equal(
+  new Set(Array.from({ length: 100 }, (_, i) => surpriseAnimal("image-" + i)))
+    .size,
+  12,
+);
 
 const fills = [];
 const hiddenCtx = {

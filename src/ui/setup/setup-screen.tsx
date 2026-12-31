@@ -7,7 +7,7 @@ import type { Picture } from "../../engine/game";
 import type { GalleryImage, Party } from "../../library/storage/library";
 import {
   imageSurpriseMode,
-  formatMegapixels,
+  formatApproximateSide,
 } from "../../library/images/surprise";
 import type { Grid, GridOption } from "./grid";
 import { GridPicker } from "./grid-picker";
@@ -79,13 +79,14 @@ export function SetupScreen({
             image={picture.image}
             grid={previewGrid}
             surprise={imageSurpriseMode(picture.item)}
+            hiddenImageId={picture.item.id}
           />
         </div>
         <div className={setupStyles.setupInfo} data-testid="setup-info">
           <strong title={picture.item.name}>{picture.item.name}</strong>
           <small>
             {imageSurpriseMode(picture.item) === "hidden"
-              ? formatMegapixels(picture.item.width, picture.item.height)
+              ? formatApproximateSide(picture.item.width, picture.item.height)
               : `${picture.image.width} × ${picture.image.height}`}
           </small>
         </div>

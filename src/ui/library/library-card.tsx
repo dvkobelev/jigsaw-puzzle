@@ -3,6 +3,7 @@ import type { GalleryImage } from "../../library/storage/library";
 import { landscape } from "../../library/images/scene";
 import { imageSurpriseMode } from "../../library/images/surprise";
 import { GameIcon } from "../shared/icons";
+import { SurpriseAnimal } from "../shared/surprise-animal";
 import galleryStyles from "./gallery.module.css";
 
 let classicThumbnail: string | undefined;
@@ -15,7 +16,7 @@ export function Thumb({ image }: { image: GalleryImage }) {
         role="img"
         aria-label="Изображение скрыто"
       >
-        <GameIcon name="puzzle" />
+        <SurpriseAnimal imageId={image.id} />
       </div>
     );
   return <ImageThumb image={image} />;
