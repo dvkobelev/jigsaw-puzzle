@@ -22,6 +22,7 @@ export function readGameSettings(store: Store) {
     mouseTolerance: store.get(settings.mouseTolerance),
     snapTolerance: store.get(settings.snapTolerance),
     angleTolerance: store.get(settings.angleTolerance),
+    rotationGesture: store.get(settings.rotationGesture),
     overlapEffect: store.get(settings.overlapEffect),
   };
 }
@@ -42,6 +43,7 @@ export function bindGameSettings(
     | "setMouseTolerance"
     | "setSnapTolerance"
     | "setAngleTolerance"
+    | "setRotationGesture"
     | "setOverlapEffect"
   >,
   initial = readGameSettings(store),
@@ -101,6 +103,11 @@ export function bindGameSettings(
     settings.angleTolerance,
     initial.angleTolerance,
     instance.setAngleTolerance,
+  );
+  watch(
+    settings.rotationGesture,
+    initial.rotationGesture,
+    instance.setRotationGesture,
   );
   watch(
     settings.overlapEffect,

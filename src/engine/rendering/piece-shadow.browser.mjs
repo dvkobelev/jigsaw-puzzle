@@ -35,26 +35,21 @@ try {
       full: covered(upper, new Set([tile(0, 50), tile(50, 50)])),
     };
     release();
-    const shadow = createPieceEffect(rect, 180, 180, 40, 100, 1.5, "shadow", 4);
-    const relief = createPieceEffect(rect, 180, 180, 40, 100, 1.5, "relief", 4);
+    const shadow = createPieceEffect(rect, 180, 180, 40, 100, 1.5);
     function sample(canvas) {
       return canvas
         .getContext("2d")
         .getImageData(0, 0, canvas.width, canvas.height).data;
     }
     const pixels = sample(shadow);
-    const reliefPixels = sample(relief);
     const alpha = (pixels, x, y) => pixels[(y * shadow.width + x) * 4 + 3];
     let max = 0,
-      maxLight = 0,
-      reliefOutside = 0;
+      maxLight = 0;
     for (let y = 0; y < shadow.height; y++)
       for (let x = 0; x < shadow.width; x++) {
         const i = (y * shadow.width + x) * 4;
         max = Math.max(max, pixels[i + 3]);
         maxLight = Math.max(maxLight, pixels[i], pixels[i + 1], pixels[i + 2]);
-        if (x < 60 || x >= 210 || y < 60 || y >= 210)
-          reliefOutside = Math.max(reliefOutside, reliefPixels[i + 3]);
       }
 
     document.body.innerHTML = "";
@@ -118,10 +113,6 @@ try {
       maxLight,
       corner: alpha(pixels, 0, 0),
       size: shadow.width,
-      reliefOutside,
-      reliefEdge: alpha(reliefPixels, 61, 135),
-      reliefFalloff: alpha(reliefPixels, 65, 135),
-      reliefCenter: alpha(reliefPixels, 135, 135),
     };
   });
   assert.deepEqual(mask.coverage, {
@@ -135,10 +126,6 @@ try {
   assert.equal(mask.maxLight, 0, "shadow has no light halo");
   assert.ok(mask.max > 35 && mask.max < 255, "soft translucent exterior");
   assert.equal(mask.size, 270, "shadow has the requested backing resolution");
-  assert.equal(mask.reliefOutside, 0, "relief cannot overspill the silhouette");
-  assert.equal(mask.reliefCenter, 0, "relief does not tint the center");
-  assert.ok(mask.reliefEdge >= 95, "relief adds stronger inner-edge contrast");
-  assert.ok(mask.reliefFalloff > 0, "relief extends farther inside the edge");
   const draws = () =>
     page.evaluate(async () => {
       await new Promise(requestAnimationFrame);
@@ -148,11 +135,10 @@ try {
     page.evaluate((mode) => window.shadowGame.setOverlapEffect(mode), mode);
   const pieceCount = 9;
   const shadowIndex = pieceCount - 1;
-  await setMode("shadow");
   assert.equal(
     (await draws()).base.length,
     pieceCount,
-    "loaded overlaps have no shadow",
+    "loaded overlaps have no shadow when enabled by default",
   );
   const scale = (500 * 0.94) / 400;
   const at = (world) => (500 - 400 * scale) / 2 + world * scale;
@@ -186,7 +172,7 @@ try {
   assert.equal(
     (await draws()).base.length,
     pieceCount,
-    "stacked drop has no effect by default",
+    "stacked drop has no effect when disabled",
   );
   await setMode("shadow");
   const dropped = await draws();
@@ -260,48 +246,22 @@ try {
     enlarged.id,
   );
 
-  await setMode("relief");
-  const relieved = (await draws()).base;
-  assert.equal(relieved.length, pieceCount + 1, "relief adds one overlay");
-  assert.equal(
-    relieved[shadowIndex].id,
-    dropped.base[shadowIndex + 1].id,
-    "relief is drawn over the piece",
-  );
-  assert.notEqual(
-    relieved[shadowIndex + 1].id,
-    halo.id,
-    "relief uses a different texture",
-  );
-  await setMode("both");
-  const combined = (await draws()).base;
-  assert.equal(combined.length, pieceCount + 2, "both mode draws two effects");
-  assert.equal(
-    combined[shadowIndex + 1].id,
-    relieved[shadowIndex].id,
-    "the piece is between the effects",
-  );
-  assert.notEqual(
-    combined[shadowIndex].id,
-    combined[shadowIndex + 2].id,
-    "the effects use separate textures",
-  );
   await setMode("off");
   assert.equal(
     (await draws()).base.length,
     pieceCount,
     "off removes the overlay immediately",
   );
-  await setMode("both");
+  await setMode("shadow");
   await draws();
   await page.mouse.down();
   await page.waitForFunction(() => {
-    const [shadow, piece, relief] = window.shadowDraws.top;
+    const [shadow, piece] = window.shadowDraws.top;
     return (
       piece?.alpha === 1 &&
       shadow?.alpha > 0 &&
       shadow.alpha < 1 &&
-      shadow.alpha === relief?.alpha
+      window.shadowDraws.top.length === 2
     );
   });
   await page.mouse.move(at(250), at(250));

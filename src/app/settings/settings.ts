@@ -26,6 +26,7 @@ import {
 } from "../../engine/rendering/raster";
 import { validRenderQuality } from "../../engine/rendering/display";
 import { validSurpriseMode } from "../../library/images/surprise";
+import { validRotationGesture } from "../../engine/input/double-tap";
 import { validEdgeGuard } from "./edge-guard";
 import { validOverlapEffect } from "../../engine/rendering/piece-shadow";
 
@@ -94,6 +95,11 @@ export const settings = {
   mouseTolerance: numberSettingAtom("mouseTolerance", validMouseTolerance),
   snapTolerance: numberSettingAtom("snapTolerance", validSnapTolerance),
   angleTolerance: numberSettingAtom("angleTolerance", validAngleTolerance),
+  rotationGesture: settingAtom(
+    "rotationGesture",
+    validRotationGesture,
+    validRotationGesture,
+  ),
   overlapEffect: settingAtom(
     "overlapEffect",
     validOverlapEffect,

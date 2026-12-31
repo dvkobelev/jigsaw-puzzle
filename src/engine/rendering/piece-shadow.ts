@@ -1,15 +1,11 @@
 import { angleOf, rotatePoint, worldPoint, worldRect } from "../board/pose.ts";
 import type { Group } from "../board/workspace";
-import type { GeometryVersion } from "../geometry/cut";
-import { bevel } from "./bevel";
 
-export type OverlapLayer = "shadow" | "relief";
-export type OverlapEffect = "off" | OverlapLayer | "both";
+export type OverlapEffect = "off" | "shadow";
 
 export function validOverlapEffect(value: unknown): OverlapEffect {
-  return value === "shadow" || value === "relief" || value === "both"
-    ? value
-    : "off";
+  // Preserve explicit opt-outs; old relief/both preferences migrate to shadow.
+  return value === "off" ? "off" : "shadow";
 }
 
 type Bounds = { left: number; top: number; right: number; bottom: number };
@@ -233,8 +229,6 @@ export function createPieceEffect(
   pad: number,
   cellSize: number,
   scale: number,
-  mode: OverlapLayer,
-  geometry: GeometryVersion,
   raster?: { width: number; height: number },
   angle = 0,
 ) {
@@ -244,22 +238,6 @@ export function createPieceEffect(
   const ctx = canvas.getContext("2d")!;
   ctx.scale(canvas.width / width, canvas.height / height);
   ctx.translate(pad, pad);
-  if (mode === "relief") {
-    ctx.clip(path);
-    bevel(
-      ctx,
-      path,
-      cellSize,
-      pad,
-      geometry,
-      width,
-      height,
-      "source-over",
-      1.65,
-      angle,
-    );
-    return canvas;
-  }
   ctx.fillStyle = "#000";
   // Canvas blur and offsets are in backing pixels, independent of the transform.
   ctx.shadowColor = "rgba(0,0,0,0.86)";

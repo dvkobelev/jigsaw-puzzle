@@ -79,7 +79,7 @@ assert.deepEqual(
 assert.deepEqual(connectionWave([0], { ids: [0, 2] }, neighbors), [
   { id: 0, depth: 0 },
 ]);
-assert.equal(validSnapTolerance(undefined), 30);
+assert.equal(validSnapTolerance(undefined), 35);
 assert.equal(validSnapTolerance(0), 0);
 assert.equal(validSnapTolerance(100), 50);
 assert.equal(validSnapTolerance(-10), 0);
@@ -160,7 +160,7 @@ const arriving = poseAt([6], rad(5), seam, seam);
 assert.ok(join(arriving, [anchored], () => true, rotation).length);
 assert.equal(arriving.locked, true);
 assert.equal(angleOf(arriving), 0);
-assert.equal(validAngleTolerance(undefined), 7);
+assert.equal(validAngleTolerance(undefined), 10);
 assert.equal(validAngleTolerance(0), 0);
 assert.equal(validAngleTolerance(100), 15);
 assert.equal(validAngleTolerance(-1), 0);

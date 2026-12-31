@@ -1,14 +1,14 @@
 import { angleOf, worldPoint } from "./pose.ts";
 import type { Group } from "./workspace";
 
-export const defaultSnapTolerance = 30;
+export const defaultSnapTolerance = 35;
 export function validSnapTolerance(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value)
     ? Math.max(0, Math.min(50, Math.round(value)))
     : defaultSnapTolerance;
 }
 
-export const defaultAngleTolerance = 7;
+export const defaultAngleTolerance = 10;
 export const maxAngleTolerance = 15;
 export function validAngleTolerance(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value)

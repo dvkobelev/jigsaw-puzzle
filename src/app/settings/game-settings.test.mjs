@@ -45,8 +45,10 @@ assert.equal(initial.rasterTarget, 192);
 assert.equal(initial.renderQuality, 125);
 assert.equal(initial.pixelAlignDrag, false);
 assert.equal(initial.pocketSize, 120);
-assert.equal(initial.overlapEffect, "off");
-assert.equal(initial.angleTolerance, 7);
+assert.equal(initial.overlapEffect, "shadow");
+assert.equal(initial.snapTolerance, 35);
+assert.equal(initial.angleTolerance, 10);
+assert.equal(initial.rotationGesture, "single");
 const methods = [
   ["background", "setBackground", "#123456"],
   ["pocketEnabled", "setPocketEnabled", false],
@@ -60,7 +62,8 @@ const methods = [
   ["mouseTolerance", "setMouseTolerance", 7],
   ["snapTolerance", "setSnapTolerance", 40],
   ["angleTolerance", "setAngleTolerance", 0],
-  ["overlapEffect", "setOverlapEffect", "shadow"],
+  ["rotationGesture", "setRotationGesture", "double"],
+  ["overlapEffect", "setOverlapEffect", "off"],
 ];
 const calls = [];
 const engine = Object.fromEntries(

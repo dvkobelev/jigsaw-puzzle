@@ -10,7 +10,6 @@ import {
 import { Modal } from "../shared/modal";
 import { RangeSetting } from "./range-setting";
 import { boardPalette, defaultBackground } from "../../engine/rendering/colors";
-import { validOverlapEffect } from "../../engine/rendering/piece-shadow";
 import {
   defaultTouchTolerance,
   defaultMouseTolerance,
@@ -20,6 +19,7 @@ import {
   defaultAngleTolerance,
   maxAngleTolerance,
 } from "../../engine/board/assembly";
+import { validRotationGesture } from "../../engine/input/double-tap";
 import { validPocketMode, defaultPocketSize } from "../../engine/pocket/pocket";
 import {
   defaultRasterQuality,
@@ -80,6 +80,9 @@ export function SettingsDialog({
   const [snapTolerance, changeSnapTolerance] = useAtom(settings.snapTolerance);
   const [angleTolerance, changeAngleTolerance] = useAtom(
     settings.angleTolerance,
+  );
+  const [rotationGesture, changeRotationGesture] = useAtom(
+    settings.rotationGesture,
   );
   const [overlapEffect, changeOverlapEffect] = useAtom(settings.overlapEffect);
   const [pocketEnabled, changePocket] = useAtom(settings.pocketEnabled);
@@ -196,6 +199,21 @@ export function SettingsDialog({
           {effectiveGuard !== edgeGuard &&
             `Сейчас: ${effectiveGuard} px из-за размера окна.`}
         </small>
+      </div>
+      <div className={settingsStyles.touchSetting}>
+        <label htmlFor="rotation-gesture">Поворот деталей</label>
+        <select
+          id="rotation-gesture"
+          className={settingsStyles.settingSelect}
+          value={rotationGesture}
+          onChange={(e) =>
+            changeRotationGesture(validRotationGesture(e.target.value))
+          }
+        >
+          <option value="single">Одно нажатие</option>
+          <option value="double">Двойное нажатие</option>
+        </select>
+        <small>В партиях с вращением. Поворот по часовой стрелке.</small>
       </div>
       <details className={settingsStyles.advanced}>
         <summary>
@@ -353,7 +371,7 @@ export function SettingsDialog({
           max={50}
           unit="%"
           onChange={changeSnapTolerance}
-          hint={`От меньшей стороны детали. По умолчанию: ${defaultSnapTolerance}% (ранее 24%).`}
+          hint={`От меньшей стороны детали. По умолчанию: ${defaultSnapTolerance}%.`}
         />
         <RangeSetting
           id="angle-tolerance"
@@ -364,22 +382,18 @@ export function SettingsDialog({
           onChange={changeAngleTolerance}
           hint={`Только для партий с вращением. По умолчанию: ${defaultAngleTolerance}°. При сцеплении деталь выравнивается автоматически.`}
         />
-        <div className={settingsStyles.touchSetting}>
-          <label htmlFor="overlap-effect">Эффект наложения деталей</label>
-          <select
-            id="overlap-effect"
-            className={settingsStyles.settingSelect}
-            value={overlapEffect}
-            aria-describedby="overlap-effect-hint"
-            onChange={(e) =>
-              changeOverlapEffect(validOverlapEffect(e.target.value))
-            }
-          >
-            <option value="off">Выкл. (по умолчанию)</option>
-            <option value="shadow">Тень</option>
-            <option value="relief">Усиленный объём</option>
-            <option value="both">То и другое</option>
-          </select>
+        <div>
+          <label className={settingsStyles.pocketSetting}>
+            Тень при наложении деталей
+            <input
+              type="checkbox"
+              checked={overlapEffect === "shadow"}
+              aria-describedby="overlap-effect-hint"
+              onChange={(e) =>
+                changeOverlapEffect(e.target.checked ? "shadow" : "off")
+              }
+            />
+          </label>
           <small id="overlap-effect-hint">
             Видно после отпускания без сцепления, если деталь целиком лежит
             поверх других.

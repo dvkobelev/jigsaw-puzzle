@@ -1427,7 +1427,7 @@ console.log(
   top.onpointerup(e(1, point.x / 2, point.y / 2, "mouse"));
   flush();
   assert.equal(coverageReads, reads, "disabled effects skip coverage");
-  instance.setOverlapEffect("both");
+  instance.setOverlapEffect("shadow");
   flush();
   assert.ok(coverageReads > reads, "enabled effects check coverage");
   instance.zoom(100, point.x, point.y);
@@ -1435,12 +1435,16 @@ console.log(
   await new Promise((resolve) => setTimeout(resolve, 165));
   flush();
   const effects = draws.filter((d) => d.w > 180);
-  assert.equal(effects.length, 2);
+  assert.equal(effects.length, 1);
   assert.ok(effects.reduce((sum, d) => sum + d.pixels, 0) <= 4_000_000);
   const before = allocations.length;
   instance.zoom(1, point.x, point.y);
   flush();
-  assert.equal(allocations.length, before, "max zoom reuses both textures");
+  assert.equal(
+    allocations.length,
+    before,
+    "max zoom reuses the shadow texture",
+  );
   instance.destroy();
   assert.ok(allocations.every((c) => c.width === 0 && c.height === 0));
   globalThis.document = originalDocument;
@@ -1580,8 +1584,8 @@ console.log(
   );
 }
 
-// Rotation is opt-in. The same double-tap gesture works on the board,
-// on a member of a sorting box, and in the pocket; a drag is not a tap.
+// Rotation is opt-in. Single clicks are immediate by default; the legacy
+// double-tap gesture is selectable on both surfaces. A drag is not a tap.
 {
   const base = new Canvas(),
     top = new Canvas(),
@@ -1664,9 +1668,7 @@ console.log(
     top.onpointerup(event(1, q.x, q.y, time + 20));
   };
   boardClick(100);
-  assert.equal(a.angle, Math.PI / 6);
-  boardClick(220);
-  assert.equal(a.angle, Math.PI / 2);
+  assert.equal(a.angle, Math.PI / 2, "one click rotates immediately");
   assert.equal(a.boxId, "sort");
   equal(a.x - 100, p.x);
   equal(a.y + 150, p.y);
@@ -1724,31 +1726,54 @@ console.log(
     initialLighting.length,
     "unturned pieces are unchanged",
   );
-  const pocketClick = (time) => {
-    pocket.onpointerdown(event(2, 30, 650, time, "touch"));
-    pocket.onpointerup(event(2, 30, 650, time + 20, "touch"));
+  // Mode switches apply immediately without changing the piece orientation.
+  board.setRotationGesture("double");
+  boardClick(400);
+  assert.equal(a.angle, Math.PI / 2);
+  boardClick(520);
+  assert.equal(a.angle, Math.PI);
+  board.setRotationGesture("single");
+  boardClick(650);
+  assert.equal(a.angle, (3 * Math.PI) / 2);
+  boardClick(720);
+  assert.equal(a.angle, 0, "rapid clicks rotate once each without waiting");
+  assert.equal(a.boxId, "sort");
+  top.onpointerdown(event(1, q.x, q.y, 750));
+  top.onpointerup(event(1, q.x, q.y, 1100));
+  assert.equal(a.angle, 0, "holding is not a rotation tap");
+
+  const pocketClick = (time, type = "touch") => {
+    pocket.onpointerdown(event(2, 30, 650, time, type));
+    pocket.onpointerup(event(2, 30, 650, time + 20, type));
   };
-  pocketClick(400);
-  pocketClick(550);
+  board.setRotationGesture("double");
+  pocketClick(1200);
+  assert.equal(b.angle, Math.PI / 5);
+  pocketClick(1350);
   assert.equal(b.angle, Math.PI / 2);
+  board.setRotationGesture("single");
+  pocketClick(1420);
+  assert.equal(b.angle, Math.PI);
+  pocketClick(1490, "mouse");
+  assert.equal(b.angle, (3 * Math.PI) / 2);
   assert.ok(b.inPocket);
   flush();
-  pocket.onpointerdown(event(2, 30, 650, 800, "touch"));
-  pocket.onpointermove(event(2, 30, 450, 820, "touch"));
-  pocket.onpointerup(event(2, 30, 450, 840, "touch"));
+  pocket.onpointerdown(event(2, 30, 650, 1600, "touch"));
+  pocket.onpointermove(event(2, 30, 450, 1620, "touch"));
+  pocket.onpointerup(event(2, 30, 450, 1640, "touch"));
   flush();
-  assert.equal(b.angle, Math.PI / 2);
+  assert.equal(b.angle, (3 * Math.PI) / 2);
   assert.ok(!b.inPocket);
   board.prepareForUpdate();
   assert.equal(
     snapshot.groups.find((g) => g.ids.includes(1)).angle,
-    Math.PI / 2,
+    (3 * Math.PI) / 2,
   );
   board.destroy();
   document.createElement = createElement;
 }
 console.log(
-  "Optional rotation: box member, touch pocket, pivot and persistence passed",
+  "Optional rotation: single and double tap, box member, touch/mouse pocket, pivot and persistence passed",
 );
 
 // An angular snap on release updates only the moved piece's existing raster.

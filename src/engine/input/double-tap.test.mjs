@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { doubleTap } from "./double-tap.ts";
+import { doubleTap, validRotationGesture } from "./double-tap.ts";
 const g = { ids: [1], x: 0, y: 0 };
 const h = { ids: [2], x: 0, y: 0 };
 const t = doubleTap();
@@ -15,3 +15,8 @@ t.clear();
 assert.equal(tap(h, 500, "board", 100), false);
 assert.equal(tap(h, 900, "board", 100), false);
 assert.equal(tap(h, 1000, "board", 100), true);
+
+assert.equal(validRotationGesture(undefined), "single");
+assert.equal(validRotationGesture("double"), "double");
+assert.equal(validRotationGesture("single"), "single");
+assert.equal(validRotationGesture("invalid"), "single");

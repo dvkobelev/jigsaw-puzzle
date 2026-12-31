@@ -45,13 +45,25 @@ try {
         return page.getByRole("dialog", { name: "Настройки" });
       };
       let settings = await openSettings();
+      const rotationGesture = settings.getByLabel("Поворот деталей");
+      assert.ok(await rotationGesture.isVisible());
+      assert.equal(await rotationGesture.inputValue(), "single");
+      await rotationGesture.selectOption("double");
+      assert.equal(
+        await page.evaluate(() => localStorage.getItem("rotationGesture")),
+        "double",
+      );
       const summary = await openAdvanced(settings);
       assert.equal(
         await settings.getByText(/^Сейчас: \d+%$/).textContent(),
         "Сейчас: 200%",
       );
       const angular = settings.getByLabel("Допуск угла сцепления");
-      assert.equal(await angular.inputValue(), "7");
+      assert.equal(await angular.inputValue(), "10");
+      assert.equal(
+        await settings.getByLabel("Дальность сцепления").inputValue(),
+        "35",
+      );
       await angular.press("Home");
       assert.equal(await angular.inputValue(), "0");
       assert.equal(await angular.getAttribute("aria-valuetext"), "Выкл.");
@@ -76,6 +88,10 @@ try {
       );
       await page.reload();
       settings = await openSettings();
+      assert.equal(
+        await settings.getByLabel("Поворот деталей").inputValue(),
+        "double",
+      );
       await openAdvanced(settings);
       assert.equal(
         await settings.getByLabel("Допуск угла сцепления").inputValue(),
@@ -114,14 +130,17 @@ try {
     await page.getByRole("menuitem", { name: "Настройки" }).click();
     const dialog = page.getByRole("dialog", { name: "Настройки" });
     await openAdvanced(dialog);
-    const effect = dialog.getByLabel("Эффект наложения деталей");
-    assert.equal(await effect.inputValue(), "off");
-    await effect.selectOption("shadow");
-    await effect.selectOption("relief");
-    await effect.selectOption({ label: "То и другое" });
+    const effect = dialog.getByLabel("Тень при наложении деталей");
+    assert.ok(await effect.isChecked());
+    await effect.uncheck();
     assert.equal(
       await page.evaluate(() => localStorage.getItem("overlapEffect")),
-      "both",
+      "off",
+    );
+    await effect.check();
+    assert.equal(
+      await page.evaluate(() => localStorage.getItem("overlapEffect")),
+      "shadow",
     );
     const rendering = dialog.getByLabel("Качество отрисовки");
     const currentRendering = dialog.getByText(/^Сейчас: \d+%$/);

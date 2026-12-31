@@ -9,7 +9,12 @@ const bundled = await build({
   platform: "node",
   write: false,
 });
-const { overlappingPieces, effectRaster, effectLayerBudget } = await import(
+const {
+  overlappingPieces,
+  effectRaster,
+  effectLayerBudget,
+  validOverlapEffect,
+} = await import(
   "data:text/javascript;base64," +
     Buffer.from(bundled.outputFiles[0].text).toString("base64")
 );
@@ -66,3 +71,9 @@ for (const [w, h] of [
 }
 const normal = effectRaster(180, 180, 1.5, perLayer);
 assert.ok(normal.scale >= 1.5);
+
+assert.equal(validOverlapEffect(undefined), "shadow");
+assert.equal(validOverlapEffect(null), "shadow");
+assert.equal(validOverlapEffect("off"), "off");
+assert.equal(validOverlapEffect("both"), "shadow");
+assert.equal(validOverlapEffect("relief"), "shadow");

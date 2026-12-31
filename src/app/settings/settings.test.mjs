@@ -22,6 +22,7 @@ const values = new Map(
     mouseTolerance: "12",
     snapTolerance: "40",
     angleTolerance: "9",
+    rotationGesture: "double",
     pocketEnabled: "false",
     pocketMode: "right",
     pocketWidth: "315",
@@ -59,6 +60,7 @@ const expected = {
   mouseTolerance: 12,
   snapTolerance: 40,
   angleTolerance: 9,
+  rotationGesture: "double",
   pocketEnabled: false,
   pocketMode: "right",
   legacyPocketWidth: 315,
@@ -89,6 +91,7 @@ store.set(settings.pocketEnabled, true);
 store.set(settings.pocketColumns, 4);
 store.set(settings.touchTolerance, 8);
 store.set(settings.angleTolerance, 0);
+store.set(settings.rotationGesture, "single");
 store.set(settings.overlapEffect, "both");
 store.set(settings.renderQuality, 100);
 store.set(settings.pixelAlignDrag, true);
@@ -100,13 +103,14 @@ assert.equal(values.get("pocketEnabled"), "true");
 assert.equal(values.get("pocketColumns"), "4");
 assert.equal(values.get("touchTolerance"), "8");
 assert.equal(values.get("angleTolerance"), "0");
-assert.equal(values.get("overlapEffect"), "both");
+assert.equal(values.get("rotationGesture"), "single");
+assert.equal(values.get("overlapEffect"), "shadow");
 assert.equal(store.get(settings.pocketColumns), 4);
 assert.equal(values.get("renderQuality"), "100");
 assert.equal(values.get("edgeGuard"), "24");
 assert.equal(values.get("rasterTarget"), "256");
 assert.equal(values.get("pixelAlignDrag"), "true");
-assert.equal(writes, 11);
+assert.equal(writes, 12);
 assert.equal(store.get(settingsWriteErrors), 0);
 
 writeBlocked = true;
@@ -123,6 +127,7 @@ assert.equal(store.get(settingsWriteErrors), 2);
 writeBlocked = false;
 for (const unsubscribe of subscriptions) unsubscribe();
 
+values.set("overlapEffect", "relief"); // old preference
 const reloaded = (await import(moduleUrl + "#reload")).settings;
 const reloadStore = createStore();
 assert.equal(reloadStore.get(reloaded.background), "#123456");
@@ -130,7 +135,7 @@ assert.equal(reloadStore.get(reloaded.surpriseImport), "hidden");
 assert.equal(reloadStore.get(reloaded.pocketColumns), 4);
 assert.equal(reloadStore.get(reloaded.pocketSize), 120);
 assert.equal(values.has("pocketSizeAdjustment"), false);
-assert.equal(reloadStore.get(reloaded.overlapEffect), "both");
+assert.equal(reloadStore.get(reloaded.overlapEffect), "shadow");
 assert.equal(reloadStore.get(reloaded.renderQuality), 100);
 assert.equal(reloadStore.get(reloaded.pixelAlignDrag), true);
 assert.equal(reloadStore.get(reloaded.edgeGuard), 24);
@@ -152,7 +157,7 @@ assert.equal(invalidStore.get(invalid.rasterBudget), 0);
 assert.equal(invalidStore.get(invalid.rasterTarget), 128);
 assert.equal(invalidStore.get(invalid.renderQuality), 0);
 assert.equal(invalidStore.get(invalid.edgeGuard), 0);
-assert.equal(invalidStore.get(invalid.overlapEffect), "off");
+assert.equal(invalidStore.get(invalid.overlapEffect), "shadow");
 assert.equal(invalidStore.get(invalid.pocketColumns), 0);
 assert.equal(invalidStore.get(invalid.legacyPocketWidth), 315);
 

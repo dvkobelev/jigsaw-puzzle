@@ -23,18 +23,7 @@ test("bevel keeps every highlight and shade pass in the same world direction", (
       restore() {},
       fill() {},
     };
-    bevel(
-      ctx,
-      new Path2D(),
-      100,
-      30,
-      geometry,
-      160,
-      160,
-      "source-atop",
-      1,
-      angle,
-    );
+    bevel(ctx, new Path2D(), 100, 30, geometry, 160, 160, angle);
     return translations;
   }
   for (const geometry of [1, 4]) {

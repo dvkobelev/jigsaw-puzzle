@@ -11,8 +11,6 @@ export function bevel(
   geometry: GeometryVersion,
   logicalWidth: number,
   logicalHeight: number,
-  composite: GlobalCompositeOperation = "source-atop",
-  strength = 1,
   angle = 0,
 ) {
   const outside = new Path2D(path);
@@ -22,7 +20,7 @@ export function bevel(
     logicalWidth + 2 * pad,
     logicalHeight + 2 * pad,
   );
-  ctx.globalCompositeOperation = composite;
+  ctx.globalCompositeOperation = "source-atop";
   // Express the screen-space light direction in the piece's local axes.
   const light = rotatePoint(1, 1, -angle);
   for (const direction of [1, -1]) {
@@ -41,10 +39,10 @@ export function bevel(
             [0.004, 0.17],
           ];
     for (const [width, opacity] of passes) {
-      const offset = direction * width * u * strength;
+      const offset = direction * width * u;
       ctx.save();
       ctx.translate(offset * light.x, offset * light.y);
-      ctx.globalAlpha = opacity * strength;
+      ctx.globalAlpha = opacity;
       ctx.fill(outside, "evenodd");
       ctx.restore();
     }

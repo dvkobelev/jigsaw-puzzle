@@ -70,7 +70,7 @@ try {
       defaultBackground,
       4,
       {
-        overlapEffect: "both",
+        overlapEffect: "shadow",
       },
     );
     const frame = () => new Promise(requestAnimationFrame);

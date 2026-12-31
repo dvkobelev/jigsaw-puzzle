@@ -66,7 +66,7 @@
 ## Вращение деталей
 
 - `engine/board/pose.ts`: `worldPoint`, `imagePoint`, `rotateAround`, `worldRect`, `groupBounds`, `drawSprite`, `nextAngle`.
-- `engine/input/double-tap.ts`: `doubleTap`; `engine/game.ts`: `rotatePiece`, `visualRotation`, `spriteCenter`, `placeSpriteCenter`; `engine/board/assembly.ts`: `connect`; `engine/board/progress.ts`: `puzzleSolved`.
+- `engine/input/double-tap.ts`: `doubleTap`, `validRotationGesture`; `engine/game.ts`: `rotateOnTap`, `rotatePiece`, `visualRotation`, `spriteCenter`, `placeSpriteCenter`; `engine/board/assembly.ts`: `connect`; `engine/board/progress.ts`: `puzzleSolved`.
 - `ui/setup/setup-screen.tsx`: настройка партии; `library/storage/library.ts`: `Party.rotation`, `PartyState.groups`; тесты `engine/board/pose.test.mjs`, `engine/input/double-tap.test.mjs`, `engine/game.test.mjs`.
 
 ## Инварианты и точки сопряжения

@@ -4,7 +4,11 @@ import {
   rotationFadeIn,
   rotationLightOpacity,
 } from "./rendering/rotation-light";
-import { doubleTap } from "./input/double-tap";
+import {
+  doubleTap,
+  validRotationGesture,
+  type RotationGesture,
+} from "./input/double-tap";
 import {
   angleOf,
   nextAngle,
@@ -27,7 +31,6 @@ import {
   overlappingPieces,
   validOverlapEffect,
   type OverlapEffect,
-  type OverlapLayer,
 } from "./rendering/piece-shadow";
 import {
   alignToPhysicalPixel,
@@ -161,6 +164,7 @@ export function game(
   geometry: GeometryVersion = 4,
   options: {
     rotation?: boolean;
+    rotationGesture?: RotationGesture;
     boxes?: SortingBox[];
     onBoxModeChange?: (active: boolean) => void;
     onBoxLimit?: (limit: number) => void;
@@ -256,18 +260,7 @@ export function game(
       spriteWidth,
       spriteHeight,
     );
-    bevel(
-      ctx,
-      path,
-      u,
-      pad,
-      geometry,
-      spriteWidth,
-      spriteHeight,
-      "source-atop",
-      1,
-      angle,
-    );
+    bevel(ctx, path, u, pad, geometry, spriteWidth, spriteHeight, angle);
     ctx.restore();
   }
   // Raster changes do not alter the geometry or the world-space tile size.
@@ -583,6 +576,7 @@ export function game(
       }
     | undefined;
   const taps = doubleTap();
+  let rotationGesture = validRotationGesture(options.rotationGesture);
   let boardTap:
     { group: Group; point: Point; time: number; moved: boolean } | undefined;
   let rotationMotion:
@@ -690,6 +684,23 @@ export function game(
     if (group.inPocket) requestPocket();
     else request();
   }
+  function rotateOnTap(
+    group: Group,
+    e: PointerEvent,
+    surface: "board" | "pocket",
+  ) {
+    if (
+      rotationGesture === "single" ||
+      taps.tap(
+        group,
+        { x: e.clientX, y: e.clientY },
+        e.timeStamp,
+        e.pointerType,
+        surface,
+      )
+    )
+      rotatePiece(group);
+  }
   function rotatePiece(group: Group) {
     if (!options.rotation || group.locked) return;
     stopRotation();
@@ -700,11 +711,8 @@ export function game(
     const angle = nextAngle(angleOf(group));
     const delta = normalizeAngle(angle - angleOf(group));
     rotateAround(group, pivot, angle);
-    // The overlap cache contains directional relief and cast shadow too.
-    for (const id of from.ids) {
-      releaseEffect(id * 2);
-      releaseEffect(id * 2 + 1);
-    }
+    // The cached cast shadow uses the same fixed world-space light.
+    for (const id of from.ids) releaseEffect(id);
     let joined = false;
     if (!group.inPocket) {
       workspace.clamp(group);
@@ -805,9 +813,6 @@ export function game(
     paintedEffects = next;
   }
 
-  function hasEffectLayer(layer: OverlapLayer) {
-    return overlapEffect === layer || overlapEffect === "both";
-  }
   function releaseEffect(key: number) {
     const cached = effectSprites.get(key);
     if (!cached) return;
@@ -819,12 +824,10 @@ export function game(
   function effectSprite(
     id: number,
     requestedScale: number,
-    mode: OverlapLayer,
     pixelLimit = effectTextureBudget,
     navigating = false,
   ) {
-    const key = id * 2 + (mode === "relief" ? 1 : 0);
-    const cached = effectSprites.get(key);
+    const cached = effectSprites.get(id);
     const target = effectRaster(
       shadowWidth,
       shadowHeight,
@@ -836,8 +839,8 @@ export function game(
       fits && cached.width >= target.width && cached.height >= target.height;
     if (sharp || (navigating && fits)) {
       if (!sharp) scheduleOverviewRestore();
-      effectSprites.delete(key);
-      effectSprites.set(key, cached!);
+      effectSprites.delete(id);
+      effectSprites.set(id, cached!);
       return cached!;
     }
     // Camera navigation may sample the old texture temporarily. Build an
@@ -853,7 +856,7 @@ export function game(
       : target;
     if (sample.width < target.width || sample.height < target.height)
       scheduleOverviewRestore();
-    releaseEffect(key);
+    releaseEffect(id);
     const pixels = sample.width * sample.height;
     for (const oldest of effectSprites.keys()) {
       if (effectPixels + pixels <= effectBudget) break;
@@ -866,12 +869,10 @@ export function game(
       pad + shadowInset,
       u,
       sample.scale,
-      mode,
-      geometry,
       sample,
       angleOf(owner[id]),
     );
-    effectSprites.set(key, canvas);
+    effectSprites.set(id, canvas);
     effectPixels += pixels;
     return canvas;
   }
@@ -890,7 +891,7 @@ export function game(
     localY: number;
     spriteW: number;
     spriteH: number;
-  } & ({ sprite: HTMLCanvasElement } | { effect: number; mode: OverlapLayer });
+  } & ({ sprite: HTMLCanvasElement } | { effect: number });
   type OverviewPlan = {
     pieces: OverviewPiece[];
     left: number;
@@ -967,18 +968,14 @@ export function game(
     return visibleSprite(x, y, base, width, height);
   }
   function updateEffectTextureBudget() {
-    // All visible effects (and the lifted fading piece) must fit together,
-    // including both shadow and relief. Otherwise LRU repeatedly evicts
-    // textures used later in the same frame.
+    // All visible shadows (and the lifted fading piece) must fit together.
+    // Otherwise LRU repeatedly evicts textures used later in the same frame.
     const ids = new Set(effectPieces);
     for (const id of effectFades.keys()) ids.add(id);
     let count = 0;
     for (const id of ids)
       if (owner[id] === drag || visibleEffect(effectBounds(id))) count++;
-    effectTextureBudget = effectLayerBudget(
-      effectBudget,
-      count * (overlapEffect === "both" ? 2 : 1),
-    );
+    effectTextureBudget = effectLayerBudget(effectBudget, count);
   }
   function pieceDamage(
     ids: Iterable<number>,
@@ -1055,11 +1052,10 @@ export function game(
         bottom = Math.max(bottom, piece.y + piece.height);
       }
       let detailCount = 0;
-      function addEffect(id: number, mode: OverlapLayer) {
+      function addEffect(id: number) {
         if (effectPieces?.has(id))
           addPiece({
             effect: id,
-            mode,
             ...effectBounds(id),
             group: owner[id],
             localX: tiles[id].x - pad - shadowInset,
@@ -1069,8 +1065,8 @@ export function game(
           });
       }
       for (const group of ordered) {
-        if (hasEffectLayer("shadow") && effectPieces?.size)
-          for (const id of group.ids) addEffect(id, "shadow");
+        if (overlapEffect === "shadow" && effectPieces?.size)
+          for (const id of group.ids) addEffect(id);
         for (const id of group.ids) {
           const tile = tiles[id];
           addPiece({
@@ -1088,7 +1084,6 @@ export function game(
               spriteHeight,
             ),
           });
-          if (hasEffectLayer("relief")) addEffect(id, "relief");
           detailCount++;
         }
       }
@@ -1149,7 +1144,6 @@ export function game(
             : effectSprite(
                 piece.effect,
                 Math.max(plan.raster.scaleX, plan.raster.scaleY),
-                piece.mode,
                 effectLayerBudget(effectBudget, 0),
               ),
           piece.group,
@@ -1284,7 +1278,7 @@ export function game(
       ? orderedGroups(list).filter(onBoard)
       : list.filter((group) => pocketEnabled || visible(group));
     const hasEffects = effects?.size || effectFades.size;
-    function drawEffect(id: number, mode: OverlapLayer, group: Group) {
+    function drawEffect(id: number, group: Group) {
       const fade = effectFades.get(id);
       const alpha = fade ? fadeOpacity(fade, now) : effects?.has(id) ? 1 : 0;
       if (!alpha) return;
@@ -1296,7 +1290,6 @@ export function game(
         effectSprite(
           id,
           scale,
-          mode,
           effectTextureBudget,
           isBase && overviewForCamera,
         ),
@@ -1333,8 +1326,8 @@ export function game(
         ctx.translate(group.x, group.y);
         ctx.rotate(angle);
       }
-      if (hasEffects && hasEffectLayer("shadow"))
-        for (const id of group.ids) drawEffect(id, "shadow", group);
+      if (hasEffects && overlapEffect === "shadow")
+        for (const id of group.ids) drawEffect(id, group);
       for (const id of group.ids) {
         const t = tiles[id];
         if (!angle) {
@@ -1370,8 +1363,6 @@ export function game(
             spriteHeight,
           );
         }
-        if (hasEffects && hasEffectLayer("relief"))
-          drawEffect(id, "relief", group);
       }
       if (angle) ctx.restore();
     }
@@ -2309,7 +2300,7 @@ export function game(
           spriteHeight * pose.scale,
         );
       }
-    function drawLiftEffect(mode: OverlapLayer) {
+    function drawLiftEffect() {
       if (!fading || !pose || !transfer) return;
       const alpha =
         fadeOpacity(fading, now) *
@@ -2321,7 +2312,7 @@ export function game(
       ctx.globalAlpha = alpha;
       drawCentered(
         ctx,
-        effectSprite(id, pose.scale * ratio, mode),
+        effectSprite(id, pose.scale * ratio),
         angleOf(group!),
         inset - shadowInset * pose.scale,
         inset - shadowInset * pose.scale,
@@ -2330,7 +2321,7 @@ export function game(
       );
       ctx.globalAlpha = 1;
     }
-    if (hasEffectLayer("shadow")) drawLiftEffect("shadow");
+    if (overlapEffect === "shadow") drawLiftEffect();
     drawCentered(
       ctx,
       tiles[id].sprite,
@@ -2340,7 +2331,6 @@ export function game(
       spriteWidth * pose.scale,
       spriteHeight * pose.scale,
     );
-    if (hasEffectLayer("relief")) drawLiftEffect("relief");
     ctx.resetTransform();
     transferPaint = {
       group,
@@ -2994,10 +2984,7 @@ export function game(
       const changed = [...originalAngles]
         .filter(([, angle]) => angle !== angleOf(a))
         .map(([id]) => id);
-      for (const id of changed) {
-        releaseEffect(id * 2);
-        releaseEffect(id * 2 + 1);
-      }
+      for (const id of changed) releaseEffect(id);
       if (!a.locked || a.ids.length !== tiles.length)
         repaintRotation(changed, angleOf(a));
     }
@@ -3081,16 +3068,7 @@ export function game(
       ) {
         const group = drag;
         cancelDrag();
-        if (
-          taps.tap(
-            group,
-            { x: e.clientX, y: e.clientY },
-            e.timeStamp,
-            e.pointerType,
-            "board",
-          )
-        )
-          rotatePiece(group);
+        rotateOnTap(group, e, "board");
         return;
       }
       taps.clear();
@@ -3441,16 +3419,7 @@ export function game(
         e.timeStamp - g.time <= 300 &&
         Math.hypot(e.clientX - g.start.x, e.clientY - g.start.y) <= 8
       ) {
-        if (
-          taps.tap(
-            g.group,
-            { x: e.clientX, y: e.clientY },
-            e.timeStamp,
-            e.pointerType,
-            "pocket",
-          )
-        )
-          rotatePiece(g.group);
+        rotateOnTap(g.group, e, "pocket");
         return;
       }
       taps.clear();
@@ -3577,8 +3546,9 @@ export function game(
   }
   return {
     setOverlapEffect(value: OverlapEffect) {
-      if (value === overlapEffect) return;
-      overlapEffect = value;
+      const next = validOverlapEffect(value);
+      if (next === overlapEffect) return;
+      overlapEffect = next;
       paintedEffects = undefined;
       effectFades.clear();
       for (const key of effectSprites.keys()) releaseEffect(key);
@@ -3592,6 +3562,12 @@ export function game(
     },
     setSnapTolerance(value: number) {
       snapTolerance = validSnapTolerance(value);
+    },
+    setRotationGesture(value: RotationGesture) {
+      const next = validRotationGesture(value);
+      if (next === rotationGesture) return;
+      rotationGesture = next;
+      taps.clear();
     },
     setAngleTolerance(value: number) {
       angleTolerance = validAngleTolerance(value);

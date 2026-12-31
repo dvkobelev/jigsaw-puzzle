@@ -1,6 +1,11 @@
 import type { Group } from "../board/workspace";
 import type { Point } from "../camera/camera";
 
+export type RotationGesture = "single" | "double";
+export function validRotationGesture(value: unknown): RotationGesture {
+  return value === "double" ? "double" : "single";
+}
+
 export function doubleTap() {
   let previous:
     | {
