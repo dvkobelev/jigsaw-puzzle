@@ -189,9 +189,9 @@ try {
 
     // Persist on exit/reload, then verify a separate party starts neutral.
     await page.getByRole("button", { name: "Меню игры" }).click();
-    await page.getByRole("menuitem", { name: "Мои партии" }).click();
+    await page.getByRole("menuitem", { name: "Мои игры" }).click();
     await page.reload();
-    await page.getByRole("button", { name: "Мои партии", exact: true }).click();
+    await page.getByRole("button", { name: "Мои игры", exact: true }).click();
     await card("Доломиты").click();
     await ready();
     assert.ok(Math.abs((await slots())[0].width - finalWidth) < 0.1);

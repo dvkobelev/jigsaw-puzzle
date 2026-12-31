@@ -127,8 +127,8 @@ export function LibraryScreen({
         disabled={busy}
         onOpen={() => onParty(party)}
         remove={{
-          title: "Удалить партию",
-          label: `Удалить партию: ${image?.name ?? ""}, ${total} деталей`,
+          title: "Удалить игру",
+          label: `Удалить игру: ${image?.name ?? ""}, ${total} деталей`,
           onClick: () => onDeleteParty(party),
         }}
       >
@@ -180,7 +180,7 @@ export function LibraryScreen({
           aria-pressed={tab === "parties"}
           onClick={() => setTab("parties")}
         >
-          Мои партии
+          Мои игры
         </button>
       </nav>
       <div
@@ -279,7 +279,7 @@ export function LibraryScreen({
             data-testid="library-panel"
             data-active={tab === "parties"}
             inert={tab !== "parties"}
-            aria-label="Партии"
+            aria-label="Игры"
           >
             <div className={galleryStyles.libraryContent}>
               {parties.length ? (
@@ -295,7 +295,7 @@ export function LibraryScreen({
                   {completedParties.length > 0 && (
                     <section
                       className={galleryStyles.completedParties}
-                      aria-label="Завершённые партии"
+                      aria-label="Завершённые игры"
                     >
                       <h2>Завершённые</h2>
                       <div
@@ -310,7 +310,7 @@ export function LibraryScreen({
               ) : (
                 <div className={galleryStyles.libraryEmpty}>
                   <GameIcon name="edges" />
-                  <p>Пока нет партий</p>
+                  <p>Пока нет игр</p>
                   <button
                     className={buttonsStyles.primary}
                     onClick={() => setTab("gallery")}

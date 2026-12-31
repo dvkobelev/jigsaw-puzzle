@@ -171,17 +171,17 @@ try {
   await eye.waitFor();
   assert.ok(await eye.isDisabled());
   await page.getByRole("button", { name: "Меню игры" }).click();
-  await page.getByRole("menuitem", { name: "Мои партии" }).click();
+  await page.getByRole("menuitem", { name: "Мои игры" }).click();
   await card("Сюрприз №1").waitFor();
   await page.reload();
-  await page.getByRole("button", { name: "Мои партии", exact: true }).click();
+  await page.getByRole("button", { name: "Мои игры", exact: true }).click();
   await card("Сюрприз №1").click();
   await eye.waitFor();
   assert.ok(await eye.isDisabled(), "surprise flag survives reopening");
   // Seed the last assembly state, then verify the completed dialog uses the
   // original image rather than the stored mosaic.
   await page.getByRole("button", { name: "Меню игры" }).click();
-  await page.getByRole("menuitem", { name: "Мои партии" }).click();
+  await page.getByRole("menuitem", { name: "Мои игры" }).click();
   await card("Сюрприз №1").waitFor();
   await page.waitForTimeout(150);
   await page.evaluate(async () => {
@@ -216,7 +216,7 @@ try {
     db.close();
   });
   await page.reload();
-  await page.getByRole("button", { name: "Мои партии", exact: true }).click();
+  await page.getByRole("button", { name: "Мои игры", exact: true }).click();
   await card("Сюрприз №1").click();
   const result = page.getByLabel("Собранное изображение");
   await result.waitFor();

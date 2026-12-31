@@ -22,9 +22,10 @@ import { latestActiveParties } from "../library/storage/party-summary";
 import { newId } from "../library/storage/library";
 import { useAppUpdate, rememberUpdateParty } from "./pwa/update";
 import {
-  isSettingsEntry,
-  settingsHistory,
-} from "./navigation/settings-history";
+  navigationHistory,
+  readRoute,
+  type AppRoute,
+} from "./navigation/navigation-history";
 import {
   progressTarget,
   progressPercent,
@@ -51,28 +52,21 @@ export function App() {
     height: innerHeight,
   }));
   const [modal, setModal] = useState<GameModal>(() =>
-    isSettingsEntry(history.state) ? "settings" : null,
+    readRoute(history.state).dialog?.kind === "settings" ? "settings" : null,
   );
-  const settingsNavigation = useMemo(
-    () =>
-      settingsHistory(history, (open) =>
-        setModal((current) =>
-          open ? "settings" : current === "settings" ? null : current,
-        ),
-      ),
+  const [restoringRoute, setRestoringRoute] = useState(false);
+  const [navigationRevision, reviseNavigation] = useState(0);
+  const routeTask = useRef(0);
+  const onHistoryPop = useRef<(route: AppRoute) => void>(() => {});
+  const navigation = useMemo(
+    () => navigationHistory(history, (route) => onHistoryPop.current(route)),
     [],
   );
-  useEffect(() => {
-    const onPop = (event: PopStateEvent) => settingsNavigation.pop(event.state);
+  useLayoutEffect(() => {
+    const onPop = (event: PopStateEvent) => navigation.pop(event.state);
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, [settingsNavigation]);
-  // A completion or another screen may replace the settings dialog.
-  // Remove its history entry without closing the replacement dialog.
-  useEffect(() => {
-    if (modal !== "settings" && isSettingsEntry(history.state))
-      settingsNavigation.close();
-  }, [modal, settingsNavigation]);
+  }, [navigation]);
   const [error, setError] = useState<{ message: string } | null>(null);
   const previewTrigger = useRef<HTMLButtonElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
@@ -89,6 +83,8 @@ export function App() {
     collection,
     setCollection,
     busy,
+    ready,
+    cancelScreenLoad,
     surpriseImport,
     setSurpriseImport,
     deleteTarget,
@@ -169,7 +165,7 @@ export function App() {
     try {
       board.current?.prepareForUpdate();
       if (!(await lastSave.current)) {
-        warn("Не удалось сохранить партию. Обновление отложено.");
+        warn("Не удалось сохранить игру. Обновление отложено.");
         return;
       }
       await updater.apply(() => rememberUpdateParty(session?.id));
@@ -198,8 +194,7 @@ export function App() {
   }, []);
   function openMenuModal(value: "settings" | "restart" | "update") {
     openingModal.current = true;
-    if (value === "settings") settingsNavigation.open();
-    else setModal(value);
+    setModal(value);
   }
   const activeByImage = useMemo(() => latestActiveParties(parties), [parties]);
   const grids = useMemo(
@@ -217,14 +212,107 @@ export function App() {
             .reduce((a, b) => a * b),
         )
       : undefined);
-  function home(next: LibraryTab) {
+  function leaveDetail() {
+    // Match the update path: cancel any in-progress drag and save the last
+    // committed board and pocket before destroying the engine.
+    board.current?.prepareForUpdate();
     setModal(null);
     setResult(undefined);
     warn("");
     closePicture();
     play(undefined);
+  }
+  function home(next: LibraryTab) {
+    leaveDetail();
     setTab(next);
   }
+  const route = useMemo<AppRoute>(
+    () => ({
+      tab,
+      collection,
+      detail: session
+        ? { kind: "game", id: session.id }
+        : picture
+          ? { kind: "setup", id: picture.item.id }
+          : undefined,
+      dialog: deleteTarget
+        ? { kind: "delete", type: deleteTarget.type, id: deleteTarget.item.id }
+        : modal
+          ? { kind: modal }
+          : undefined,
+    }),
+    [tab, collection, session?.id, picture?.item.id, deleteTarget, modal],
+  );
+  onHistoryPop.current = (next) => {
+    // Even an unavailable Forward target must reconcile the history entry.
+    reviseNavigation((value) => value + 1);
+    const task = ++routeTask.current;
+    const cancelledLoad = cancelScreenLoad();
+    const sameDetail =
+      next.detail?.kind === route.detail?.kind &&
+      next.detail?.id === route.detail?.id;
+    if (!sameDetail) leaveDetail();
+    setTab(next.tab);
+    setCollection(next.collection);
+    setDeleteTarget(null);
+    setModal(null);
+
+    function restoreDialog(hasGame: boolean) {
+      const dialog = next.dialog;
+      if (dialog?.kind === "delete") {
+        if (dialog.type === "image") {
+          const item = images.find((image) => image.id === dialog.id);
+          // Revalidate the deletion instead of trusting an old history entry.
+          if (item) askDeleteImage(item);
+        } else {
+          const item = parties.find((party) => party.id === dialog.id);
+          if (item) setDeleteTarget({ type: "party", item });
+        }
+      } else if (dialog?.kind === "settings" || dialog?.kind === "update") {
+        setModal(dialog.kind);
+      } else if (
+        hasGame &&
+        dialog &&
+        (dialog.kind !== "complete" || (sameDetail && result))
+      ) {
+        setModal(dialog.kind);
+      }
+    }
+    if (sameDetail || !next.detail) {
+      setRestoringRoute(false);
+      restoreDialog(sameDetail && !!session);
+      return;
+    }
+    // Forward can reopen a saved party or setup, but loading is asynchronous.
+    // Back during decoding cancels that request (including its decoded bitmap).
+    if (!ready || (busy && !cancelledLoad)) {
+      setRestoringRoute(false);
+      return;
+    }
+    const detail = next.detail;
+    const party =
+      detail.kind === "game"
+        ? parties.find((party) => party.id === detail.id)
+        : undefined;
+    const image =
+      detail.kind === "setup"
+        ? images.find((image) => image.id === detail.id)
+        : undefined;
+    if (!party && !image) {
+      setRestoringRoute(false);
+      return;
+    }
+    setRestoringRoute(true);
+    const load = party ? resume(party, true) : selectImage(image!, true);
+    void load.then((loaded) => {
+      if (task !== routeTask.current) return;
+      setRestoringRoute(false);
+      if (loaded) restoreDialog(!!party);
+    });
+  };
+  useLayoutEffect(() => {
+    if (ready && !restoringRoute) navigation.sync(route);
+  }, [ready, restoringRoute, route, navigation, navigationRevision]);
   function restartGame() {
     if (!session) return;
     setModal(null);
@@ -389,7 +477,7 @@ export function App() {
       />
       <SettingsDialog
         open={modal === "settings"}
-        onClose={settingsNavigation.close}
+        onClose={() => setModal(null)}
         menuTrigger={menuTrigger}
         activeGame={!!session}
         effectiveGuard={edgeGuard}

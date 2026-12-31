@@ -56,7 +56,7 @@ export function SetupScreen({
     <section
       inert={updating}
       className={setupStyles.setupScreen}
-      aria-label={suggested ? "Продолжить партию" : "Новая партия"}
+      aria-label={suggested ? "Продолжить игру" : "Новая игра"}
     >
       <article className={setupStyles.setupCard}>
         <div className={setupStyles.setupHeading}>
@@ -69,7 +69,7 @@ export function SetupScreen({
           >
             <GameIcon name="back" /> Галерея
           </button>
-          <h1>{suggested ? "Продолжить партию?" : "Новая партия"}</h1>
+          <h1>{suggested ? "Продолжить игру?" : "Новая игра"}</h1>
         </div>
         <div
           className={[setupStyles.preview, setupStyles.setupPreview].join(" ")}
@@ -92,7 +92,7 @@ export function SetupScreen({
         {suggested ? (
           <div className={setupStyles.setupControls} data-testid="resume-party">
             <div className={setupStyles.resumeSummary}>
-              <strong>Незавершённая партия</strong>
+              <strong>Незавершённая игра</strong>
               <div className={setupStyles.resumeInfo}>
                 <small>{suggested.cols * suggested.rows} деталей</small>
                 <strong>{percentage}%</strong>
@@ -100,7 +100,7 @@ export function SetupScreen({
               <div
                 className={setupStyles.resumeProgress}
                 role="progressbar"
-                aria-label="Прогресс сохранённой партии"
+                aria-label="Прогресс сохранённой игры"
                 aria-valuenow={percentage}
                 aria-valuemin={0}
                 aria-valuemax={100}
@@ -114,7 +114,7 @@ export function SetupScreen({
                 disabled={busy}
                 onClick={() => setStartNew(true)}
               >
-                Новая партия
+                Новая игра
               </button>
               <button
                 type="button"

@@ -131,7 +131,7 @@ try {
       }
       await back();
     }
-    await tab("Мои партии").click();
+    await tab("Мои игры").click();
     assert.deepEqual(
       await gridMetrics(),
       [expected, expected],

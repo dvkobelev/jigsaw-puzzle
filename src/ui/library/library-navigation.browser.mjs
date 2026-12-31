@@ -102,7 +102,7 @@ try {
   await settled(1);
   assert.equal(await gallery.getAttribute("inert"), "");
   assert.equal(await parties.getAttribute("inert"), null);
-  assert.equal(await page.getByText("Пока нет партий").count(), 1);
+  assert.equal(await page.getByText("Пока нет игр").count(), 1);
 
   // A short, slow swipe should spring back instead of changing screens.
   await touch("touchStart", 100, 300);
@@ -110,7 +110,7 @@ try {
   await page.waitForTimeout(180);
   await touch("touchEnd");
   await settled(1);
-  assert.equal(await tab("Мои партии").getAttribute("aria-pressed"), "true");
+  assert.equal(await tab("Мои игры").getAttribute("aria-pressed"), "true");
 
   await touch("touchStart", 65, 280);
   await move(65, 280, 325, 280);
@@ -124,7 +124,7 @@ try {
   );
 
   // Buttons use the same rail; inactive content remains non-interactive.
-  await tab("Мои партии").tap();
+  await tab("Мои игры").tap();
   await settled(1);
   await tab("Галерея").tap();
   await settled(0);

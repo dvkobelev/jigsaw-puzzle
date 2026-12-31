@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useRef,
   useState,
   type Dispatch,
   type RefObject,
@@ -26,6 +27,7 @@ import type { CollectionId } from "../../library/images/collections";
 import type { LibraryTab } from "../../ui/library/library-navigation";
 import type { DeleteTarget } from "../../ui/dialogs/game-dialogs";
 import { takeUpdateParty } from "../pwa/update";
+import { readRoute } from "../navigation/navigation-history";
 import { settings } from "../settings/settings";
 import type { Session } from "../session/use-game-session";
 
@@ -46,6 +48,8 @@ export function useLibrary({
   const [collection, setCollection] = useState<CollectionId>();
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [busy, wait] = useState(true);
+  const [ready, setReady] = useState(false);
+  const screenLoad = useRef<symbol | undefined>(undefined);
   useEffect(() => {
     loadLibrary()
       .then(async ({ images, parties }) => {
@@ -80,10 +84,18 @@ export function useLibrary({
           if (party) {
             try {
               const session = await loadSession(party, images);
+              const source = readRoute(history.state);
+              if (
+                source.detail?.kind === "game" &&
+                source.detail.id === party.id
+              ) {
+                setTab(source.tab);
+                setCollection(source.collection);
+              }
               closePicture();
               play(session);
             } catch {
-              warn("Не удалось восстановить партию после обновления.");
+              warn("Не удалось восстановить игру после обновления.");
             }
           }
         }
@@ -96,7 +108,10 @@ export function useLibrary({
         );
       })
       .catch(() => warn("Не удалось открыть сохранённую библиотеку."))
-      .finally(() => wait(false));
+      .finally(() => {
+        wait(false);
+        setReady(true);
+      });
   }, []);
   function closePicture() {
     if (picture?.image instanceof ImageBitmap) picture.image.close();
@@ -123,17 +138,44 @@ export function useLibrary({
       );
     wait(false);
   }
-  async function selectImage(item: GalleryImage) {
-    if (busy) return;
+  // Back can interrupt decoding a picture or loading a saved party.
+  // Never allow an older asynchronous result to reopen a screen.
+  function cancelScreenLoad() {
+    if (!screenLoad.current) return false;
+    screenLoad.current = undefined;
+    wait(false);
+    return true;
+  }
+  function beginScreenLoad(fromHistory: boolean) {
+    if (busy && !fromHistory) return undefined;
+    const token = Symbol();
+    screenLoad.current = token;
     wait(true);
     warn("");
+    return token;
+  }
+  function finishScreenLoad(token: symbol) {
+    if (screenLoad.current === token) {
+      screenLoad.current = undefined;
+      wait(false);
+    }
+  }
+  async function selectImage(item: GalleryImage, fromHistory = false) {
+    const token = beginScreenLoad(fromHistory);
+    if (!token) return false;
     try {
       const image = await openImage(item);
+      if (screenLoad.current !== token) {
+        if (image instanceof ImageBitmap) image.close();
+        return false;
+      }
       choose({ item, image });
+      return true;
     } catch {
-      warn("Не удалось открыть изображение.");
+      if (screenLoad.current === token) warn("Не удалось открыть изображение.");
+      return false;
     } finally {
-      wait(false);
+      finishScreenLoad(token);
     }
   }
   async function loadSession(
@@ -151,19 +193,25 @@ export function useLibrary({
       surprise: item.surpriseNumber !== undefined,
     };
   }
-  async function resume(party: Party) {
-    if (busy) return;
-    wait(true);
-    warn("");
+  async function resume(party: Party, fromHistory = false) {
+    const token = beginScreenLoad(fromHistory);
+    if (!token) return false;
     try {
       await lastSave.current;
+      if (screenLoad.current !== token) return false;
       const session = await loadSession(party, images);
+      if (screenLoad.current !== token) {
+        if (session.image instanceof ImageBitmap) session.image.close();
+        return false;
+      }
       closePicture();
       play(session);
+      return true;
     } catch {
-      warn("Не удалось восстановить партию.");
+      if (screenLoad.current === token) warn("Не удалось восстановить игру.");
+      return false;
     } finally {
-      wait(false);
+      finishScreenLoad(token);
     }
   }
   function askDeleteImage(image: GalleryImage) {
@@ -171,7 +219,7 @@ export function useLibrary({
     const related = parties.filter((p) => p.imageId === image.id);
     if (related.some((p) => !isPartyFinished(p))) {
       warn(
-        "Сначала завершите или удалите незавершённые партии этого изображения.",
+        "Сначала завершите или удалите незавершённые игры с этим изображением.",
       );
       return;
     }
@@ -194,7 +242,7 @@ export function useLibrary({
       }
       setDeleteTarget(null);
     } catch {
-      warn("Не удалось удалить. Возможно, изображение используется в партии.");
+      warn("Не удалось удалить. Возможно, изображение используется в игры.");
     } finally {
       wait(false);
     }
@@ -210,6 +258,8 @@ export function useLibrary({
     collection,
     setCollection,
     busy,
+    ready,
+    cancelScreenLoad,
     surpriseImport,
     setSurpriseImport,
     deleteTarget,

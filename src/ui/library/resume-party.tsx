@@ -20,7 +20,7 @@ export function ResumeParty({
         type="button"
         className={styles.card}
         data-testid="continue-last-party"
-        aria-label={`Продолжить партию: ${image.name}, ${party.cols * party.rows} деталей, ${percent}%`}
+        aria-label={`Продолжить игру: ${image.name}, ${party.cols * party.rows} деталей, ${percent}%`}
         onClick={onResume}
       >
         <div className={styles.thumb}>
@@ -34,7 +34,7 @@ export function ResumeParty({
           <div
             className={styles.progress}
             role="progressbar"
-            aria-label="Прогресс последней партии"
+            aria-label="Прогресс последней игры"
             aria-valuenow={percent}
             aria-valuemin={0}
             aria-valuemax={100}

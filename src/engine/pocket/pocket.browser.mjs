@@ -127,7 +127,7 @@ try {
       .filter({ hasText: "Доломиты" })
       .click();
     const newParty = page.getByRole("button", {
-      name: "Новая партия",
+      name: "Новая игра",
       exact: true,
     });
     const startButton = page.getByRole("button", { name: "Начать игру" });

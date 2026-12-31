@@ -116,7 +116,7 @@ export function GameHeader({
               disabled={!session && !picture && tab === "parties"}
               onSelect={() => home("parties")}
             >
-              <GameIcon name="edges" /> Мои партии
+              <GameIcon name="edges" /> Мои игры
             </Menu.Item>
             {session && (
               <>

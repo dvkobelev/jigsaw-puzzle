@@ -214,7 +214,7 @@ export function SettingsDialog({
           <option value="single">{rotationGestureLabels.single}</option>
           <option value="double">{rotationGestureLabels.double}</option>
         </select>
-        <small>В партиях с вращением. Поворот по часовой стрелке.</small>
+        <small>В играх с вращением. Поворот по часовой стрелке.</small>
       </div>
       <details className={settingsStyles.advanced}>
         <summary>
@@ -381,7 +381,7 @@ export function SettingsDialog({
           max={maxAngleTolerance}
           unit="°"
           onChange={changeAngleTolerance}
-          hint={`Только для партий с вращением. По умолчанию: ${defaultAngleTolerance}°. При сцеплении деталь выравнивается автоматически.`}
+          hint={`Только для игр с вращением. По умолчанию: ${defaultAngleTolerance}°. При сцеплении деталь выравнивается автоматически.`}
         />
         <div>
           <label className={settingsStyles.pocketSetting}>

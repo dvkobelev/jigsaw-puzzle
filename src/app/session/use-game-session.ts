@@ -69,7 +69,7 @@ export function useGameSession({
   const [progress, count] = useState(0);
   const [edgesOnly, setEdgesOnly] = useState(false);
   const [frameComplete, setFrameComplete] = useState(false);
-  const storageError = () => warn("Браузер не смог сохранить партию.");
+  const storageError = () => warn("Браузер не смог сохранить игру.");
 
   // A new engine is created only for a new/restarted session, not for settings changes.
   useEffect(() => {

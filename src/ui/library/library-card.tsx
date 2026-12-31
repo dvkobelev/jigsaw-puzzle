@@ -93,8 +93,8 @@ export function LibraryCard({
         <span
           className={galleryStyles.libraryProgressMark}
           role="img"
-          aria-label={`Прогресс последней партии: ${progress}%`}
-          title={`Прогресс последней партии: ${progress}%`}
+          aria-label={`Прогресс последней игры: ${progress}%`}
+          title={`Прогресс последней игры: ${progress}%`}
           data-testid="library-progress-badge"
         >
           {progress}%
@@ -105,7 +105,7 @@ export function LibraryCard({
             className={galleryStyles.libraryCompletedMark}
             role="img"
             aria-label="Уже собрано"
-            title="Есть завершённые партии"
+            title="Есть завершённые игры"
           >
             <GameIcon name="done" />
           </span>

@@ -31,7 +31,7 @@ const start = async (name, grid) => {
   await card(name).first().tap();
   const startButton = page.getByRole("button", { name: "Начать игру" });
   const newParty = page.getByRole("button", {
-    name: "Новая партия",
+    name: "Новая игра",
     exact: true,
   });
   await startButton.or(newParty).waitFor();
@@ -67,11 +67,11 @@ const start = async (name, grid) => {
 };
 const deleteParty = async (name) => {
   await page
-    .getByRole("button", { name: new RegExp("Удалить партию: " + name) })
+    .getByRole("button", { name: new RegExp("Удалить игру: " + name) })
     .first()
     .tap();
   await page
-    .getByRole("dialog", { name: "Удалить партию?" })
+    .getByRole("dialog", { name: "Удалить игру?" })
     .getByRole("button", { name: "Удалить", exact: true })
     .tap();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
@@ -187,7 +187,7 @@ try {
   await openCollection(page, "nature");
   await card("Горное озеро").waitFor();
   assert.equal(await tab("Галерея").getAttribute("aria-pressed"), "true");
-  await tab("Мои партии").tap();
+  await tab("Мои игры").tap();
   await card("Горное озеро").waitFor();
   assert.match(await card("Горное озеро").innerText(), /33%/);
   console.log("Legacy party migrated intact");
@@ -200,10 +200,10 @@ try {
   await openCollection(page, "nature");
   await card("Японский сад").waitFor();
   assert.equal(await tab("Галерея").getAttribute("aria-pressed"), "true");
-  await tab("Мои партии").tap();
+  await tab("Мои игры").tap();
   await card("Японский сад").waitFor();
   assert.match(await card("Японский сад").innerText(), /80%/);
-  const completed = page.getByRole("region", { name: "Завершённые партии" });
+  const completed = page.getByRole("region", { name: "Завершённые игры" });
   await completed.waitFor();
   async function assertCompletedLayout() {
     // The completed section belongs to the scrolling library, never the
@@ -321,7 +321,7 @@ try {
   await prompt.waitFor();
   assert.match(await prompt.innerText(), /80%/);
   await page.getByRole("button", { name: "Пазлы — в галерею" }).press("Enter");
-  await tab("Мои партии").tap();
+  await tab("Мои игры").tap();
   await deleteParty("Японский сад");
   await card("Горное озеро").tap();
   await page.locator("[data-testid=progress-track]").waitFor();
@@ -331,7 +331,7 @@ try {
       .getAttribute("aria-valuenow"),
     "1",
   );
-  await openTab("Мои партии");
+  await openTab("Мои игры");
   await deleteParty("Горное озеро");
   await assertCompletedLayout();
   await deleteParty("Доломиты");
@@ -378,13 +378,13 @@ try {
   await start("Доломиты", 1);
   await openTab("Галерея");
   await start("Доломиты", 2);
-  await openTab("Мои партии");
+  await openTab("Мои игры");
   assert.equal(await card("Доломиты").count(), 2);
   await page.reload();
   await openCollection(page, "nature");
   await card("Доломиты").waitFor();
   assert.equal(await tab("Галерея").getAttribute("aria-pressed"), "true");
-  await tab("Мои партии").tap();
+  await tab("Мои игры").tap();
   await card("Доломиты").first().waitFor();
   assert.equal(await card("Доломиты").count(), 2);
   console.log("Two independent parties survive reload");
@@ -412,7 +412,7 @@ try {
   await page.getByRole("alert").waitFor();
   assert.match(
     await page.getByRole("alert").innerText(),
-    /Сначала завершите или удалите незавершённые партии/,
+    /Сначала завершите или удалите незавершённые игры/,
   );
   await page.getByRole("alert").waitFor({ state: "hidden", timeout: 8000 });
   // Clicking to dismiss still works, and repeat warnings have a fresh timer.
@@ -422,7 +422,7 @@ try {
   await page.getByRole("alert").waitFor();
   await page.getByRole("alert").tap();
   await page.getByRole("alert").waitFor({ state: "hidden" });
-  await tab("Мои партии").tap();
+  await tab("Мои игры").tap();
   await deleteParty("japan-thumb.webp");
   await tab("Галерея").tap();
   await page
@@ -520,7 +520,7 @@ try {
   await page.getByTestId("resume-party").waitFor();
   assert.match(await page.getByTestId("resume-party").innerText(), /0%/);
   assert.equal(await page.getByRole("radiogroup").count(), 0);
-  await page.getByRole("button", { name: "Новая партия", exact: true }).tap();
+  await page.getByRole("button", { name: "Новая игра", exact: true }).tap();
   await page.getByRole("radiogroup", { name: "Количество деталей" }).waitFor();
   await page.getByRole("button", { name: "Вернуться в галерею" }).tap();
   await hidden.waitFor();
@@ -542,17 +542,17 @@ try {
     .tap();
   await page.getByRole("alert").waitFor();
   await page.getByRole("alert").tap();
-  await tab("Мои партии").tap();
+  await tab("Мои игры").tap();
   // Choose the active party (the complete party lives in the lower section).
   await page
     .locator(
       "[data-testid=library-panel][data-active=true] [data-testid=library-grid]",
     )
     .first()
-    .getByRole("button", { name: /Удалить партию: Сюрприз №2/ })
+    .getByRole("button", { name: /Удалить игру: Сюрприз №2/ })
     .tap();
   await page
-    .getByRole("dialog", { name: "Удалить партию?" })
+    .getByRole("dialog", { name: "Удалить игру?" })
     .getByRole("button", { name: "Удалить", exact: true })
     .tap();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
@@ -586,7 +586,7 @@ try {
   }
   await swipe(325, 65, 265);
   await page
-    .getByRole("button", { name: "Мои партии", exact: true, pressed: true })
+    .getByRole("button", { name: "Мои игры", exact: true, pressed: true })
     .waitFor();
   await swipe(65, 325, 265);
   await page
@@ -610,7 +610,7 @@ try {
   await confirmImage.getByRole("button", { name: "Отмена", exact: true }).tap();
   await confirmImage.waitFor({ state: "hidden" });
   await hidden.waitFor();
-  await tab("Мои партии").tap();
+  await tab("Мои игры").tap();
   await card("Сюрприз №2").waitFor();
   await tab("Галерея").tap();
   await page
@@ -621,14 +621,14 @@ try {
     .tap();
   await hidden.waitFor({ state: "hidden" });
   await confirmImage.waitFor({ state: "hidden" });
-  await tab("Мои партии").tap();
+  await tab("Мои игры").tap();
   assert.equal(await card("Сюрприз №2").count(), 0);
   await page.reload();
   await tab("Галерея").tap();
   await openCollection(page, "custom");
   await card("Сюрприз №1").waitFor();
   assert.equal(await hidden.count(), 0);
-  await tab("Мои партии").tap();
+  await tab("Мои игры").tap();
   assert.equal(await card("Сюрприз №2").count(), 0);
   console.log(
     "Completed badges, sorting, protected/cascading deletion and touch swipes passed",

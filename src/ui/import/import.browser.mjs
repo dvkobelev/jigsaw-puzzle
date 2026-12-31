@@ -59,7 +59,7 @@ try {
   assert.equal(await cards.count(), initialCardCount);
 
   // External file drops must still work, while empty/URL drops must do nothing.
-  await page.getByRole("button", { name: "Мои партии", exact: true }).click();
+  await page.getByRole("button", { name: "Мои игры", exact: true }).click();
   await page.evaluate(() => {
     const data = new DataTransfer();
     data.setData("text/uri-list", location.href);
@@ -73,7 +73,7 @@ try {
   });
   assert.equal(
     await page
-      .getByRole("button", { name: "Мои партии", exact: true })
+      .getByRole("button", { name: "Мои игры", exact: true })
       .getAttribute("aria-pressed"),
     "true",
   );

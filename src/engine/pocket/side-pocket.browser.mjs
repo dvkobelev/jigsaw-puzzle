@@ -96,10 +96,10 @@ try {
     db.close();
   });
   await page.goto(url);
-  await page.getByRole("button", { name: "Мои партии", exact: true }).click();
+  await page.getByRole("button", { name: "Мои игры", exact: true }).click();
   await page
     .locator(
-      "[data-testid=library-panel][data-active=true][aria-label=Партии] [data-testid=library-card-main]",
+      "[data-testid=library-panel][data-active=true][aria-label=Игры] [data-testid=library-card-main]",
     )
     .filter({ hasText: "Доломиты" })
     .click();
@@ -232,10 +232,10 @@ try {
   const beforeReopen = await snapshot();
   assert.notEqual(beforeReopen, atStart);
   await page.getByRole("button", { name: "Меню игры" }).click();
-  await page.getByRole("menuitem", { name: "Мои партии" }).click();
+  await page.getByRole("menuitem", { name: "Мои игры" }).click();
   await page
     .locator(
-      "[data-testid=library-panel][data-active=true][aria-label=Партии] [data-testid=library-card-main]",
+      "[data-testid=library-panel][data-active=true][aria-label=Игры] [data-testid=library-card-main]",
     )
     .filter({ hasText: "Доломиты" })
     .click();
@@ -247,10 +247,10 @@ try {
     "position persists on leaving/reopening a party",
   );
   await page.reload();
-  await page.getByRole("button", { name: "Мои партии", exact: true }).click();
+  await page.getByRole("button", { name: "Мои игры", exact: true }).click();
   await page
     .locator(
-      "[data-testid=library-panel][data-active=true][aria-label=Партии] [data-testid=library-card-main]",
+      "[data-testid=library-panel][data-active=true][aria-label=Игры] [data-testid=library-card-main]",
     )
     .filter({ hasText: "Доломиты" })
     .click();

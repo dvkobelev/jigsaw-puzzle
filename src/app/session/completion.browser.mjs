@@ -14,7 +14,7 @@ const openTab = async (name) => {
 };
 const card = page
   .locator(
-    "[data-testid=library-panel][data-active=true][aria-label=Партии] [data-testid=library-card-main]",
+    "[data-testid=library-panel][data-active=true][aria-label=Игры] [data-testid=library-card-main]",
   )
   .filter({ hasText: "Доломиты" });
 const board = page.getByLabel("Игровое поле");
@@ -80,11 +80,11 @@ try {
     db.close();
   });
   await page.goto(url);
-  await page.getByRole("button", { name: "Мои партии", exact: true }).click();
+  await page.getByRole("button", { name: "Мои игры", exact: true }).click();
   await card.click();
   await board.waitFor();
   await page.waitForTimeout(1200);
-  await openTab("Мои партии");
+  await openTab("Мои игры");
   await card.waitFor();
   await page.waitForTimeout(200);
   const paused = (await getSaved()).elapsedMs;
@@ -124,10 +124,10 @@ try {
   await page
     .getByRole("button", { name: "Галерея", exact: true, pressed: true })
     .waitFor();
-  await page.getByRole("button", { name: "Мои партии", exact: true }).click();
+  await page.getByRole("button", { name: "Мои игры", exact: true }).click();
   assert.match(await card.innerText(), /Собрано/);
   await page.reload();
-  await page.getByRole("button", { name: "Мои партии", exact: true }).click();
+  await page.getByRole("button", { name: "Мои игры", exact: true }).click();
   await card.click();
   await result.waitFor();
   assert.equal((await getSaved()).elapsedMs, completed.elapsedMs);
