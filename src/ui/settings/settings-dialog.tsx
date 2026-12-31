@@ -8,6 +8,7 @@ import {
 } from "../../app/settings/edge-guard";
 
 import { Modal } from "../shared/modal";
+import { rotationGestureLabels } from "../shared/rotation-gesture-labels";
 import { RangeSetting } from "./range-setting";
 import { boardPalette, defaultBackground } from "../../engine/rendering/colors";
 import {
@@ -210,8 +211,8 @@ export function SettingsDialog({
             changeRotationGesture(validRotationGesture(e.target.value))
           }
         >
-          <option value="single">Одно нажатие</option>
-          <option value="double">Двойное нажатие</option>
+          <option value="single">{rotationGestureLabels.single}</option>
+          <option value="double">{rotationGestureLabels.double}</option>
         </select>
         <small>В партиях с вращением. Поворот по часовой стрелке.</small>
       </div>

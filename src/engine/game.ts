@@ -6,6 +6,7 @@ import {
 } from "./rendering/rotation-light";
 import {
   doubleTap,
+  rotationTapSlop,
   validRotationGesture,
   type RotationGesture,
 } from "./input/double-tap";
@@ -414,8 +415,10 @@ export function game(
         mode: "pending" | "scroll" | "drag" | "select" | "inspect";
         canBatch: boolean;
         touch: boolean;
+        stoppedFling: boolean;
         hold?: ReturnType<typeof setTimeout>;
         moved?: boolean;
+        rotationMoved?: boolean;
         group?: Group;
         anchor?: Point;
         inspectPoint?: Point;
@@ -2858,7 +2861,8 @@ export function game(
     const current = { ...localPoint(e), type: previous.type };
     if (
       boardTap &&
-      Math.hypot(e.clientX - boardTap.point.x, e.clientY - boardTap.point.y) > 8
+      Math.hypot(e.clientX - boardTap.point.x, e.clientY - boardTap.point.y) >
+        rotationTapSlop
     ) {
       boardTap.moved = true;
       taps.clear();
@@ -3064,7 +3068,8 @@ export function game(
         drag === tap.group &&
         !tap.moved &&
         e.timeStamp - tap.time <= 300 &&
-        Math.hypot(e.clientX - tap.point.x, e.clientY - tap.point.y) <= 8
+        Math.hypot(e.clientX - tap.point.x, e.clientY - tap.point.y) <=
+          rotationTapSlop
       ) {
         const group = drag;
         cancelDrag();
@@ -3199,7 +3204,11 @@ export function game(
         return;
       }
       stopInspection();
+      // A tap that arrests coasting is not a rotation tap. Keep the
+      // gesture otherwise usable for a new scroll, drag or inspection.
+      const stoppedFling = !!pocketFling;
       stopPocketFling();
+      if (stoppedFling) taps.clear();
       const rect = pocketRect();
       const layout = currentPocketLayout(rect);
       if (!rect || !layout) return;
@@ -3235,6 +3244,7 @@ export function game(
         mode: mouse && e.ctrlKey ? "select" : "pending",
         canBatch: mouse,
         touch,
+        stoppedFling,
         group,
         anchor,
         samples:
@@ -3288,6 +3298,12 @@ export function game(
       const dx = e.clientX - g.start.x,
         dy = e.clientY - g.start.y;
       const distance = Math.hypot(dx, dy);
+      // A small deliberate movement can cancel a rotation tap even
+      // before it is large enough to start scrolling or dragging.
+      if (options.rotation && !g.rotationMoved && distance > rotationTapSlop) {
+        g.rotationMoved = true;
+        taps.clear();
+      }
       if (distance > (g.touch ? pocketHoldSlop : 6)) {
         clearTimeout(g.hold);
         g.moved = true;
@@ -3413,11 +3429,14 @@ export function game(
         pocket.releasePointerCapture(e.pointerId);
       if (
         options.rotation &&
+        !g.stoppedFling &&
         g.mode === "pending" &&
         g.group &&
         !g.moved &&
+        !g.rotationMoved &&
         e.timeStamp - g.time <= 300 &&
-        Math.hypot(e.clientX - g.start.x, e.clientY - g.start.y) <= 8
+        Math.hypot(e.clientX - g.start.x, e.clientY - g.start.y) <=
+          rotationTapSlop
       ) {
         rotateOnTap(g.group, e, "pocket");
         return;

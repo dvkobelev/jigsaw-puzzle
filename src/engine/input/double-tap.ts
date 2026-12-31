@@ -1,6 +1,9 @@
 import type { Group } from "../board/workspace";
 import type { Point } from "../camera/camera";
 
+// Independent of the drag/scroll and long-press thresholds, in CSS pixels.
+export const rotationTapSlop = 4;
+
 export type RotationGesture = "single" | "double";
 export function validRotationGesture(value: unknown): RotationGesture {
   return value === "double" ? "double" : "single";

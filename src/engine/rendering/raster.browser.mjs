@@ -44,7 +44,7 @@ try {
         await page.getByRole("menuitem", { name: "Настройки" }).click();
         return page.getByRole("dialog", { name: "Настройки" });
       };
-      let settings = await openSettings();
+      const settings = await openSettings();
       const rotationGesture = settings.getByLabel("Поворот деталей");
       assert.ok(await rotationGesture.isVisible());
       assert.equal(await rotationGesture.inputValue(), "single");
@@ -87,7 +87,8 @@ try {
         "100",
       );
       await page.reload();
-      settings = await openSettings();
+      // The settings dialog is restored from its history entry on reload.
+      await settings.waitFor();
       assert.equal(
         await settings.getByLabel("Поворот деталей").inputValue(),
         "double",

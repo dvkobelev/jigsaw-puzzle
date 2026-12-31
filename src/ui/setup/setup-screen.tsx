@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { useAtomValue } from "jotai";
+import { settings } from "../../app/settings/settings";
+import { rotationGestureLabels } from "../shared/rotation-gesture-labels";
 import { partyDisplayPercent } from "../../library/storage/party-summary";
 import type { Picture } from "../../engine/game";
 import type { GalleryImage, Party } from "../../library/storage/library";
@@ -37,6 +40,7 @@ export function SetupScreen({
   onStart: (rotation: boolean) => void;
 }) {
   const [rotation, setRotation] = useState(false);
+  const rotationGesture = useAtomValue(settings.rotationGesture);
   const [startNew, setStartNew] = useState(false);
   const suggested = startNew ? undefined : resumeParty;
   const previewGrid = suggested
@@ -139,7 +143,8 @@ export function SetupScreen({
                 onChange={(e) => setRotation(e.target.checked)}
               />
               <span>
-                Вращение деталей <small>Двойное нажатие</small>
+                Вращение деталей{" "}
+                <small>{rotationGestureLabels[rotationGesture]}</small>
               </span>
             </label>
             <button

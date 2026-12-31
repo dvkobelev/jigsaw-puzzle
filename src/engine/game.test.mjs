@@ -1742,17 +1742,40 @@ console.log(
   top.onpointerup(event(1, q.x, q.y, 1100));
   assert.equal(a.angle, 0, "holding is not a rotation tap");
 
+  const tinyGesture = (canvas, id, x, y, time, excursion, release = 0) => {
+    canvas.onpointerdown(event(id, x, y, time, "touch"));
+    if (excursion !== undefined) {
+      canvas.onpointermove(event(id, x + excursion, y, time + 10, "touch"));
+      canvas.onpointermove(event(id, x, y, time + 15, "touch"));
+    }
+    canvas.onpointerup(event(id, x + release, y, time + 20, "touch"));
+  };
+  tinyGesture(top, 1, q.x, q.y, 1110, 5);
+  assert.equal(a.angle, 0, "a small movement and return is not a tap");
+  tinyGesture(top, 1, q.x, q.y, 1140, undefined, 5);
+  assert.equal(a.angle, 0, "a release outside rotation slop is not a tap");
+  tinyGesture(top, 1, q.x, q.y, 1170, 2);
+  assert.equal(a.angle, Math.PI / 2, "small finger jitter still permits a tap");
+  tinyGesture(pocket, 2, 30, 650, 1200, 5);
+  assert.equal(b.angle, Math.PI / 5, "small pocket movement does not rotate");
+  tinyGesture(pocket, 2, 30, 650, 1230, undefined, 5);
+  assert.equal(
+    b.angle,
+    Math.PI / 5,
+    "pocket release beyond tap slop does not rotate",
+  );
   const pocketClick = (time, type = "touch") => {
     pocket.onpointerdown(event(2, 30, 650, time, type));
     pocket.onpointerup(event(2, 30, 650, time + 20, type));
   };
   board.setRotationGesture("double");
-  pocketClick(1200);
+  tinyGesture(pocket, 2, 30, 650, 1260, 5);
+  pocketClick(1290);
   assert.equal(b.angle, Math.PI / 5);
   pocketClick(1350);
   assert.equal(b.angle, Math.PI / 2);
   board.setRotationGesture("single");
-  pocketClick(1420);
+  tinyGesture(pocket, 2, 30, 650, 1420, 2);
   assert.equal(b.angle, Math.PI);
   pocketClick(1490, "mouse");
   assert.equal(b.angle, (3 * Math.PI) / 2);
@@ -1774,6 +1797,137 @@ console.log(
 }
 console.log(
   "Optional rotation: single and double tap, box member, touch/mouse pocket, pivot and persistence passed",
+);
+
+// Stopping an active pocket fling consumes the rotation tap, not the
+// next deliberate tap. It must not be the first half of a double tap either.
+for (const vertical of [false, true]) {
+  for (const rotationGesture of ["single", "double"]) {
+    const base = new Canvas(),
+      top = new Canvas(),
+      pocket = new Canvas();
+    pocket.cssWidth = vertical ? 180 : 320;
+    pocket.cssHeight = vertical ? 220 : 86;
+    pocket.dataset.position = vertical ? "right" : "bottom";
+    pocket.getBoundingClientRect = () => ({
+      width: pocket.cssWidth,
+      height: pocket.cssHeight,
+      left: 10,
+      top: 700,
+    });
+    const groups = Array.from({ length: 30 }, (_, id) => ({
+      ids: [id],
+      x: 0,
+      y: 0,
+      angle: Math.PI / 6,
+      inPocket: true,
+      locked: false,
+    }));
+    const board = game(
+      base,
+      top,
+      { width: 600, height: 400 },
+      6,
+      5,
+      123,
+      groups,
+      () => {},
+      false,
+      undefined,
+      4,
+      {
+        rotation: true,
+        rotationGesture,
+        pocket,
+        pocketEnabled: true,
+        pocketSize: 60,
+      },
+    );
+    flush();
+    const angles = groups.map((group) => group.angle);
+    const t = performance.now();
+    const x = vertical ? 56 : 230,
+      y = vertical ? 850 : 743;
+    dispatch(pocket, "down", 50, x, y, "touch", t);
+    dispatch(
+      pocket,
+      "move",
+      50,
+      x - (vertical ? 0 : 25),
+      y - (vertical ? 25 : 0),
+      "touch",
+      t + 25,
+    );
+    dispatch(
+      pocket,
+      "move",
+      50,
+      x - (vertical ? 0 : 50),
+      y - (vertical ? 50 : 0),
+      "touch",
+      t + 50,
+    );
+    flush();
+    dispatch(
+      pocket,
+      "up",
+      50,
+      x - (vertical ? 0 : 50),
+      y - (vertical ? 50 : 0),
+      "touch",
+      t + 50,
+    );
+    const started = performance.now();
+    flush(started + 16);
+    assert.ok(frames.size > 0, "fling is still running");
+    const tap = (time) => {
+      dispatch(
+        pocket,
+        "down",
+        51,
+        vertical ? 56 : 150,
+        vertical ? 810 : 743,
+        "touch",
+        time,
+      );
+      dispatch(
+        pocket,
+        "up",
+        51,
+        vertical ? 56 : 150,
+        vertical ? 810 : 743,
+        "touch",
+        time + 20,
+      );
+    };
+    tap(t + 80);
+    flush(started + 40);
+    assert.deepEqual(
+      groups.map((group) => group.angle),
+      angles,
+      "braking does not rotate",
+    );
+    assert.equal(frames.size, 0, "coasting stopped");
+    tap(t + 150);
+    if (rotationGesture === "double") {
+      assert.deepEqual(
+        groups.map((group) => group.angle),
+        angles,
+        "braking does not count toward a double tap",
+      );
+      tap(t + 230);
+    }
+    assert.equal(
+      groups.filter((group) => group.angle === Math.PI / 2).length,
+      1,
+      "deliberate rotation works immediately after braking",
+    );
+    assert.ok(groups.every((group) => group.inPocket));
+    board.destroy();
+  }
+}
+console.log(
+  "Stopping horizontal and vertical coasting does not rotate or start a double tap",
 );
 
 // An angular snap on release updates only the moved piece's existing raster.
