@@ -74,7 +74,7 @@ export function useLibrary({
           }
           url.searchParams.delete("shared");
           url.searchParams.delete("share-error");
-          history.replaceState(null, "", url);
+          history.replaceState(history.state, "", url);
         } else {
           const party = parties.find((p) => p.id === updateParty);
           if (party) {

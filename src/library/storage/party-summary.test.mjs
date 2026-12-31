@@ -7,10 +7,11 @@ const bundle = await build({
   format: "esm",
   write: false,
 });
-const { latestActiveParties, partyDisplayPercent } = await import(
-  "data:text/javascript;base64," +
-    Buffer.from(bundle.outputFiles[0].text).toString("base64")
-);
+const { latestActiveParties, latestActiveParty, partyDisplayPercent } =
+  await import(
+    "data:text/javascript;base64," +
+      Buffer.from(bundle.outputFiles[0].text).toString("base64")
+  );
 const base = { imageId: "image", cols: 10, rows: 10, progressVersion: 2 };
 const old = { ...base, id: "old", updatedAt: 1, progress: 50 };
 const latest = { ...base, id: "latest", updatedAt: 2, progress: 0 };
@@ -33,3 +34,15 @@ assert.equal(
 console.log(
   "Most recently updated unfinished party and rounded display progress passed",
 );
+
+const newerOther = { ...other, updatedAt: 4 };
+assert.equal(
+  latestActiveParty([complete, old, latest, newerOther]),
+  newerOther,
+);
+assert.equal(
+  latestActiveParty([newerOther, complete, old, latest], new Set(["image"])),
+  latest,
+);
+assert.equal(latestActiveParty([complete]), undefined);
+assert.equal(latestActiveParty([latest], new Set()), undefined);

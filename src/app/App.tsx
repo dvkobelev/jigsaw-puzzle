@@ -22,6 +22,10 @@ import { latestActiveParties } from "../library/storage/party-summary";
 import { newId } from "../library/storage/library";
 import { useAppUpdate, rememberUpdateParty } from "./pwa/update";
 import {
+  isSettingsEntry,
+  settingsHistory,
+} from "./navigation/settings-history";
+import {
   progressTarget,
   progressPercent,
   progressVersion,
@@ -46,7 +50,29 @@ export function App() {
     width: innerWidth,
     height: innerHeight,
   }));
-  const [modal, setModal] = useState<GameModal>(null);
+  const [modal, setModal] = useState<GameModal>(() =>
+    isSettingsEntry(history.state) ? "settings" : null,
+  );
+  const settingsNavigation = useMemo(
+    () =>
+      settingsHistory(history, (open) =>
+        setModal((current) =>
+          open ? "settings" : current === "settings" ? null : current,
+        ),
+      ),
+    [],
+  );
+  useEffect(() => {
+    const onPop = (event: PopStateEvent) => settingsNavigation.pop(event.state);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [settingsNavigation]);
+  // A completion or another screen may replace the settings dialog.
+  // Remove its history entry without closing the replacement dialog.
+  useEffect(() => {
+    if (modal !== "settings" && isSettingsEntry(history.state))
+      settingsNavigation.close();
+  }, [modal, settingsNavigation]);
   const [error, setError] = useState<{ message: string } | null>(null);
   const previewTrigger = useRef<HTMLButtonElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
@@ -172,7 +198,8 @@ export function App() {
   }, []);
   function openMenuModal(value: "settings" | "restart" | "update") {
     openingModal.current = true;
-    setModal(value);
+    if (value === "settings") settingsNavigation.open();
+    else setModal(value);
   }
   const activeByImage = useMemo(() => latestActiveParties(parties), [parties]);
   const grids = useMemo(
@@ -362,7 +389,7 @@ export function App() {
       />
       <SettingsDialog
         open={modal === "settings"}
-        onClose={() => setModal(null)}
+        onClose={settingsNavigation.close}
         menuTrigger={menuTrigger}
         activeGame={!!session}
         effectiveGuard={edgeGuard}

@@ -12,6 +12,22 @@ export function latestActiveParties(parties: readonly Party[]) {
   return result;
 }
 
+export function latestActiveParty(
+  parties: readonly Party[],
+  availableImages?: ReadonlySet<string>,
+) {
+  let latest: Party | undefined;
+  for (const party of parties) {
+    if (
+      isPartyFinished(party) ||
+      (availableImages && !availableImages.has(party.imageId))
+    )
+      continue;
+    if (!latest || party.updatedAt > latest.updatedAt) latest = party;
+  }
+  return latest;
+}
+
 export function partyDisplayPercent(party: Party) {
   return isPartyFinished(party)
     ? 100

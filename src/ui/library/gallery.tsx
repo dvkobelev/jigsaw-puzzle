@@ -1,4 +1,5 @@
 import { LibraryCard } from "./library-card";
+import { ResumeParty } from "./resume-party";
 import buttonsStyles from "../shared/buttons.module.css";
 import galleryStyles from "./gallery.module.css";
 import { useEffect, useLayoutEffect, useRef } from "react";
@@ -9,7 +10,10 @@ import {
   collections,
   type CollectionId,
 } from "../../library/images/collections";
-import { partyDisplayPercent } from "../../library/storage/party-summary";
+import {
+  latestActiveParty,
+  partyDisplayPercent,
+} from "../../library/storage/party-summary";
 import type { GalleryImage, Party } from "../../library/storage/library";
 import { GameIcon } from "../shared/icons";
 import { AddImages } from "../import/add-images";
@@ -90,6 +94,11 @@ export function LibraryScreen({
   }, [collection]);
   const activeParties = parties.filter((party) => !isPartyFinished(party));
   const completedParties = parties.filter(isPartyFinished);
+  const recent =
+    tab === "gallery" && !collection && !busy
+      ? latestActiveParty(activeParties, new Set(images.map((i) => i.id)))
+      : undefined;
+  const recentImage = recent && images.find((i) => i.id === recent.imageId);
   const completedImages = new Set(completedParties.map((p) => p.imageId));
   const imagePriority = (image: GalleryImage) =>
     activeByImage.has(image.id) ? 0 : completedImages.has(image.id) ? 1 : 2;
@@ -314,6 +323,13 @@ export function LibraryScreen({
           </div>
         </div>
       </div>
+      {recent && recentImage && (
+        <ResumeParty
+          party={recent}
+          image={recentImage}
+          onResume={() => onParty(recent)}
+        />
+      )}
     </section>
   );
 }

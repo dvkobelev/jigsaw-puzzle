@@ -1,0 +1,63 @@
+.footer {
+  flex: none;
+  padding: 8px max(var(--library-padding), var(--safe-right))
+    max(var(--library-padding), var(--safe-bottom))
+    max(var(--library-padding), var(--safe-left));
+}
+.card {
+  width: min(460px, 100%);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px;
+  border: 1px solid #d5ded8;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 3px 14px #223a2810;
+  text-align: left;
+}
+.thumb {
+  width: 58px;
+  height: 58px;
+  flex: none;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #cfd8d2;
+  & img {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+  }
+}
+.info {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  & strong {
+    color: #326657;
+    font-size: 15px;
+  }
+  & small {
+    font-size: 12px;
+    font-weight: 400;
+  }
+}
+.progress {
+  height: 4px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #e1e9e3;
+  & span {
+    display: block;
+    height: 100%;
+    background: #48836b;
+  }
+}
+.arrow {
+  flex: none;
+  color: #326657;
+}
