@@ -8,7 +8,10 @@ import galleryStyles from "./gallery.module.css";
 
 let classicThumbnail: string | undefined;
 export function Thumb({ image }: { image: GalleryImage }) {
-  if (imageSurpriseMode(image) === "hidden")
+  if (
+    imageSurpriseMode(image) === "hidden" &&
+    image.surpriseNumber !== undefined
+  )
     return (
       <div
         className={galleryStyles.surprisePlaceholder}
@@ -16,7 +19,7 @@ export function Thumb({ image }: { image: GalleryImage }) {
         role="img"
         aria-label="Изображение скрыто"
       >
-        <SurpriseAnimal imageId={image.id} />
+        <SurpriseAnimal surpriseNumber={image.surpriseNumber} />
       </div>
     );
   return <ImageThumb image={image} />;

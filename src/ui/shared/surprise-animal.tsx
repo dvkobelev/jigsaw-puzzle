@@ -30,13 +30,13 @@ const animals = {
 };
 
 export function SurpriseAnimal({
-  imageId,
+  surpriseNumber,
   className,
 }: {
-  imageId: string;
+  surpriseNumber: number;
   className?: string;
 }) {
-  const animal = surpriseAnimal(imageId);
+  const animal = surpriseAnimal(surpriseNumber);
   const Icon = animals[animal];
   return (
     <Icon

@@ -74,30 +74,41 @@ assert.equal(formatApproximateSide(2816, 2112), "≈ 2500 px");
 assert.equal(formatApproximateSide(6000, 4000), "≈ 5000 px");
 assert.equal(formatApproximateSide(4000, 6000), "≈ 5000 px");
 assert.equal(formatApproximateSide(1, 1), "< 500 px");
-assert.equal(surpriseAnimal("example-id"), "rat");
-assert.equal(surpriseAnimal("image-0"), "shrimp");
-assert.equal(surpriseAnimal("image-1"), "bird");
-assert.equal(
-  new Set(Array.from({ length: 100 }, (_, i) => surpriseAnimal("image-" + i)))
-    .size,
-  12,
+const firstCycle = Array.from({ length: 12 }, (_, i) => surpriseAnimal(i + 1));
+assert.equal(new Set(firstCycle).size, 12);
+assert.equal(surpriseAnimal(1), "bird");
+assert.equal(surpriseAnimal(12), "shrimp");
+for (let n = 1; n <= 100; n++) {
+  assert.notEqual(surpriseAnimal(n), surpriseAnimal(n + 1));
+  assert.equal(surpriseAnimal(n), surpriseAnimal(n + 12));
+}
+let ordinary;
+paintPreview(
+  {
+    drawImage: (...args) => {
+      ordinary = args;
+    },
+  },
+  picture,
+  960,
+  720,
+  "none",
 );
-
-const fills = [];
-const hiddenCtx = {
-  fillRect(...args) {
-    fills.push([this.fillStyle, ...args]);
+assert.deepEqual(ordinary, [picture, 0, 0, 960, 720]);
+paintPreview(ctx, picture, 960, 720, "mosaic");
+assert.deepEqual([largeDraw[0].width, largeDraw[0].height], [8, 6]);
+// Fail closed if an untyped caller accidentally supplies the hidden mode.
+paintPreview(
+  {
+    drawImage() {
+      throw new Error("hidden preview must not draw source pixels");
+    },
   },
-  drawImage() {
-    throw new Error("hidden preview must not draw source pixels");
-  },
-};
-paintPreview(hiddenCtx, picture, 960, 720, "hidden");
-paintPreview(hiddenCtx, { width: 2000, height: 1000 }, 960, 480, "hidden");
-assert.deepEqual(fills, [
-  ["#cfd8d2", 0, 0, 960, 720],
-  ["#cfd8d2", 0, 0, 960, 480],
-]);
+  picture,
+  960,
+  720,
+  "hidden",
+);
 console.log(
   "Surprise mosaic size, shuffled order and spoiler-safe preview passed",
 );

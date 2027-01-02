@@ -79,7 +79,7 @@ export function SetupScreen({
             image={picture.image}
             grid={previewGrid}
             surprise={imageSurpriseMode(picture.item)}
-            hiddenImageId={picture.item.id}
+            surpriseNumber={picture.item.surpriseNumber}
           />
         </div>
         <div className={setupStyles.setupInfo} data-testid="setup-info">

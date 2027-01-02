@@ -163,7 +163,7 @@ try {
     true,
   );
   await oldCard.click();
-  const preview = page.locator("[data-testid=setup-preview] canvas");
+  const preview = page.getByTestId("preview-picture");
   await preview.waitFor();
   assert.deepEqual(await preview.evaluate((c) => c._lastSource), [8, 6]);
   await page.getByRole("button", { name: "Начать игру" }).click();
@@ -256,6 +256,7 @@ try {
   const hiddenAnimals = await Promise.all(
     [5, 6].map((n) => animalOf(n).getAttribute("data-surprise-animal")),
   );
+  assert.notEqual(hiddenAnimals[0], hiddenAnimals[1]);
   await page.reload();
   // Saved games do not change the default gallery tab.
   await openCollection(page, "custom");
@@ -288,25 +289,35 @@ try {
     assert.doesNotMatch(await hidden.innerText(), /×|webp/);
   }
   await card("Сюрприз №5").click();
-  await preview.waitFor();
-  const setupAnimal = page
-    .getByTestId("setup-preview")
-    .locator("[data-surprise-animal]");
+  const geometry = page.getByTestId("preview-geometry");
+  await geometry.waitFor();
+  const hiddenPicture = page.getByTestId("preview-hidden-picture");
+  const setupAnimal = hiddenPicture.locator("[data-surprise-animal]");
   assert.equal(
     await setupAnimal.getAttribute("data-surprise-animal"),
     hiddenAnimals[0],
   );
   assert.ok(await setupAnimal.isVisible());
-  await page.waitForFunction(() => {
-    const c = document.querySelector("[data-testid=setup-preview] canvas");
-    return c?.getContext("2d").getImageData(0, 0, 1, 1).data[3] === 255;
-  });
-  assert.equal(await preview.evaluate((c) => c._lastSource), undefined);
-  assert.deepEqual(
-    await preview.evaluate((c) =>
-      Array.from(c.getContext("2d").getImageData(0, 0, 1, 1).data),
-    ),
-    [207, 216, 210, 255],
+  assert.equal(
+    await preview.count(),
+    0,
+    "hidden mode must not render picture pixels",
+  );
+  assert.equal(
+    await hiddenPicture.evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgb(207, 216, 210)",
+  );
+  assert.ok(
+    await geometry.evaluate((c) => {
+      const content = c.previousElementSibling;
+      return (
+        content?.matches("[data-testid=preview-hidden-picture]") &&
+        getComputedStyle(c).zIndex === "1" &&
+        c.getContext("2d").getImageData(0, 0, 1, 1).data[3] === 0 &&
+        c._lastSource === undefined
+      );
+    }),
+    "transparent geometry above the hidden icon",
   );
   assert.match(
     await page.locator("[data-testid=setup-info]").innerText(),

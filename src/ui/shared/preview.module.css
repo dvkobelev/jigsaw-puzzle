@@ -1,14 +1,35 @@
-/* The canvas sets the exact picture bounds. Keep the icon out of layout. */
-.hiddenPreview {
+/* Both layers occupy the same image bounds; the geometry is always on top. */
+.frame {
   position: relative;
   background: inherit;
-  & .animal {
+
+  & > .picture,
+  & > .hiddenPicture,
+  & > .geometry {
     position: absolute;
     inset: 0;
-    margin: auto;
-    width: min(96px, 45%);
-    height: min(96px, 45%);
-    color: #788880;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+  }
+
+  & > .hiddenPicture {
+    background: #cfd8d2;
+
+    & .animal {
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      width: min(96px, 45%);
+      height: min(96px, 45%);
+      color: #788880;
+      pointer-events: none;
+    }
+  }
+
+  & > .geometry {
+    z-index: 1;
     pointer-events: none;
   }
 }

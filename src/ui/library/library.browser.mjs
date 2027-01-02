@@ -41,8 +41,10 @@ const start = async (name, grid) => {
     const selector = page.getByRole("radiogroup", {
       name: "Количество деталей",
     });
-    const preview = page.locator("[data-testid=setup-preview] canvas");
+    const preview = page.locator("[data-testid=preview-geometry]");
     const before = await preview.evaluate((c) => c.toDataURL());
+    const picture = page.getByTestId("preview-picture");
+    const pictureBefore = await picture.evaluate((c) => c.toDataURL());
     const previous = await selector
       .getByRole("radio", { checked: true })
       .getAttribute("aria-label");
@@ -56,6 +58,7 @@ const start = async (name, grid) => {
         .getAttribute("aria-label"))
     ) {
       assert.notEqual(await preview.evaluate((c) => c.toDataURL()), before);
+      assert.equal(await picture.evaluate((c) => c.toDataURL()), pictureBefore);
       assert.match(
         await preview.getAttribute("aria-label"),
         /Предпросмотр сетки/,

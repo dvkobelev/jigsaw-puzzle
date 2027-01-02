@@ -20,7 +20,7 @@ export function formatApproximateSide(width: number, height: number) {
   return side === 0 ? "< 500 px" : `≈ ${side} px`;
 }
 
-// Keep this pool stable: the icon is derived from the image ID, not its pixels.
+// Keep this pool stable: consecutive visible surprise numbers cycle through it.
 const surpriseAnimals = [
   "bird",
   "cat",
@@ -36,12 +36,8 @@ const surpriseAnimals = [
   "shrimp",
 ] as const;
 
-export function surpriseAnimal(id: string) {
-  let hash = 2166136261;
-  for (let i = 0; i < id.length; i++) {
-    hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
-  }
-  return surpriseAnimals[(hash >>> 0) % surpriseAnimals.length];
+export function surpriseAnimal(surpriseNumber: number) {
+  return surpriseAnimals[(surpriseNumber - 1) % surpriseAnimals.length];
 }
 
 export const surpriseMosaicSide = 8;
@@ -82,17 +78,14 @@ export function paintMosaic(
   ctx.restore();
 }
 
-// The fully hidden mode does not draw the source or derive any colors from it.
+// Hidden previews are DOM placeholders and never reach this pixel renderer.
 export function paintPreview(
   ctx: CanvasRenderingContext2D,
   image: MosaicPicture,
   width: number,
   height: number,
-  mode: SurpriseMode,
+  mode: Exclude<SurpriseMode, "hidden">,
 ) {
-  if (mode === "hidden") {
-    ctx.fillStyle = "#cfd8d2";
-    ctx.fillRect(0, 0, width, height);
-  } else if (mode === "mosaic") paintMosaic(ctx, image, width, height);
-  else ctx.drawImage(image, 0, 0, width, height);
+  if (mode === "mosaic") paintMosaic(ctx, image, width, height);
+  else if (mode === "none") ctx.drawImage(image, 0, 0, width, height);
 }

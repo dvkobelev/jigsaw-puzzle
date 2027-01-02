@@ -19,9 +19,7 @@ const selected = () => rail.getByRole("radio", { checked: true });
 const expectCrispGrid = async (cols, rows, previewPage = page) => {
   await previewPage.waitForFunction(
     ({ cols, rows }) => {
-      const canvas = document.querySelector(
-        "[data-testid=setup-preview] canvas",
-      );
+      const canvas = document.querySelector("[data-testid=preview-geometry]");
       if (!canvas) return false;
       const rect = canvas.getBoundingClientRect();
       const ratio = devicePixelRatio;
@@ -44,7 +42,8 @@ const expectCrispGrid = async (cols, rows, previewPage = page) => {
         rgb.every((value, i) => pixel[i] === value) && pixel[3] === 255;
       return (
         same(ctx.getImageData(x, 0, 1, 1).data) &&
-        same(ctx.getImageData(0, y, 1, 1).data)
+        same(ctx.getImageData(0, y, 1, 1).data) &&
+        ctx.getImageData(0, 0, 1, 1).data[3] === 0
       );
     },
     { cols, rows },
@@ -226,13 +225,13 @@ try {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const before = await index();
   const firstPreview = await page
-    .locator("[data-testid=setup-preview] canvas")
+    .locator("[data-testid=preview-geometry]")
     .evaluate((c) => c.toDataURL());
   // Page pinch must not resize either the setup screen or the carousel.
   const cdp = await page.context().newCDPSession(page);
   await pinch(
     cdp,
-    await page.locator("[data-testid=setup-preview] canvas").boundingBox(),
+    await page.locator("[data-testid=preview-geometry]").boundingBox(),
   );
   await pinch(cdp, await rail.boundingBox());
   await centered();
@@ -271,7 +270,7 @@ try {
   );
   assert.notEqual(
     await page
-      .locator("[data-testid=setup-preview] canvas")
+      .locator("[data-testid=preview-geometry]")
       .evaluate((c) => c.toDataURL()),
     firstPreview,
   );
