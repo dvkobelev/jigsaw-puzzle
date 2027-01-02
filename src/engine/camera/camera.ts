@@ -2,6 +2,55 @@ export type Point = { x: number; y: number };
 export type Camera = Point & { scale: number };
 export type Viewport = { width: number; height: number; ratio: number };
 
+// Persist a viewport-independent world centre and CSS-pixel scale.
+export type CameraView = { centerX: number; centerY: number; scale: number };
+
+export function captureCameraView(
+  camera: Camera,
+  viewport: Viewport,
+): CameraView {
+  return {
+    centerX: (viewport.width / 2 - camera.x) / camera.scale,
+    centerY: (viewport.height / 2 - camera.y) / camera.scale,
+    scale: camera.scale / viewport.ratio,
+  };
+}
+
+export function sameCameraView(a?: CameraView, b?: CameraView) {
+  return (
+    a === b ||
+    (!!a &&
+      !!b &&
+      a.centerX === b.centerX &&
+      a.centerY === b.centerY &&
+      a.scale === b.scale)
+  );
+}
+
+export function restoreCameraView(
+  saved: CameraView | undefined,
+  viewport: Viewport,
+  bounds: { left: number; right: number; top: number; bottom: number },
+): Camera | undefined {
+  if (
+    !saved ||
+    !Number.isFinite(saved.centerX) ||
+    !Number.isFinite(saved.centerY) ||
+    !Number.isFinite(saved.scale) ||
+    saved.scale <= 0
+  )
+    return undefined;
+  const view = { x: viewport.width, y: viewport.height };
+  const scale = Math.max(
+    saved.scale * viewport.ratio,
+    workspaceFitScale(view, bounds),
+  );
+  const x = view.x / 2 - saved.centerX * scale;
+  const y = view.y / 2 - saved.centerY * scale;
+  if (![scale, x, y].every(Number.isFinite)) return undefined;
+  return clampCameraToWorkspace({ x, y, scale }, view, bounds);
+}
+
 // Preserve the world point at the viewport centre and CSS-pixel zoom,
 // including when moving the window between displays with different DPRs.
 export function resizeCamera(

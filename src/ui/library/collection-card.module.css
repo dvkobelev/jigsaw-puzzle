@@ -3,6 +3,11 @@
   min-width: 0;
   padding-top: 10px;
   isolation: isolate;
+  /* Fade the entire stack as one surface; the layers behind the cover
+     must not show through the disabled button. */
+  &:has(> .card:disabled) {
+    opacity: 0.48;
+  }
   &::before,
   &::after {
     content: "";
@@ -33,6 +38,9 @@
   padding: 0;
   text-align: left;
   white-space: normal;
+  &:disabled {
+    opacity: 1;
+  }
   &:not(:disabled):hover {
     background: white;
     border-color: #9bb9a8;

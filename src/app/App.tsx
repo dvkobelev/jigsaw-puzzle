@@ -324,6 +324,7 @@ export function App() {
       boxes: undefined,
       edgesOnly: false,
       pocketAnchor: undefined,
+      cameraView: undefined,
       pocketZoom,
       progress: 0,
       elapsedMs: 0,

@@ -136,6 +136,10 @@ import {
   workspaceFitScale,
   clampCameraToWorkspace,
   constrainResizedCamera,
+  captureCameraView,
+  restoreCameraView,
+  sameCameraView,
+  type CameraView,
   transformCamera,
   pinch,
   type Point,
@@ -185,6 +189,8 @@ export function game(
     onPocketPitch?: (pitch: number) => void;
     pocketAnchor?: number;
     onPocketAnchorChange?: (anchor: number | undefined) => void;
+    cameraView?: CameraView;
+    onCameraViewChange?: (view: CameraView) => void;
     onPocketSelectionLimit?: (limit: number) => void;
     touchTolerance?: number;
     mouseTolerance?: number;
@@ -537,6 +543,7 @@ export function game(
     viewport: Viewport | undefined,
     ratio = renderRatio(renderQuality, deviceRatio()),
     frame = 0;
+  let notifiedCameraView: CameraView | undefined;
   type TransferPose = Point & { scale: number };
   let inspection:
     | {
@@ -1612,6 +1619,7 @@ export function game(
     request(false);
   }
   function requestCamera() {
+    notifyCameraView();
     snapDamage = undefined;
     baseDirty = true;
     overviewForCamera = true;
@@ -2483,6 +2491,16 @@ export function game(
   }
   const pointers = new Map<number, Point & { type: string }>();
   const camera = () => ({ scale, x: ox, y: oy });
+  function getCameraView() {
+    return viewport && captureCameraView(camera(), viewport);
+  }
+  function notifyCameraView() {
+    const view = getCameraView();
+    if (view && !sameCameraView(view, notifiedCameraView)) {
+      notifiedCameraView = view;
+      options.onCameraViewChange?.(view);
+    }
+  }
   function setCamera(next: ReturnType<typeof camera>) {
     ({ scale, x: ox, y: oy } = next);
   }
@@ -2498,6 +2516,7 @@ export function game(
     scale = Math.max(Number.EPSILON, fitScale(), minScale());
     ox = (base.width - width * scale) / 2;
     oy = (base.height - height * scale) / 2;
+    notifyCameraView();
     request();
   }
   function boundedScale(factor: number) {
@@ -3248,7 +3267,7 @@ export function game(
         group,
         anchor,
         samples:
-          touch && !reducedMotion
+          (touch || mouse) && !reducedMotion
             ? [{ scroll: pocketScroll, time: e.timeStamp }]
             : undefined,
       };
@@ -3523,6 +3542,7 @@ export function game(
     }
     ratio = nextRatio;
     const previous = viewport;
+    viewport = next;
     if (previous) {
       setCamera(
         constrainResizedCamera(
@@ -3532,8 +3552,14 @@ export function game(
         ),
       );
       request();
-    } else fit();
-    viewport = next;
+    } else {
+      const restored = restoreCameraView(options.cameraView, next, workspace);
+      if (restored) {
+        setCamera(restored);
+        request();
+      } else fit();
+    }
+    notifyCameraView();
   }
   const observer = new ResizeObserver(resize);
   observer.observe(top);
@@ -3623,6 +3649,7 @@ export function game(
     },
     toggleBoxMode,
     getPocketAnchor,
+    getCameraView,
     getPocketZoom: () => pocketZoom,
     prepareForUpdate() {
       cancelDrag();

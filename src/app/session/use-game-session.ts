@@ -8,6 +8,7 @@ import {
 } from "react";
 import { useStore } from "jotai";
 import { game, type Group, type Picture } from "../../engine/game";
+import { sameCameraView } from "../../engine/camera/camera";
 import { validPocketZoom } from "../../engine/pocket/pocket";
 import type { SortingBox } from "../../engine/board/boxes";
 import type { RasterInfo } from "../../engine/rendering/raster";
@@ -82,9 +83,10 @@ export function useGameSession({
     const clock = playClock(session.elapsedMs);
     let latestParty: Party | undefined;
     let currentPocketZoom = validPocketZoom(session.pocketZoom);
+    let currentCameraView = session.cameraView;
     let finished = false;
     let completionTimer: ReturnType<typeof setTimeout> | undefined;
-    let pocketSaveTimer: ReturnType<typeof setTimeout> | undefined;
+    let metadataSaveTimer: ReturnType<typeof setTimeout> | undefined;
     const total = session.cols * session.rows;
     const previouslyFinished = puzzleSolved(
       session.groups ?? [],
@@ -95,19 +97,26 @@ export function useGameSession({
     // start measuring now and label the result as partial.
     const timePartial = session.timePartial ?? session.elapsedMs === undefined;
     function checkpoint() {
-      clearTimeout(pocketSaveTimer);
-      pocketSaveTimer = undefined;
-      if (!latestParty || finished) return;
-      const elapsedMs = clock.read();
+      clearTimeout(metadataSaveTimer);
+      metadataSaveTimer = undefined;
+      if (!latestParty) return;
+      const elapsedMs = finished ? latestParty.elapsedMs : clock.read();
       const pocketAnchor = instance.getPocketAnchor();
       const pocketZoom = instance.getPocketZoom();
       if (
         latestParty.elapsedMs === elapsedMs &&
         latestParty.pocketAnchor === pocketAnchor &&
-        latestParty.pocketZoom === pocketZoom
+        latestParty.pocketZoom === pocketZoom &&
+        sameCameraView(latestParty.cameraView, currentCameraView)
       )
         return;
-      const party = { ...latestParty, elapsedMs, pocketAnchor, pocketZoom };
+      const party = {
+        ...latestParty,
+        elapsedMs,
+        pocketAnchor,
+        pocketZoom,
+        cameraView: currentCameraView,
+      };
       latestParty = party;
       setParties((items) =>
         items.map((item) => (item.id === party.id ? party : item)),
@@ -119,6 +128,10 @@ export function useGameSession({
           return false;
         },
       );
+    }
+    function scheduleCheckpoint() {
+      clearTimeout(metadataSaveTimer);
+      metadataSaveTimer = setTimeout(checkpoint, 350);
     }
     function pause() {
       clock.pause();
@@ -145,8 +158,8 @@ export function useGameSession({
         pocketAnchor,
         boxes,
       ) => {
-        clearTimeout(pocketSaveTimer);
-        pocketSaveTimer = undefined;
+        clearTimeout(metadataSaveTimer);
+        metadataSaveTimer = undefined;
         setFrameComplete(complete);
         setEdgesOnly(filtered);
         const progress = assemblyProgress(groups, total, session.rotation);
@@ -181,6 +194,7 @@ export function useGameSession({
           elapsedMs,
           pocketAnchor,
           pocketZoom: currentPocketZoom,
+          cameraView: currentCameraView,
           timePartial,
           updatedAt: Date.now(),
         };
@@ -227,8 +241,7 @@ export function useGameSession({
         onPocketZoomChange: (value) => {
           currentPocketZoom = value;
           setZoomState({ session, value });
-          clearTimeout(pocketSaveTimer);
-          if (!finished) pocketSaveTimer = setTimeout(checkpoint, 350);
+          if (!finished) scheduleCheckpoint();
         },
         renderQuality: initial.renderQuality,
         pixelAlignDrag: initial.pixelAlignDrag,
@@ -239,16 +252,20 @@ export function useGameSession({
         onPocketPitch: setSidePitch,
         onPocketSelectionLimit: (limit) =>
           warn(`Можно выбрать не больше ${limit} деталей.`),
+        cameraView: session.cameraView,
+        onCameraViewChange: (view) => {
+          currentCameraView = view;
+          scheduleCheckpoint();
+        },
         pocketAnchor: session.pocketAnchor,
         onPocketAnchorChange: (anchor) => {
-          clearTimeout(pocketSaveTimer);
-          pocketSaveTimer = undefined;
           if (
             !finished &&
             (latestParty?.pocketAnchor !== anchor ||
-              latestParty?.pocketZoom !== currentPocketZoom)
+              latestParty?.pocketZoom !== currentPocketZoom ||
+              !sameCameraView(latestParty?.cameraView, currentCameraView))
           )
-            pocketSaveTimer = setTimeout(checkpoint, 350);
+            scheduleCheckpoint();
         },
         touchTolerance: initial.touchTolerance,
         mouseTolerance: initial.mouseTolerance,
@@ -270,7 +287,7 @@ export function useGameSession({
       pause();
       clearInterval(interval);
       clearTimeout(completionTimer);
-      clearTimeout(pocketSaveTimer);
+      clearTimeout(metadataSaveTimer);
       document.removeEventListener("visibilitychange", syncVisibility);
       window.removeEventListener("pagehide", pause);
       window.removeEventListener("pageshow", syncVisibility);

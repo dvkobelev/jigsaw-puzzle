@@ -161,7 +161,32 @@ try {
   await page.reload();
   await banner.waitFor();
   await historyRoute(root);
+  // Pause decoding so the blocked gallery can be inspected deterministically.
+  await page.evaluate(() => {
+    const decode = window.createImageBitmap.bind(window);
+    window.createImageBitmap = async (...args) => {
+      await new Promise((resolve) => {
+        window.releaseResumeDecode = resolve;
+      });
+      window.createImageBitmap = decode;
+      return decode(...args);
+    };
+  });
   await banner.tap();
+  await page.waitForFunction(
+    () => typeof window.releaseResumeDecode === "function",
+  );
+  const collectionCard = page.getByTestId("collection-nature");
+  assert.ok(await collectionCard.isDisabled());
+  assert.deepEqual(
+    await collectionCard.evaluate((button) => ({
+      button: getComputedStyle(button).opacity,
+      stack: getComputedStyle(button.parentElement).opacity,
+    })),
+    { button: "1", stack: "0.48" },
+    "blocked collection fades as one stack, leaving its cover opaque",
+  );
+  await page.evaluate(() => window.releaseResumeDecode());
   await progress.waitFor();
   assert.deepEqual(errors, []);
 } finally {

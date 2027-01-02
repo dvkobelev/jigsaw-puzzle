@@ -9,6 +9,7 @@ import {
   setMany,
   update,
 } from "idb-keyval";
+import type { CameraView } from "../../engine/camera/camera";
 import type { GeometryVersion } from "../../engine/geometry/cut";
 import type { SortingBox } from "../../engine/board/boxes";
 import type { Group } from "../../engine/board/workspace";
@@ -58,6 +59,8 @@ export type Party = {
   pocketAnchor?: number;
   // Per-party magnification relative to the global base pocket size.
   pocketZoom?: number;
+  // World point at field centre and scale in CSS pixels.
+  cameraView?: CameraView;
   // Old saves have no recorded duration before the timing feature.
   timePartial?: boolean;
   updatedAt: number;

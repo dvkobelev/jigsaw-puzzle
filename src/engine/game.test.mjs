@@ -295,6 +295,78 @@ console.log(
   "Touch drag, pinch, post-pinch pan, cancellation, desktop resize and mouse drag passed",
 );
 
+// Opening a saved game restores the viewport-independent camera view.
+{
+  const base = new Canvas(),
+    top = new Canvas();
+  let view,
+    cameraReports = 0,
+    groupReports = 0;
+  const options = {
+    onCameraViewChange: (next) => {
+      view = next;
+      cameraReports++;
+    },
+  };
+  const savedGroups = [
+    { ids: [0], x: -380, y: 0 },
+    { ids: [1], x: 600, y: 0 },
+    { ids: [2], x: -380, y: 380 },
+    { ids: [3], x: 600, y: 380 },
+  ];
+  const image = { width: 600, height: 400 };
+  const make = (base, top, extra) =>
+    game(
+      base,
+      top,
+      image,
+      2,
+      2,
+      123,
+      savedGroups,
+      () => groupReports++,
+      false,
+      undefined,
+      4,
+      extra,
+    );
+  const first = make(base, top, options);
+  assert.deepEqual(view, first.getCameraView());
+  const fitView = view;
+  first.zoom(2, 100, 160);
+  const zoomed = view;
+  assert.ok(zoomed.scale > fitView.scale);
+  top.onpointerdown(e(90, 300, 240, "mouse", 1));
+  top.onpointermove(e(90, 340, 270, "mouse", 1));
+  top.onpointerup(e(90, 340, 270, "mouse", 1));
+  const savedView = view;
+  assert.notDeepEqual(savedView, zoomed);
+  assert.ok(cameraReports >= 3);
+  assert.equal(groupReports, 1, "camera navigation does not report groups");
+  first.destroy();
+  const nextBase = new Canvas(),
+    nextTop = new Canvas();
+  nextTop.cssWidth = 390;
+  nextTop.cssHeight = 710;
+  globalThis.devicePixelRatio = 2;
+  const restored = make(nextBase, nextTop, {
+    ...options,
+    cameraView: savedView,
+  });
+  const actual = restored.getCameraView();
+  equal(actual.centerX, savedView.centerX);
+  equal(actual.centerY, savedView.centerY);
+  equal(actual.scale, savedView.scale);
+  assert.deepEqual(view, actual);
+  restored.fit();
+  assert.notDeepEqual(view, actual, "fit is also persisted");
+  restored.destroy();
+  globalThis.devicePixelRatio = 1;
+}
+console.log(
+  "Camera view is restored on engine recreation without group writes",
+);
+
 // A large mobile puzzle keeps its world-space dimensions while using less
 // backing memory, and releases all cached canvases when a new game starts.
 const sprites = [];
@@ -816,7 +888,7 @@ const dispatch = (canvas, event, id, x, y, pointerType = "touch", timeStamp) =>
     clientY: y,
     preventDefault() {},
   });
-// A touch fling continues only after a parallel swipe, with no board redraw.
+// A mouse or touch fling continues only after a parallel swipe, with no board redraw.
 function flingTest(vertical, pointerType = "touch", pause = 0) {
   tray.onkeydown({ key: "Home", preventDefault() {} });
   flush();
@@ -860,8 +932,11 @@ function flingTest(vertical, pointerType = "touch", pause = 0) {
   const overlayBefore = overlayClears;
   flush(started + 16);
   const after = traySprites.get(sprite)[axis];
-  if (pointerType === "touch" && !pause) {
-    assert.ok(after < before, "touch continues scrolling after release");
+  if (!pause) {
+    assert.ok(
+      after < before,
+      pointerType + " continues scrolling after release",
+    );
     assert.equal(boardDraws, boardBefore, "fling does not redraw the board");
     assert.equal(
       overlayClears,
@@ -875,7 +950,7 @@ function flingTest(vertical, pointerType = "touch", pause = 0) {
       51,
       vertical ? 56 : 150,
       vertical ? 810 : 743,
-      "touch",
+      pointerType,
       t + 70,
     );
     flush(started + 40);
@@ -886,7 +961,7 @@ function flingTest(vertical, pointerType = "touch", pause = 0) {
       51,
       vertical ? 56 : 150,
       vertical ? 810 : 743,
-      "touch",
+      pointerType,
       t + 90,
     );
     flush(started + 70);
@@ -896,6 +971,7 @@ function flingTest(vertical, pointerType = "touch", pause = 0) {
 flingTest(false);
 flingTest(false, "mouse");
 flingTest(false, "touch", 120);
+flingTest(false, "mouse", 120);
 // Coasting toward the end clamps precisely and leaves no running frame.
 tray.onkeydown({ key: "End", preventDefault() {} });
 flush();
@@ -922,6 +998,8 @@ tray.cssWidth = 180;
 tray.cssHeight = 220;
 pocketGame.setPocketSize(60);
 flingTest(true);
+flingTest(true, "mouse");
+flingTest(true, "mouse", 120);
 tray.dataset.position = "bottom";
 tray.cssWidth = 320;
 tray.cssHeight = 86;
@@ -930,7 +1008,7 @@ tray.onkeydown({ key: "Home", preventDefault() {} });
 flush();
 assert.equal(shownPocket, 9);
 console.log(
-  "Horizontal and vertical touch flings, interruption, mouse and held release passed",
+  "Horizontal and vertical mouse/touch flings, interruption and held release passed",
 );
 
 // Pure horizontal swipe scrolls the strip without moving any groups.

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import {
   resizeCamera,
+  captureCameraView,
+  restoreCameraView,
+  sameCameraView,
   transformCamera,
   pinch,
   imageFitScale,
@@ -116,4 +119,51 @@ for (const [w, h] of [
 }
 console.log(
   "Image fit, fixed geometric margins, strict pan limits and constrained resize passed",
+);
+
+// Saved view uses world coordinates and CSS scale, not viewport offsets.
+const bounds = { left: -1000, right: 2000, top: -1000, bottom: 2000 };
+const snapshot = captureCameraView(initial, old);
+for (const next of [
+  old,
+  { width: 650, height: 1100, ratio: 1 },
+  { width: 2160, height: 900, ratio: 2 },
+]) {
+  const reopened = restoreCameraView(snapshot, next, bounds);
+  const expected = resizeCamera(initial, old, next);
+  point(reopened, expected);
+  close(reopened.scale, expected.scale);
+  const captured = captureCameraView(reopened, next);
+  close(captured.centerX, snapshot.centerX);
+  close(captured.centerY, snapshot.centerY);
+  close(captured.scale, snapshot.scale);
+}
+assert.ok(sameCameraView(snapshot, { ...snapshot }));
+assert.ok(
+  !sameCameraView(snapshot, { ...snapshot, scale: snapshot.scale + 1 }),
+);
+assert.ok(!sameCameraView(snapshot, undefined));
+for (const invalid of [
+  undefined,
+  {},
+  { ...snapshot, scale: 0 },
+  { ...snapshot, scale: -1 },
+  { ...snapshot, centerX: Infinity },
+])
+  assert.equal(restoreCameraView(invalid, old, bounds), undefined);
+const constrained = restoreCameraView(
+  { centerX: 1e9, centerY: -1e9, scale: 0.0001 },
+  old,
+  bounds,
+);
+close(
+  constrained.scale,
+  workspaceFitScale({ x: old.width, y: old.height }, bounds),
+);
+assert.deepEqual(
+  constrained,
+  clampCameraToWorkspace(constrained, { x: old.width, y: old.height }, bounds),
+);
+console.log(
+  "Camera snapshots restore across DPR/viewport changes and respect workspace limits",
 );
