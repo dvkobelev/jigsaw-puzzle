@@ -7,7 +7,7 @@ const browser = await chromium.launch({
   ignoreDefaultArgs: ["--hide-scrollbars"],
 });
 const page = await browser.newPage({
-  viewport: { width: 681, height: 900 },
+  viewport: { width: 681, height: 1000 },
   reducedMotion: "reduce",
 });
 const URL = process.argv[2] || "http://127.0.0.1:5173/jigsaw-puzzle/";
@@ -101,7 +101,7 @@ try {
   });
   await page.getByTestId("collection-kids").waitFor();
   for (const width of [667, 681, 700, 390, 900, 1100]) {
-    await page.setViewportSize({ width, height: 900 });
+    await page.setViewportSize({ width, height: 1000 });
     const [expected] = await gridMetrics();
     if (width === 681) {
       assert.equal(expected.count, 2);

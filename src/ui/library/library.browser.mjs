@@ -357,7 +357,7 @@ try {
     0,
   );
   await openCollection(page, "kids");
-  assert.equal(await page.getByTestId("library-card").count(), 6);
+  assert.equal(await page.getByTestId("library-card").count(), 10);
   assert.equal(await page.getByTestId("add-image").count(), 0);
   for (const name of [
     "Лесные друзья",
@@ -366,6 +366,10 @@ try {
     "Весёлая ферма",
     "Маленькие динозавры",
     "Город машинок",
+    "Трамвай в снежном городе",
+    "Цветочный сад",
+    "Детская площадка",
+    "Космическое путешествие",
   ]) {
     const thumb = card(name).locator("img");
     await thumb.scrollIntoViewIfNeeded();

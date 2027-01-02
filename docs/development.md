@@ -20,6 +20,14 @@ npm test
 CHROMIUM_PATH=/path/to/chromium npm run test:browser
 ```
 
+Если системный Chromium отсутствует в Linux x64, можно использовать временную установку вне репозитория:
+
+```sh
+npm install --prefix /tmp/jigsaw-browser --no-audit --no-fund @sparticuz/chromium
+CHROMIUM_PATH="$(cd /tmp/jigsaw-browser && node --input-type=module -e 'import chromium from "@sparticuz/chromium"; console.log(await chromium.executablePath());')"
+CHROMIUM_PATH="$CHROMIUM_PATH" npm run test:browser
+```
+
 Для отдельного сценария запустите dev-сервер и, например, `CHROMIUM_PATH=/path/to/chromium node src/ui/library/library.browser.mjs`. Можно передать URL dev-сервера аргументом. Тест использует отдельный временный профиль Chromium.
 
 ## Архитектура

@@ -12,5 +12,8 @@
   "amsterdam-canal": { "name": "Каналы Амстердама", "order": 110 },
   "moroccan-riad": { "name": "Марокканский дворик", "order": 120 },
   "half-timbered-town": { "name": "Старинная площадь", "order": 130 },
-  "kids-snow-tram": { "name": "Трамвай в снежном городе", "order": 140 }
+  "kids-snow-tram": { "name": "Трамвай в снежном городе", "order": 140 },
+  "kids-garden": { "name": "Цветочный сад", "order": 150 },
+  "kids-playground": { "name": "Детская площадка", "order": 160 },
+  "kids-space": { "name": "Космическое путешествие", "order": 170 }
 }

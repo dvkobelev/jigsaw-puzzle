@@ -47,8 +47,11 @@ try {
     await page.mouse.down();
     await page.mouse.move(box.x + 46, box.y + box.height / 2, { steps: 8 });
     await page.mouse.up();
+    const released = await snap();
     await page.waitForTimeout(100);
-    assert.notEqual(await snap(), before);
+    const afterFling = await snap();
+    assert.notEqual(afterFling, before);
+    assert.notEqual(afterFling, released, "mouse scrolling continues after release");
     assert.equal(await count(), initial);
     await tray.press("Home");
     await page.waitForTimeout(100);
